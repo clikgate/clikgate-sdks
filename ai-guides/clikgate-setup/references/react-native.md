@@ -87,6 +87,27 @@ Engage.onMessageValues(async (needed) => ({
 - `onMessageValues` is called just before a message that uses the names is drawn, with only those names; answer by name within 300 ms, as text. Never put a value in a description, and never send values to your server or Clikgate yourself.
 - **Stories need `<ClikgateOverlayHost />`** mounted once in your root component, next to your navigation: without it the story circles show in their place, but a tap on one opens nothing.
 
+## In-app messages: Question and Reveal blocks (only with the Clikgate Engage add-on)
+
+Only when the app uses Clikgate Engage and the user's team uses Question or Reveal blocks in messages. Install `@clikgate/react-native-engage-blocks` in the same version as `@clikgate/react-native-engage` (3.1.0), then rebuild the app (Expo: a development build; no config plugin entry):
+
+```bash
+npm install @clikgate/react-native-engage-blocks@3.1.0
+cd ios && pod install
+```
+
+Call it once when your JavaScript starts, before or after `ClikgateMessages.configure`:
+
+```ts
+import { installBlocks } from '@clikgate/react-native-engage-blocks';
+
+installBlocks();
+```
+
+- `installBlocks()` returns `false`, never throws, and changes nothing when the native add-ons aren't in the build (Expo Go, an app not rebuilt) or aren't the same version as Clikgate Engage.
+- Without `installBlocks()`, Clikgate never sends the app a message that holds one of these blocks.
+- Answers leave the phone only at the final Submit, as one `inapp_question_answered` event per question. Nothing else to add.
+
 ## Check
 
 `npx @clikgate/setup doctor --json --domain acme.ciz.to,go.acme.com`, then run a debug build and open a test link.

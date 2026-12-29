@@ -97,6 +97,27 @@ ClikgateMessages.onMessageValues { needed -> mapOf("first_name" to user.firstNam
 - Call `setLocalVariables` once in `Application.onCreate`; the function runs off the main thread.
 - `onMessageValues` is called just before a message that uses the names is drawn, with only those names; answer by name within 300 ms, as text. Never put a value in a description, and never send values to your server or Clikgate yourself.
 
+## In-app messages: Question and Reveal blocks (only with the Clikgate Engage add-on)
+
+Only when the app uses Clikgate Engage and the user's team uses Question or Reveal blocks in messages. Add `com.clikgate:clikgate-engage-blocks` in the same version as `com.clikgate:clikgate-engage` (1.2.0), and install it once in `Application.onCreate`:
+
+```kotlin
+dependencies {
+    implementation("com.clikgate:clikgate-engage:1.2.0")
+    implementation("com.clikgate:clikgate-engage-blocks:1.2.0")
+}
+```
+
+```kotlin
+import com.clikgate.messages.blocks.ClikgateEngageBlocks
+
+ClikgateEngageBlocks.install()   // any thread, before or after Clikgate starts
+```
+
+- `install()` returns `false`, and changes nothing, when the two packages aren't the same version.
+- Without `install()`, Clikgate never sends the app a message that holds one of these blocks.
+- Answers leave the phone only at the final Submit, as one `inapp_question_answered` event per question. Nothing else to add.
+
 ## Check
 
 - `npx @clikgate/setup doctor --json --domain acme.ciz.to,go.acme.com`

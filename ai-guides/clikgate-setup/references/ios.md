@@ -91,6 +91,20 @@ ClikgateMessages.onMessageValues { needed in
 - Import `ClikgateMessages` (the Clikgate Engage add-on).
 - `onMessageValues` is called just before a message that uses the names is drawn, with only those names; answer by name within 300 ms, as text. Never put a value in a description, and never send values to your server or Clikgate yourself.
 
+## In-app messages: Question and Reveal blocks (only with the Clikgate Engage add-on)
+
+Only when the app uses Clikgate Engage and the user's team uses Question or Reveal blocks in messages. Link the `ClikgateEngageBlocks` product from the same Swift package, in the same version as Clikgate Engage (1.2.0); as a binary, add `ClikgateEngageBlocks.xcframework` from the same GitHub release as `ClikgateMessages.xcframework`. Install it once when the app starts:
+
+```swift
+import ClikgateEngageBlocks
+
+ClikgateEngageBlocks.install()   // any thread, before or after Clikgate starts
+```
+
+- `install()` returns `false`, and changes nothing, when the add-on and Clikgate Engage aren't the same version.
+- Without `install()`, Clikgate never sends the app a message that holds one of these blocks.
+- Answers leave the phone only at the final Submit, as one `inapp_question_answered` event per question. Nothing else to add.
+
 ## Check
 
 `npx @clikgate/setup doctor --json --domain acme.ciz.to,go.acme.com` checks every configuration's entitlements (`ios.entitlements.<Config>`) and that release builds cover every live domain (`ios.release_domains`).
