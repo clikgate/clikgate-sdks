@@ -104,6 +104,19 @@ ClikgateMessages.onMessageValues((needed) async => {
 - From `package:clikgate_engage` (`Engage` and `LocalVariable` are the same names, shorter).
 - `onMessageValues` is called just before a message that uses the names is drawn, with only those names; answer by name within 300 ms, as text. Never put a value in a description, and never send values to your server or Clikgate yourself.
 
+## In-app messages: Question and Reveal blocks (only with the Clikgate Engage add-on)
+
+Only when the app uses Clikgate Engage and the user's team uses Question or Reveal blocks in messages. Needs `clikgate_engage: ^3.2.0` in `pubspec.yaml`. Add one import and one line, after `ClikgateMessages.configure(...)`:
+
+```dart
+import 'package:clikgate_engage/blocks.dart';
+
+ClikgateMessages.useBlocks(questionAndRevealBlocks);
+```
+
+- Without the line (or with `clikgate_engage` before 3.2.0), Clikgate never sends the app a message that holds one of these blocks.
+- Answers leave the phone only at the final Submit, as one `inapp_question_answered` event per question. Nothing else to add.
+
 ## Check
 
 - `dart run clikgate_flutter:doctor --json --domain acme.ciz.to,go.acme.com` (or `npx @clikgate/setup doctor …`)
