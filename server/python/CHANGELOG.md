@@ -5,6 +5,11 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## [2.8.0] - 2026-12-29
 
+### Analytics
+
+- **Added:** `unknown_installs` in the uninstall report and the apps summary: checked installs whose last check came back Unknown (a wrong or expired push token, or your server saying it has no token). They are left out of the uninstall rates, so the rates now cover only installs a check could answer for.
+- **Changed:** cohort revenue leaves existing users now tracked out by default; send `existing_users=include` to add them. With an app or country filter, spend reads `no_spend_for_filter` (ad spend can't be split that way); a campaign filter keeps that campaign's spend only.
+
 ### Signing: delivery settings, ended messages and renewals
 
 - **Added:** your signer now signs your organisation's delivery settings: how many messages one person sees in a day, in a week and in one session, the screens where pop-ups stay quiet, and the web domains a message may open. An app that holds valid signed settings uses them whole, and nothing unsigned can replace or widen them. No code is needed: the signer answers the new request like any other.

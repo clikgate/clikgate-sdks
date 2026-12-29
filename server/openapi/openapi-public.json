@@ -30758,10 +30758,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Existing users now tracked: in the cohorts (default) or left out (default with `group_by=source_group`)",
+              "description": "Existing users now tracked: left out (default) or in the cohorts (`include`)",
               "title": "Existing Users"
             },
-            "description": "Existing users now tracked: in the cohorts (default) or left out (default with `group_by=source_group`)"
+            "description": "Existing users now tracked: left out (default) or in the cohorts (`include`)"
           }
         ],
         "responses": {
@@ -142277,7 +142277,7 @@
               }
             ],
             "title": "Spend State",
-            "description": "`no_spend` (\"No spend in Clikgate\") or `no_spend_for_breakdown`"
+            "description": "`no_spend` (\"No spend in Clikgate\"), `no_spend_for_breakdown`, or `no_spend_for_filter` (an app or country filter, or a campaign filter by ad creative: ad spend can't be split that way)"
           },
           "revenue_d0_minor": {
             "anyOf": [
@@ -142791,8 +142791,8 @@
           "existing_users": {
             "type": "string",
             "title": "Existing Users",
-            "description": "Whether existing users now tracked are in the cohorts",
-            "default": "include"
+            "description": "Whether existing users now tracked are in the cohorts (left out by default)",
+            "default": "exclude"
           },
           "refund_note": {
             "type": "string",
@@ -142852,7 +142852,7 @@
               }
             ],
             "title": "Spend State",
-            "description": "`no_spend` (\"No spend in Clikgate\") or `no_spend_for_breakdown`"
+            "description": "`no_spend` (\"No spend in Clikgate\"), `no_spend_for_breakdown`, or `no_spend_for_filter` (an app or country filter, or a campaign filter by ad creative: ad spend can't be split that way)"
           },
           "revenue_d0_minor": {
             "anyOf": [
@@ -206085,6 +206085,12 @@
             "title": "Coverage",
             "description": "Checked installs \u00f7 installs (0-1, 4 dp): the share of the cohort the rates cover; null with no installs"
           },
+          "unknown_installs": {
+            "type": "integer",
+            "title": "Unknown Installs",
+            "description": "Checked installs whose last check came back Unknown (a wrong or expired token, or your server saying it has no token): left out of the rates and shown beside them, so the push set-up can be fixed",
+            "default": 0
+          },
           "uninstalls": {
             "type": "integer",
             "title": "Uninstalls",
@@ -206419,6 +206425,12 @@
             ],
             "title": "Coverage",
             "description": "Checked installs \u00f7 installs (0-1, 4 dp): the share of the cohort the rates cover; null with no installs"
+          },
+          "unknown_installs": {
+            "type": "integer",
+            "title": "Unknown Installs",
+            "description": "Checked installs whose last check came back Unknown (a wrong or expired token, or your server saying it has no token): left out of the rates and shown beside them, so the push set-up can be fixed",
+            "default": 0
           },
           "uninstalls": {
             "type": "integer",
