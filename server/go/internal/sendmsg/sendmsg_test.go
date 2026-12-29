@@ -176,7 +176,11 @@ func TestLongContent(t *testing.T) {
 		filler.Fill(strings.Repeat(part, most/len(part)), FormatHTML)
 	}
 	filler.Fill(strings.Repeat("{{a}}", 20_000), FormatHTML)
-	if took := time.Since(start); took > 20*time.Second {
+	limit := 20 * time.Second // well under a second on its own; the allowance is for a slow machine
+	if raceDetector {
+		limit = 90 * time.Second
+	}
+	if took := time.Since(start); took > limit {
 		t.Errorf("it took %v", took)
 	}
 }
