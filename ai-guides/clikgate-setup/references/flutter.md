@@ -106,7 +106,7 @@ ClikgateMessages.onMessageValues((needed) async => {
 
 ## In-app messages: Question and Reveal blocks (only with the Clikgate Engage add-on)
 
-Only when the app uses Clikgate Engage and the user's team uses Question or Reveal blocks in messages. Needs `clikgate_engage: ^3.2.0` in `pubspec.yaml`. Add one import and one line, after `ClikgateMessages.configure(...)`:
+Only when the app uses Clikgate Engage and the user's team uses Question or Reveal blocks in messages. Needs `clikgate_engage: ^3.2.0` in `pubspec.yaml`. Add one import and one line, before `ClikgateMessages.configure(...)` or right after it, in the same start-up code:
 
 ```dart
 import 'package:clikgate_engage/blocks.dart';
@@ -114,6 +114,7 @@ import 'package:clikgate_engage/blocks.dart';
 ClikgateMessages.useBlocks(questionAndRevealBlocks);
 ```
 
+- Called later (after an `await`, or from a screen), the app asks for its messages twice at every launch: once without the blocks and once with them.
 - Without the line (or with `clikgate_engage` before 3.2.0), Clikgate never sends the app a message that holds one of these blocks.
 - Answers leave the phone only at the final Submit, as one `inapp_question_answered` event per question. Nothing else to add.
 
