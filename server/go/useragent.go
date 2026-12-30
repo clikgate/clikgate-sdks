@@ -3,6 +3,8 @@ package clikgate
 import (
 	"runtime"
 	"strings"
+
+	"github.com/clikgate/clikgate-go/internal/seam"
 )
 
 // sanitiseVersion makes a version fit the API's parser: a leading "go" or "v" is dropped, any character other
@@ -43,8 +45,17 @@ func userAgent() string {
 	return buildUserAgent(runtime.Version(), runtime.GOOS, runtime.GOARCH)
 }
 
+// productName is what the client calls itself: "clikgate-go/<Version>", or the program named in seam.Product (the
+// standalone Signing Service).
+func productName() string {
+	if seam.Product != "" {
+		return seam.Product
+	}
+	return "clikgate-go/" + sanitiseVersion(Version)
+}
+
 func buildUserAgent(goVersion, goos, goarch string) string {
-	return "clikgate-go/" + sanitiseVersion(Version) + " (go " + sanitiseVersion(cleanGoVersion(goVersion)) + "; " + strings.ToLower(goos) + " " + archName(goarch) + ")"
+	return productName() + " (go " + sanitiseVersion(cleanGoVersion(goVersion)) + "; " + strings.ToLower(goos) + " " + archName(goarch) + ")"
 }
 
 // cleanGoVersion keeps the release number of a Go version: "go1.22.5" is "1.22.5", and a development build

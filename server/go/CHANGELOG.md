@@ -3,6 +3,13 @@
 All notable changes to this module. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the module uses [semantic versioning](https://semver.org/). Breaking changes come only in a new major version, and each change is listed here. Go versions are dropped only after the Go project stops supporting them.
 
 
+## [Unreleased]
+
+### Signing Service
+
+- **Added:** `cmd/clikgate-signing-service`, the Clikgate Signing Service as one program for Linux, macOS and Windows (amd64 and arm64) and as a container image. It connects out to Clikgate with your server API key, signs with this module's signing code (so its signatures are the same as every server SDK's) and opens no port. Commands: `run`, `check` (loads keys and rules without connecting), `rules-example` and `version`. Releases carry an archive per system and `SHA256SUMS`; builds are reproducible with `go run ./internal/servicebuild`.
+- **Changed:** the Signing Service names itself `clikgate-signing-service-go/<version>` in its User-Agent and signer status, so the dashboard can tell it from this SDK. The SDK itself still sends `clikgate-go/<version>`.
+
 ## [1.6.0] - 2026-12-29
 
 ### Analytics

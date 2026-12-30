@@ -1,0 +1,18 @@
+# Render Blueprint: the Clikgate Signing Service as a background worker (no port), from the published image.
+# Set the secret values in the Render dashboard; the rules file goes in as a secret file.
+services:
+  - type: worker
+    name: clikgate-signing-service
+    runtime: image
+    image:
+      url: ghcr.io/clikgate/clikgate-signing-service:1.0.0
+    plan: starter
+    envVars:
+      - key: CLIKGATE_API_KEY
+        sync: false
+      - key: CLIKGATE_SIGNING_KEY
+        sync: false
+      - key: CLIKGATE_SIGNING_TEST_KEY
+        sync: false
+      - key: CLIKGATE_SIGNING_RULES
+        value: /etc/secrets/clikgate-signing.yaml

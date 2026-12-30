@@ -58,7 +58,7 @@ func (c *Client) setUpSigning(s *settings, httpClient *http.Client, random func(
 		Clock:         c.clock,
 		Random:        random,
 		HTTPClient:    httpClient,
-		SDK:           "clikgate-go/" + Version,
+		SDK:           productName(),
 		Organization:  c.signingOrganization,
 		ConfigError: func(code, message string) error {
 			return configError(code, message, "signing")

@@ -1,0 +1,71 @@
+# Kubernetes: the Clikgate Signing Service with two replicas. No Service and no Ingress: it only connects out.
+#   kubectl create secret generic clikgate-signing --from-literal=CLIKGATE_API_KEY=cg_live_... \
+#     --from-literal=CLIKGATE_SIGNING_KEY=cgsk_live_... \
+#     --from-literal=CLIKGATE_SIGNING_TEST_KEY=cgsk_test_...
+#   kubectl create configmap clikgate-signing-rules --from-file=clikgate-signing.yaml
+#   kubectl apply -f kubernetes.yaml
+# With keys in a key vault, put the references in the secret instead and give the pods' service account
+# permission to sign with them (workload identity).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: clikgate-signing-service
+  labels:
+    app: clikgate-signing-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: clikgate-signing-service
+  template:
+    metadata:
+      labels:
+        app: clikgate-signing-service
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: clikgate-signing-service
+          image: ghcr.io/clikgate/clikgate-signing-service:1.0.0
+          args: ["run"]
+          envFrom:
+            - secretRef:
+                name: clikgate-signing
+          env:
+            - name: CLIKGATE_SIGNING_RULES
+              value: /config/clikgate-signing.yaml
+            - name: CLIKGATE_LOG_FORMAT
+              value: json
+          volumeMounts:
+            - name: rules
+              mountPath: /config
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+      volumes:
+        - name: rules
+          configMap:
+            name: clikgate-signing-rules
+---
+# Keeps one copy running while the cluster moves pods
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: clikgate-signing-service
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: clikgate-signing-service

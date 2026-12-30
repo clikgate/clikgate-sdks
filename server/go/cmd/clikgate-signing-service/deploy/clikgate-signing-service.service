@@ -1,0 +1,46 @@
+# systemd unit for the Clikgate Signing Service.
+#   sudo install -m 0644 clikgate-signing-service.service /etc/systemd/system/
+#   sudo systemctl enable --now clikgate-signing-service
+# /etc/clikgate/signing.env holds CLIKGATE_API_KEY, CLIKGATE_SIGNING_KEY, ... one per line (mode 0640, group
+# clikgate-signing). The service needs no writable disk and no open port.
+[Unit]
+Description=Clikgate Signing Service
+Documentation=https://clikgate.com/docs/signing
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=clikgate-signing
+Group=clikgate-signing
+EnvironmentFile=/etc/clikgate/signing.env
+Environment=CLIKGATE_SIGNING_RULES=/etc/clikgate/clikgate-signing.yaml
+ExecStart=/usr/local/bin/clikgate-signing-service run
+Restart=always
+RestartSec=5
+TimeoutStopSec=15
+
+# Locked down: no writable disk, no new privileges, no devices, outgoing IPv4 and IPv6 only
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target
