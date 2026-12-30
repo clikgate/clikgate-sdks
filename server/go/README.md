@@ -465,6 +465,8 @@ client, err := clikgate.New()
 client, err = clikgate.New(clikgate.WithSigning(signing.Options{Rules: "./clikgate-signing.yaml"}))
 ```
 
+**No Go backend to put it in?** The [Clikgate Signing Service](cmd/clikgate-signing-service) is this signing code as one downloadable program that only connects out.
+
 **Serverless backends** (no long-lived process) use the signing route instead: Clikgate calls it with the request key shown once in Settings › Signing (`CLIKGATE_SIGNING_REQUEST_KEY`, `cgrk_…`), and requests without that key's signature are refused. The handler reads the raw body itself, so mount it before anything that reads the body.
 
 ```go

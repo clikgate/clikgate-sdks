@@ -1,0 +1,114 @@
+# clikgate-signing.yaml: your organisation's rules for signing in-app messages.
+# This file is yours. Clikgate never sees it. Everything below shows the built-in value; change what you need.
+# The full reference is SPEC.md, "The settings file".
+version: 1
+
+# rules:     check every message against the rules below, then sign (the default)
+# approval:  the same, and then wait until a person in your own system approves (recommended for banks, lenders
+#            and other financial services)
+# automatic: sign every request from Clikgate without checking it. That protects you from attacks on the network,
+#            not from misuse of a Clikgate account or of Clikgate itself.
+mode: rules
+
+# Refuse requests for any other organisation (your ID is in the Clikgate dashboard):
+# organization: org_...
+
+web:
+  # The only web domains a button or a Clikgate link may open. None until you list yours.
+  # List only domains whose pages you serve yourself. A wildcard ("*.example.com") covers hosts nobody named, so
+  # with one in this list the file must also say which domains Clikgate serves links on (link_domains, below).
+  # domains: [example.com, "*.example.com"]
+  domains: []
+  # The domains your Clikgate links are on (go.example.com). Where such a link leads is decided by Clikgate when
+  # it is opened, so a message may use one only as a Clikgate link button, whose destination is signed with it.
+  # Clikgate's own link domains are always treated this way.
+  # One thing more may be written on a domain you list here: a page of your app that you list under app.paths,
+  # as its app link (https://go.example.com/offers/new). Phones open that page by its path and ask nobody.
+  # For such a domain list the pages themselves under app.paths, never a wildcard at the root ("/*"): a short
+  # link's code would then read as a page.
+  link_domains: []
+  # Query parameters allowed besides the utm_ ones:
+  parameters: []
+
+app:
+  # Your app's own link schemes (myapp://...). None until you list them.
+  schemes: []
+  # App pages, with the parameters each may carry:
+  #   - /wallet/fund?amount=
+  #   - /offers/*
+  paths: []
+  # Pages that aren't listed: allow (without parameters and without long numbers) or refuse.
+  # If any page of your app takes a value from its path (/pay/ada, /send/ada/5000), list your pages above and
+  # set this to refuse: no rule can tell such a page from any other.
+  other_paths: allow
+
+# Custom actions your app registered, with the values each may carry:
+#   - open_kyc
+#   - open_offer?offer_id=
+custom_actions: []
+
+text:
+  # Text that asks people to enter, share, send, type, confirm or give a PIN, OTP, password, card number, CVV or
+  # BVN is refused. Text that only mentions one ("Set your transaction PIN") passes.
+  secret_requests:
+    languages: [en, pcm, yo, ha, ig, fr]
+    # Your own names for what nobody should be asked for go here. If your customers use a token (the device or
+    # the app that makes one-time codes), add the word: "token code" and "hardware token" are built in, the bare
+    # word is not, because "Buy electricity tokens" must pass for everybody else.
+    #   secret_words: [token]
+  # To forbid words altogether, whatever the sentence, list them here:
+  #   blocked_words: [pin, otp, password]
+  blocked_words: []
+  # Sentences of yours that would otherwise be refused:
+  #   allowed_phrases: ["Confirm your BVN to upgrade"]
+  allowed_phrases: []
+  # Phone numbers, email addresses, domains, handles and dial codes that may appear in text. None by default.
+  #   contact_details: ["0700 000 0000", "help@example.com", "*000#"]
+  contact_details: []
+  # Values Clikgate fills in when a message is delivered. They are not signed: the app lets through only narrow
+  # shapes (a name, an amount), and your signer reads every text as a phone shows it, with a placeholder taken
+  # for whatever a phone may be given. A name of up to five ordinary words can still be put in a text
+  # ("Your account is blocked" as a campaign name). Remove a placeholder to refuse messages that use it.
+  placeholders: [first_name_of_referrer, campaign_name, partner_display_name, reward_amount, goal_progress]
+  # Texts built into your app that a message may show by their key. Your signer never sees those texts, so none
+  # is allowed until you list its key (onboarding.title, or promo.* for every key that starts so).
+  translation_keys: []
+
+limits:
+  # The most signing requests in an hour (0: no limit). A request that is waiting for approval and is offered
+  # again counts once. Each server counts for itself, and a function that starts fresh for every request doesn't.
+  requests_per_hour: 0
+  # The most notices that take an ended message away signed in an hour (0: no limit; 60 when left out). Your
+  # server signs one only for a message it signed itself, so this bounds how fast messages can be taken down.
+  withdrawals_per_hour: 60
+  # How long one signature lets a message show, in days (1 to 90). Clikgate asks again before they are over,
+  # and your rules as they are then apply.
+  max_days: 90
+  # How long before it starts a scheduled message is signed, in days (0 to 365). Clikgate asks again nearer the
+  # time. Together with max_days this is the longest a signature made today can still be good for.
+  max_start_days: 30
+
+# For mode: approval. How your people are asked, and what waits for them.
+# approval:
+#   test_messages: false      # Test messages wait too
+#   live_previews: true       # a preview on a paired phone in your store app waits like a Live message. The
+#                             # wait costs the preview nothing: its half hour starts when it is signed
+#   renew_unchanged: true     # a renewal of what you signed before, with nothing changed but its end, is signed
+#                             # without a second approval. false asks a person for every renewal
+#   withdrawals: false        # true: a notice that takes an ended message away waits for a person too
+#   timeout_hours: 72
+#   webhook:                  # your own approval tool is asked, and answers for the exact content it saw
+#     url: https://admin.example.com/clikgate/approvals
+#     secret_env: CLIKGATE_APPROVAL_SECRET
+#   links:                    # or: a link to a review page that you serve, behind your own sign-in
+#     base_url: https://admin.example.com/clikgate/review
+#     slack_webhook_env: CLIKGATE_APPROVAL_SLACK
+#     image_hosts: [assets.example.com]    # where the review page may fetch a message's images from
+#     max_per_hour: 30        # the most links one server sends in an hour; a request over that waits for its link
+
+# Keys in a key vault are listed here (never a secret key):
+# keys:
+#   live: gcp-kms://projects/.../cryptoKeys/live/cryptoKeyVersions/1
+#   backup: gcp-kms://projects/.../cryptoKeys/backup/cryptoKeyVersions/1
+#   test: gcp-kms://projects/.../cryptoKeys/test/cryptoKeyVersions/1
+# public_keys: [cgpk_live_..., cgpk_backup_..., cgpk_test_...]

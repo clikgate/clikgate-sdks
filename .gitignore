@@ -30,6 +30,7 @@ server/php-laravel/composer.lock
 server/php-laravel/.phpunit.cache/
 server/java/**/target/
 server/java/sbom.cdx.json
+server/go/dist/
 
 # ai-guides/ (AI guides)
 ai-guides/dist/
