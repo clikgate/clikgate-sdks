@@ -451,7 +451,7 @@ func TestServiceLocalAddressServesHealthOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("healthz didn't answer: %s", r.logs.String())
 	}
-	var health map[string]string
+	var health map[string]any
 	_ = json.NewDecoder(response.Body).Decode(&health)
 	_ = response.Body.Close()
 	if health["status"] != "ok" || health["version"] != Version {
@@ -787,5 +787,218 @@ func TestUsage(t *testing.T) {
 	cli(context.Background(), []string{"version"}, deps{stdout: &out, stderr: &out, env: none})
 	if !strings.HasPrefix(out.String(), "clikgate-signing-service "+Version+" ") {
 		t.Errorf("version printed %q", out.String())
+	}
+}
+
+// freeAddress is a loopback address nothing listens on.
+func freeAddress(t *testing.T) string {
+	t.Helper()
+	probe, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := probe.Addr().String()
+	_ = probe.Close()
+	return address
+}
+
+// getLocal asks the service's local address, waiting for it to open; header is sent when not empty.
+func getLocal(t *testing.T, r *running, url, header, value string) (int, map[string]any) {
+	t.Helper()
+	request, _ := http.NewRequest(http.MethodGet, url, nil)
+	if header != "" {
+		request.Header.Set(header, value)
+	}
+	var response *http.Response
+	var err error
+	for i := 0; i < 200; i++ {
+		response, err = http.DefaultClient.Do(request)
+		if err == nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatalf("%s didn't answer: %s", url, r.logs.String())
+	}
+	defer response.Body.Close()
+	body := map[string]any{}
+	_ = json.NewDecoder(response.Body).Decode(&body)
+	return response.StatusCode, body
+}
+
+func TestServiceReadyzSaysWhenClikgateLastAnswered(t *testing.T) {
+	keys := readVectorKeys(t)
+	c := workedExample(t, "signed.the_worked_example")
+	h := newHub(t)
+	request, _ := requestObject(c.Request)
+	h.offer(request)
+	env := caseEnv(t, keys, c, h.server.URL)
+	address := freeAddress(t)
+	env["CLIKGATE_SIGNING_LISTEN"] = address
+	r := start(t, env, fixedClock{c.Signer.Now}, nil)
+	defer r.stop(t)
+	waitResult(t, h, r)
+	code, body := getLocal(t, r, "http://"+address+"/readyz", "", "")
+	if code != http.StatusOK || body["connected"] != true || body["last_poll_at"] != time.Unix(c.Signer.Now, 0).UTC().Format(time.RFC3339) {
+		t.Errorf("readyz answered %d %v after Clikgate answered", code, body)
+	}
+	if !strings.Contains(r.logs.String(), "/healthz, /readyz and the approval review page /approvals on "+address) {
+		t.Errorf("the start-up line doesn't name what the local address serves: %s", r.logs.String())
+	}
+}
+
+func TestServiceReadyzFailsWhileClikgateCantBeReached(t *testing.T) {
+	keys := readVectorKeys(t)
+	c := workedExample(t, "signed.the_worked_example")
+	h := newHub(t)
+	h.failLeases = 1 << 30
+	env := caseEnv(t, keys, c, h.server.URL)
+	address := freeAddress(t)
+	env["CLIKGATE_SIGNING_LISTEN"] = address
+	r := start(t, env, fixedClock{c.Signer.Now}, nil)
+	defer r.stop(t)
+	code, body := getLocal(t, r, "http://"+address+"/healthz", "", "")
+	if code != http.StatusOK || body["status"] != "ok" || body["connected"] != false || body["last_poll_at"] != nil {
+		t.Errorf("healthz answered %d %v: it is liveness only, and must say no poll was answered", code, body)
+	}
+	code, body = getLocal(t, r, "http://"+address+"/readyz", "", "")
+	if code != http.StatusServiceUnavailable || body["status"] != "not_connected" {
+		t.Errorf("readyz answered %d %v while Clikgate couldn't be reached", code, body)
+	}
+}
+
+func TestPollRecorderCountsOnlyAnsweredLeaseCalls(t *testing.T) {
+	answer := http.StatusOK
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(answer) }))
+	defer server.Close()
+	now := time.Unix(1_800_000_000, 0)
+	p := &pollRecorder{clock: fixedClock{now.Unix()}}
+	client := p.client(nil)
+	call := func(method, path string) {
+		request, _ := http.NewRequest(method, server.URL+path, nil)
+		response, err := client.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = response.Body.Close()
+	}
+	answer = http.StatusUnauthorized
+	call(http.MethodPost, "/v1/signing/requests/lease")
+	call(http.MethodGet, "/v1/signing/requests/lease")
+	answer = http.StatusOK
+	call(http.MethodPost, "/v1/signing/requests/req_1/result")
+	if _, connected := p.status(); connected || p.last.Load() != 0 {
+		t.Fatal("a refused poll, a GET or another call counted as an answered poll")
+	}
+	call(http.MethodPost, "/v1/signing/requests/lease")
+	if _, connected := p.status(); !connected {
+		t.Fatal("an answered poll didn't count")
+	}
+	p.clock = fixedClock{now.Add(readyWithin + time.Second).Unix()}
+	if _, connected := p.status(); connected {
+		t.Fatal("a poll older than readyWithin still counts")
+	}
+}
+
+// withApprovalLinks points env at a rules file in approval mode with review links, so /approvals is the review page.
+func withApprovalLinks(t *testing.T, env map[string]string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "clikgate-signing.yaml")
+	rules := "version: 1\nmode: approval\napproval:\n  links:\n    base_url: https://admin.example.com/approvals\n    notify_webhook: https://hooks.example.com/x\n    notify_secret_env: NOTIFY_SECRET\n"
+	if err := os.WriteFile(path, []byte(rules), 0o600); err != nil {
+		t.Fatal("cannot write the rules file")
+	}
+	env["CLIKGATE_SIGNING_RULES"] = path
+	env["NOTIFY_SECRET"] = "notify-secret-for-tests"
+}
+
+func TestServiceApprovalsNeedTheApproverHeaderWhenSet(t *testing.T) {
+	keys := readVectorKeys(t)
+	c := workedExample(t, "signed.the_worked_example")
+	h := newHub(t)
+	env := caseEnv(t, keys, c, h.server.URL)
+	address := freeAddress(t)
+	env["CLIKGATE_SIGNING_LISTEN"] = address
+	env["CLIKGATE_SIGNING_APPROVER_HEADER"] = "X-Signed-In-As"
+	withApprovalLinks(t, env)
+	r := start(t, env, fixedClock{c.Signer.Now}, nil)
+	defer r.stop(t)
+	if code, _ := getLocal(t, r, "http://"+address+"/approvals?token=x", "", ""); code != http.StatusUnauthorized {
+		t.Errorf("/approvals without the approver header answered %d, want 401", code)
+	}
+	if code, _ := getLocal(t, r, "http://"+address+"/approvals?token=x", "X-Signed-In-As", "ada@example.com"); code != http.StatusForbidden {
+		t.Errorf("/approvals with the approver header answered %d: the review page didn't get the request", code)
+	}
+	if code, _ := getLocal(t, r, "http://"+address+"/healthz", "", ""); code != http.StatusOK {
+		t.Errorf("healthz needs no header, answered %d", code)
+	}
+	if !strings.Contains(r.logs.String(), "CLIKGATE_SIGNING_TRUSTED_PROXIES") {
+		t.Error("no warning that the header isn't believed without a trusted proxy")
+	}
+}
+
+func TestServiceApprovalsAnswerOnTheLocalAddress(t *testing.T) {
+	keys := readVectorKeys(t)
+	c := workedExample(t, "signed.the_worked_example")
+	h := newHub(t)
+	env := caseEnv(t, keys, c, h.server.URL)
+	address := freeAddress(t)
+	env["CLIKGATE_SIGNING_LISTEN"] = address
+	withApprovalLinks(t, env)
+	r := start(t, env, fixedClock{c.Signer.Now}, nil)
+	defer r.stop(t)
+	if code, _ := getLocal(t, r, "http://"+address+"/approvals?token=nonsense", "", ""); code != http.StatusForbidden {
+		t.Errorf("/approvals with a bad link answered %d: it must reach the review page and be refused there (403): %s", code, r.logs.String())
+	}
+}
+
+func TestServiceRefusesAnOpenAddressUnlessAsked(t *testing.T) {
+	keys := readVectorKeys(t)
+	live := keys["ed25519 live key 1"].secret()
+	for _, address := range []string{":0", "0.0.0.0:0", "[::]:0", "192.0.2.10:8080", "signing.example.com:8080"} {
+		t.Run(address, func(t *testing.T) {
+			r := start(t, map[string]string{"CLIKGATE_API_KEY": testAPIKey, "CLIKGATE_SIGNING_KEY": live, "CLIKGATE_SIGNING_LISTEN": address}, nil, nil)
+			select {
+			case code := <-r.done:
+				if code != exitError || !strings.Contains(r.logs.String(), "CLIKGATE_SIGNING_LISTEN_OPEN=true") {
+					t.Fatalf("exit %d: %s", code, r.logs.String())
+				}
+			case <-time.After(15 * time.Second):
+				r.stop(t)
+				t.Fatal("the service opened an address other machines can reach without being asked")
+			}
+			if r.listen != 0 {
+				t.Fatal("a port was opened")
+			}
+		})
+	}
+	t.Run("asked", func(t *testing.T) {
+		c := workedExample(t, "signed.the_worked_example")
+		h := newHub(t)
+		env := caseEnv(t, keys, c, h.server.URL)
+		env["CLIKGATE_SIGNING_LISTEN"] = "0.0.0.0:0"
+		env["CLIKGATE_SIGNING_LISTEN_OPEN"] = "true"
+		r := start(t, env, fixedClock{c.Signer.Now}, nil)
+		deadline := time.Now().Add(10 * time.Second)
+		for !strings.Contains(r.logs.String(), "is running") && time.Now().Before(deadline) {
+			time.Sleep(20 * time.Millisecond)
+		}
+		r.stop(t)
+		logs := r.logs.String()
+		if r.listen != 1 || !strings.Contains(logs, "level=WARN") || !strings.Contains(logs, "can be reached from other machines") || !strings.Contains(logs, "/approvals") {
+			t.Errorf("an open address opened without the warning: %s", logs)
+		}
+	})
+}
+
+func TestLoopback(t *testing.T) {
+	for address, want := range map[string]bool{
+		"127.0.0.1:8080": true, "127.9.9.9:1": true, "[::1]:8080": true, "localhost:8080": true, "LOCALHOST:1": true,
+		":8080": false, "0.0.0.0:8080": false, "[::]:8080": false, "10.0.0.5:8080": false, "example.com:80": false, "bad": false,
+	} {
+		if got := loopback(address); got != want {
+			t.Errorf("loopback(%q) = %v", address, got)
+		}
 	}
 }

@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  launchd daemon for the Clikgate Signing Service. Fill in the variables, then:
+  launchd daemon for the Clikgate Signing Service, run as its own user _clikgatesigning (see the README for the
+  commands that create it). Fill in the variables, then:
     sudo install -m 0600 -o root com.clikgate.signing-service.plist /Library/LaunchDaemons/
-    sudo install -m 0640 -o nobody /dev/null /var/log/clikgate-signing-service.log
+    sudo install -m 0640 -o _clikgatesigning /dev/null /var/log/clikgate-signing-service.log
     sudo launchctl bootstrap system /Library/LaunchDaemons/com.clikgate.signing-service.plist
   The file holds your API key and keys (or key vault references): keep it readable by root only.
 -->
@@ -28,9 +29,11 @@
     <string>/usr/local/etc/clikgate/clikgate-signing.yaml</string>
   </dict>
   <key>UserName</key>
-  <string>nobody</string>
+  <string>_clikgatesigning</string>
   <key>RunAtLoad</key>
   <true/>
+  <key>Umask</key>
+  <integer>63</integer>
   <key>KeepAlive</key>
   <true/>
   <key>StandardErrorPath</key>

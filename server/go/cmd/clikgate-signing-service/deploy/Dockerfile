@@ -4,7 +4,8 @@
 #   docker buildx build --platform linux/amd64,linux/arm64 -f cmd/clikgate-signing-service/deploy/Dockerfile \
 #     -t ghcr.io/clikgate/clikgate-signing-service:<version> dist/signing-service/image
 # The image has no shell and no package manager, runs as a non-root user, needs no writable disk and opens no port.
-FROM gcr.io/distroless/static-debian12:nonroot
+# The base image is pinned by digest (gcr.io/distroless/static-debian12:nonroot, multi-arch index).
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 ARG TARGETARCH
 COPY linux-${TARGETARCH}/clikgate-signing-service /clikgate-signing-service
 USER nonroot

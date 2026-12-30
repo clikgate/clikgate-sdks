@@ -35,7 +35,7 @@ Each release has an archive per system and a `SHA256SUMS` file:
 | Linux (x86-64, ARM64) | `clikgate-signing-service-<version>-linux-amd64.tar.gz`, `…-linux-arm64.tar.gz` |
 | macOS (Intel, Apple silicon) | `clikgate-signing-service-<version>-darwin-amd64.tar.gz`, `…-darwin-arm64.tar.gz` |
 | Windows (x86-64, ARM64) | `clikgate-signing-service-<version>-windows-amd64.zip`, `…-windows-arm64.zip` |
-| Container (Linux x86-64 and ARM64) | `ghcr.io/clikgate/clikgate-signing-service:<version>` |
+| Container (Linux x86-64 and ARM64) | `ghcr.io/clikgate/clikgate-signing-service:<version>@sha256:<digest>` |
 
 Each archive holds the program, this README, the licence and a starter rules file. The container image holds the
 same Linux program as the archives.
@@ -51,6 +51,11 @@ shasum -a 256 --check --ignore-missing SHA256SUMS        # macOS
 # Windows: compare with the line for your file in SHA256SUMS
 (Get-FileHash .\clikgate-signing-service-1.0.0-windows-amd64.zip -Algorithm SHA256).Hash.ToLower()
 ```
+
+**Check it a second way.** `SHA256SUMS` sits next to the files it describes, so it shows a damaged download, not
+a changed release. Clikgate also shows the SHA-256 of every archive, and the image digest, in Settings › In-app
+messages › Signing, served from Clikgate's own API and not from the release page. Both must match your file. Use
+the image by its digest (`…:<version>@sha256:<digest>`), never by its tag alone.
 
 The programs are not signed with an Apple or Microsoft code-signing certificate. On macOS, a file downloaded with
 a browser is held back by Gatekeeper; after you have checked its SHA-256, allow it with
@@ -70,8 +75,10 @@ for your own system).
    creates no keys.
 2. **Rules.** `clikgate-signing-service rules-example > clikgate-signing.yaml`, then list your web domains, app
    pages and anything else your messages may use. With no rules file the built-in rules apply.
-3. **API key.** A server API key from Developers › API keys & clients (`cg_live_…`; `cg_test_…` signs Test
-   messages only).
+3. **API key.** Create a server API key in Developers › API keys & clients with **only the `signing` scope**
+   (`cg_live_…`; `cg_test_…` signs Test messages only). That key can ask for signing work, answer it, hand in
+   approvals and revoke a key, and nothing else, so the signing server holds no key that can change your links or
+   conversions. A key with `conversions:write` (the one a server SDK uses) works too.
 4. **Check.** `clikgate-signing-service check` loads the keys and the rules and prints what is loaded, without
    connecting to Clikgate.
 5. **Run.** `clikgate-signing-service run`. Settings › In-app messages › Signing shows the service as connected.
@@ -89,13 +96,15 @@ Everything comes from the environment and the rules file.
 
 | Variable | |
 |---|---|
-| `CLIKGATE_API_KEY` | required: your server API key (`cg_live_…` or `cg_test_…`) |
+| `CLIKGATE_API_KEY` | required: a server API key (`cg_live_…` or `cg_test_…`), best one with only the `signing` scope |
 | `CLIKGATE_SIGNING_KEY` | your live key (`cgsk_live_…`) or its key vault reference. Two keys, separated by a comma, during a key change |
 | `CLIKGATE_SIGNING_BACKUP_KEY` | your backup key (`cgsk_backup_…`) or its key vault reference, only while you revoke the live key: keep it off the server the rest of the time |
 | `CLIKGATE_SIGNING_TEST_KEY` | your test key (`cgsk_test_…`) or its key vault reference |
 | `CLIKGATE_SIGNING_RULES` | the path of your rules file; without it the built-in rules apply |
-| `CLIKGATE_SIGNING_LISTEN` | optional: a local address such as `127.0.0.1:8080` for `GET /healthz` and the approval review page |
-| `CLIKGATE_SIGNING_APPROVER_HEADER`, `CLIKGATE_SIGNING_TRUSTED_PROXIES` | optional, for the review page behind your own sign-in proxy |
+| `CLIKGATE_SIGNING_LISTEN` | optional: a loopback address such as `127.0.0.1:8080` for `GET /healthz`, `GET /readyz` and the approval review page (`/approvals`) |
+| `CLIKGATE_SIGNING_LISTEN_OPEN` | optional: `true` lets `CLIKGATE_SIGNING_LISTEN` be an address other machines can reach (`0.0.0.0:8080`, `:8080`, a pod IP). Without it the service refuses to start on such an address. Only with your own sign-in proxy or network policy in front |
+| `CLIKGATE_SIGNING_APPROVER_HEADER` | optional: the header your sign-in proxy sets with the signed-in person (`X-Forwarded-Email`). When set, `/approvals` answers 401 to any request without it |
+| `CLIKGATE_SIGNING_TRUSTED_PROXIES` | optional: how many proxies of yours are in front (1 or more). The approver's name is read from the header only when set |
 | `CLIKGATE_LOG_FORMAT` | optional: `text` (default) or `json` |
 | `CLIKGATE_BASE_URL` | optional: Clikgate's API address |
 
@@ -103,7 +112,20 @@ Keys can also be listed in the rules file under `keys` as key vault references. 
 (`CLIKGATE_SIGNING_REQUEST_KEY`, `CLIKGATE_SIGNING_ALLOWED_IPS`) are not used: this service opens no signing route,
 and says so when it starts if one is set.
 
-Proxies: the service reads `HTTPS_PROXY` and `NO_PROXY`.
+Proxies: the service reads `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`. With a proxy set, add your cloud's metadata
+address to `NO_PROXY` (`169.254.169.254,metadata.google.internal` and, on Azure, `169.254.169.254`) so key vault
+sign-in goes straight to the machine's own identity endpoint and never through the proxy.
+
+### Health checks
+
+On `CLIKGATE_SIGNING_LISTEN`:
+
+- `GET /healthz` is liveness only: 200 while the process runs, even when Clikgate can't be reached. Use it to restart
+  a stuck process, never to judge whether signing works.
+- `GET /readyz` is 200 when Clikgate answered a poll for signing work in the last 90 seconds, and 503
+  (`"status": "not_connected"`) otherwise.
+
+Both answer `{"status", "version", "last_poll_at", "connected"}`.
 
 ### Key vaults
 
@@ -136,7 +158,9 @@ put the backup key in `CLIKGATE_SIGNING_KEY`.
 Set `mode: approval` in the rules file to have a person approve each Live message before it is signed: through a
 webhook to your own approval tool (`approval.webhook`), or through a link to a review page (`approval.links`).
 The webhook needs nothing open. The review page is served by the service on `CLIKGATE_SIGNING_LISTEN` at
-`/approvals`: put it behind your own sign-in, and set `approval.links.base_url` to the address your people open.
+`/approvals`: put it behind your own sign-in proxy, set `CLIKGATE_SIGNING_APPROVER_HEADER` so nothing reaches the
+page without that sign-in, and set `approval.links.base_url` to the address your people open. The start-up line
+names every path the local address serves.
 
 ## Running it
 
@@ -166,35 +190,31 @@ unit file is in [`deploy/`](deploy/).
 
 ### macOS (launchd)
 
+The service runs as its own hidden user, `_clikgatesigning`, so no other daemon shares its account:
+
 ```bash
+sudo sh deploy/macos-user.sh                                     # the user, its group, no shell, no home
 sudo install -m 0755 clikgate-signing-service /usr/local/bin/
 sudo install -m 0600 -o root deploy/com.clikgate.signing-service.plist /Library/LaunchDaemons/   # fill in the variables first
-sudo install -m 0640 -o nobody /dev/null /var/log/clikgate-signing-service.log
+sudo install -m 0640 -o _clikgatesigning /dev/null /var/log/clikgate-signing-service.log
 sudo launchctl bootstrap system /Library/LaunchDaemons/com.clikgate.signing-service.plist
 ```
 
+The plist (with your keys) stays readable by root only; launchd reads it and hands the variables to the service.
+
 ### Windows
 
-Run it at start-up with Task Scheduler, as a dedicated account. In an Administrator PowerShell:
+Run it at start-up with Task Scheduler, as the built-in low-privilege `LOCAL SERVICE` account (no administrator
+rights, no password to keep). In an Administrator PowerShell, in the folder you unpacked:
 
 ```powershell
-New-Item -ItemType Directory "C:\Program Files\Clikgate" -Force
-Copy-Item .\clikgate-signing-service.exe, .\clikgate-signing.yaml "C:\Program Files\Clikgate\"
-# start.cmd sets the variables and starts the service; only Administrators and SYSTEM can read it
-@"
-@echo off
-set CLIKGATE_API_KEY=cg_live_...
-set CLIKGATE_SIGNING_KEY=azure-kv://my-vault/clikgate-live/0123456789abcdef0123456789abcdef
-set CLIKGATE_SIGNING_RULES=C:\Program Files\Clikgate\clikgate-signing.yaml
-"C:\Program Files\Clikgate\clikgate-signing-service.exe" run >> "C:\Program Files\Clikgate\signing.log" 2>&1
-"@ | Set-Content "C:\Program Files\Clikgate\start.cmd"
-icacls "C:\Program Files\Clikgate\start.cmd" /inheritance:r /grant:r "Administrators:F" "SYSTEM:F"
-$action = New-ScheduledTaskAction -Execute "C:\Program Files\Clikgate\start.cmd"
-$trigger = New-ScheduledTaskTrigger -AtStartup
-$settings = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero)
-Register-ScheduledTask -TaskName "Clikgate Signing Service" -Action $action -Trigger $trigger -Settings $settings -User "SYSTEM" -RunLevel Highest
-Start-ScheduledTask -TaskName "Clikgate Signing Service"
+.\deploy\install-windows.ps1 -ApiKey cg_live_... -SigningKey azure-kv://my-vault/clikgate-live/0123456789abcdef0123456789abcdef
 ```
+
+The script ([`deploy/install-windows.ps1`](deploy/install-windows.ps1)) copies the program to
+`%ProgramData%\Clikgate`, writes `start.cmd` with your settings (readable by Administrators, SYSTEM and LOCAL
+SERVICE only), lets the service write only its log, and registers the task with restarts on failure. With keys in a
+key vault, as above, no secret key is on the machine.
 
 ### Docker
 
@@ -203,10 +223,12 @@ docker run -d --name clikgate-signing --restart unless-stopped --read-only \
   -e CLIKGATE_API_KEY -e CLIKGATE_SIGNING_KEY -e CLIKGATE_SIGNING_TEST_KEY \
   -e CLIKGATE_SIGNING_RULES=/config/clikgate-signing.yaml \
   -v "$PWD/clikgate-signing.yaml:/config/clikgate-signing.yaml:ro" \
-  ghcr.io/clikgate/clikgate-signing-service:1.0.0
+  ghcr.io/clikgate/clikgate-signing-service:1.0.0@sha256:RELEASE_IMAGE_DIGEST
 ```
 
 The image has no shell and no package manager, runs as a non-root user and needs no writable disk.
+For a health check from outside the container, add `-e CLIKGATE_SIGNING_LISTEN=0.0.0.0:8080 -e
+CLIKGATE_SIGNING_LISTEN_OPEN=true -p 127.0.0.1:8080:8080`: the port is then reachable from this host only.
 
 ### Kubernetes
 
@@ -243,33 +265,45 @@ Exit codes: 0 stopped normally, 1 the configuration can't work, 2 unknown comman
 
 ## Releasing
 
-For maintainers. The builds are reproducible, so a release made on a workstation and one made by the
-`signing-service-go-release` workflow are the same bytes.
+For maintainers. A release is made on a workstation; the workflow `signing-service-go-release` then rebuilds it and
+publishes the archives only if they are the same bytes. Turn on **immutable releases** for the repository (Settings
+› General › Releases) first, so a published release's files and tag can't be changed afterwards.
 
-1. Set `Version` in `version.go`, add the release to `server/go/CHANGELOG.md`, and commit.
-2. From `server/go`, run the tests and build twice:
+1. Set `Version` in `version.go` and add the release to `server/go/CHANGELOG.md`.
+2. From `server/go`, with the Go release the workflow pins (`go-version` in the workflow), test and build the
+   programs:
 
    ```bash
    go test -race -count=1 ./cmd/... ./internal/servicebuild/ ./signing/...
    go run ./internal/servicebuild -out /tmp/ss-a
-   go run ./internal/servicebuild -out /tmp/ss-b
-   cmp /tmp/ss-a/SHA256SUMS /tmp/ss-b/SHA256SUMS
-   go run ./internal/servicebuild -verify /tmp/ss-a
    ```
 
-3. Tag `signing-service-go-v<Version>` and push the tag. The workflow makes the GitHub release and the image.
-   Without the workflow:
+3. Push the image and note its digest (the image holds only the Linux programs, so the README doesn't change it):
 
    ```bash
-   gh release create signing-service-go-v1.0.0 --title "Clikgate Signing Service 1.0.0" \
-     --notes "Check each archive against SHA256SUMS before you run it." \
-     /tmp/ss-a/*.tar.gz /tmp/ss-a/*.zip /tmp/ss-a/SHA256SUMS
    docker buildx build --platform linux/amd64,linux/arm64 -f cmd/clikgate-signing-service/deploy/Dockerfile \
      -t ghcr.io/clikgate/clikgate-signing-service:1.0.0 --push /tmp/ss-a/image
+   docker buildx imagetools inspect ghcr.io/clikgate/clikgate-signing-service:1.0.0   # Digest: sha256:…
    ```
 
-4. `go install github.com/clikgate/clikgate-go/cmd/clikgate-signing-service@…` works once the Go module release
-   that holds this version is out (`server-go-release`).
+4. Put the digest in place of `RELEASE_IMAGE_DIGEST` in this README and the deploy files, then build again (the
+   README is inside the archives) and check the two builds agree:
+
+   ```bash
+   go run ./internal/servicebuild -out /tmp/ss-b
+   go run ./internal/servicebuild -out /tmp/ss-c && cmp /tmp/ss-b/SHA256SUMS /tmp/ss-c/SHA256SUMS
+   ```
+
+5. Fill in `release.json`: `go` (`go version`), `image_digest`, and `files` from `/tmp/ss-b/SHA256SUMS`. Give the
+   same values to Clikgate's API (its Signing Service release constants), which shows them in the dashboard.
+6. `go run ./internal/servicebuild -release-check /tmp/ss-b` must say "ready to release". It refuses while anything
+   is still a placeholder.
+7. Commit on `main`, tag `signing-service-go-v<Version>` and push the tag. The workflow checks the tag's commit is on
+   `main`, rebuilds, runs the same check and makes the GitHub release with the archives and `SHA256SUMS`, with
+   build provenance attestations.
+
+`go install github.com/clikgate/clikgate-go/cmd/clikgate-signing-service@…` works once the Go module release that
+holds this version is out (`server-go-release`).
 
 ## Licence
 

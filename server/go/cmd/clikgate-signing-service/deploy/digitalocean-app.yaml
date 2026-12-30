@@ -9,7 +9,7 @@ workers:
       registry_type: GHCR
       registry: clikgate
       repository: clikgate-signing-service
-      tag: 1.0.0
+      digest: sha256:RELEASE_IMAGE_DIGEST
     instance_count: 1
     instance_size_slug: apps-s-1vcpu-0.5gb
     envs:

@@ -5,7 +5,7 @@ services:
     name: clikgate-signing-service
     runtime: image
     image:
-      url: ghcr.io/clikgate/clikgate-signing-service:1.0.0
+      url: ghcr.io/clikgate/clikgate-signing-service:1.0.0@sha256:RELEASE_IMAGE_DIGEST
     plan: starter
     envVars:
       - key: CLIKGATE_API_KEY

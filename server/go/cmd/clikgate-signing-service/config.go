@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"regexp"
 	"strings"
@@ -33,9 +34,11 @@ type config struct {
 	apiKeyUnreadable bool
 	baseURL          string
 	listen           string
-	logFormat        string
-	approverHeader   string
-	trustedProxies   int
+	// listenOpen is true when CLIKGATE_SIGNING_LISTEN_OPEN allows a local address that isn't loopback.
+	listenOpen     bool
+	logFormat      string
+	approverHeader string
+	trustedProxies int
 	// ignored are the route variables that are set (names only).
 	ignored []string
 }
@@ -71,10 +74,34 @@ func readConfig(env func(string) (string, bool)) (config, error) {
 	if c.listen != "" && !listenShape.MatchString(c.listen) {
 		return c, errors.New("CLIKGATE_SIGNING_LISTEN must be a host and port, for example 127.0.0.1:8080.")
 	}
+	switch open := strings.ToLower(value(env, "CLIKGATE_SIGNING_LISTEN_OPEN")); open {
+	case "", "false", "0", "no":
+	case "true", "1", "yes":
+		c.listenOpen = true
+	default:
+		return c, errors.New("CLIKGATE_SIGNING_LISTEN_OPEN must be true or false.")
+	}
+	if c.listen != "" && !c.listenOpen && !loopback(c.listen) {
+		return c, errors.New("CLIKGATE_SIGNING_LISTEN is not a loopback address (127.0.0.1, [::1] or localhost), so other machines could reach the health check and the approval review page. Use 127.0.0.1:<port>, or set CLIKGATE_SIGNING_LISTEN_OPEN=true when your own sign-in proxy or network policy is in front of it.")
+	}
 	if c.logFormat != "" && c.logFormat != "text" && c.logFormat != "json" {
 		return c, errors.New("CLIKGATE_LOG_FORMAT must be text or json.")
 	}
 	return c, nil
+}
+
+// loopback is true when address (host:port) can be reached from this machine only: a loopback IP or localhost.
+// An empty host (":8080") listens on every address.
+func loopback(address string) bool {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil || host == "" {
+		return false
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // signingEnv is the environment as the signing code sees it: everything but the route variables.
@@ -98,6 +125,39 @@ func (c config) approver() func(*http.Request) string {
 	}
 	header := c.approverHeader
 	return func(r *http.Request) string { return strings.TrimSpace(r.Header.Get(header)) }
+}
+
+// requireApprover wraps the review page: when CLIKGATE_SIGNING_APPROVER_HEADER is set, a request without that
+// header (one that didn't come through the organisation's sign-in proxy) is answered 401 and never reaches the page.
+func (c config) requireApprover(page http.Handler) http.Handler {
+	if c.approverHeader == "" {
+		return page
+	}
+	header := c.approverHeader
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.TrimSpace(r.Header.Get(header)) == "" {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store")
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = io.WriteString(w, "Sign in through your organisation's sign-in first.\n")
+			return
+		}
+		page.ServeHTTP(w, r)
+	})
+}
+
+// warnListen says, once at start, what the local address exposes when it is open to other machines, and when the
+// approver header is set but not believed.
+func (c config) warnListen(logger *slog.Logger) {
+	if c.listen == "" {
+		return
+	}
+	if c.listenOpen && !loopback(c.listen) {
+		logger.Warn("Clikgate Signing Service: CLIKGATE_SIGNING_LISTEN_OPEN is set, so " + c.listen + " can be reached from other machines. It serves /healthz, /readyz and the approval review page (/approvals): keep your own sign-in proxy or network policy in front of it.")
+	}
+	if c.approverHeader != "" && c.trustedProxies < 1 {
+		logger.Warn("Clikgate Signing Service: CLIKGATE_SIGNING_APPROVER_HEADER is required on /approvals, but the approver's name is read from it only with CLIKGATE_SIGNING_TRUSTED_PROXIES set to 1 or more.")
+	}
 }
 
 // newLogger writes to w at info level, as text or JSON lines.
