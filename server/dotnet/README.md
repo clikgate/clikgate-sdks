@@ -299,6 +299,25 @@ clikgate.Messages.Connect();                                     // asks Clikgat
 
 **Your provider.** This SDK has no ready-made provider connectors: write your own send function, as above, with your provider's client or HTTP API. It must answer `failed` when it can't tell whether the provider took the message.
 
+**Rich push.** When a flow's push step uses a rich push design (a countdown, a big picture, a progress bar, a carousel, buttons), `message.Push.Rich` (a `RichPush`) holds the design's IDs and the values your server filled for it; it is null for a plain push. `RichPush.Data(message)` gives what the push carries for the app's rich push add-on:
+
+```csharp
+clikgate.Messages.OnSend(MessageChannel.Push, async (message, ct) =>
+{
+    var data = new Dictionary<string, string> { ["clikgate_message_id"] = message.Id };
+    var rich = RichPush.Data(message);                            // null for a plain push
+    if (rich is not null)
+    {
+        foreach (var pair in rich.Data) data[pair.Key] = pair.Value; // the add-on's fields; send Android a data message only when rich.DataOnly
+    }
+    // APNs: add rich.Aps to "aps", put rich.Cg in "cg", apns-collapse-id rich.CollapseId
+    await myPushService.SendAsync(message.ContactText!, message.Push.Title, message.Push.Body, data, ct);
+});
+```
+
+- **Android:** when `rich.DataOnly`, send a data message (no `notification`) with `rich.Data`, so it reaches the add-on in the background; otherwise some Android device of the person can't draw it, so send the plain alert. **iPhone:** always the alert (`message.Push.Title`, `Body`), with `rich.Aps` added to `aps` and `rich.Cg` as `cg`. The push's end is the earlier of `message.ExpiresAt` and `rich.ExpiresAt` (Unix seconds, null without one).
+- `message.Push.Title` and `Body` stay the plain push, which every phone without the add-on shows. The values are your customer's own: don't log them (`ToString()` of `RichPush` and `RichPushData` shows nothing).
+
 **In ASP.NET Core**, your functions are services, each message with a scope of its own (a `DbContext` works as usual). The application connects when it starts and sends the messages in hand before it stops:
 
 ```csharp

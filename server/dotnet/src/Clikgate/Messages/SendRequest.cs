@@ -22,8 +22,12 @@ internal sealed class SendRequest
 
     private readonly Dictionary<string, string?> _content;
 
-    private SendRequest(string id, MessageChannel channel, Regex pattern, Dictionary<string, object?> given, long expires, List<FillVariable> variables, Dictionary<string, string?> content)
+    /// <summary>A push's <c>rich</c> as it was sent; null without one.</summary>
+    private readonly object? _rich;
+
+    private SendRequest(string id, MessageChannel channel, Regex pattern, Dictionary<string, object?> given, long expires, List<FillVariable> variables, Dictionary<string, string?> content, object? rich)
     {
+        _rich = rich;
         Id = id;
         Channel = channel;
         Pattern = pattern;
@@ -155,7 +159,7 @@ internal sealed class SendRequest
             }
             content[name] = (string?)text;
         }
-        return new SendRequest(id, channel, pattern, given, expires, variables, content);
+        return new SendRequest(id, channel, pattern, given, expires, variables, content, channel == MessageChannel.Push ? Get(part, "rich") : null);
     }
 
     /// <summary>What the text rules read as texts.</summary>
@@ -184,7 +188,10 @@ internal sealed class SendRequest
         }
         if (Channel == MessageChannel.Push)
         {
-            return new PushContent(_content["app_id"], Filled("title", FillFormat.Line), Filled("body", FillFormat.Text), _content["image_url"], _content["deep_link"]);
+            var title = Filled("title", FillFormat.Line);
+            var body = Filled("body", FillFormat.Text);
+            var rich = RichPush.Read(_rich, template => filler.Fill(template, FillFormat.Line));
+            return new PushContent(_content["app_id"], title, body, _content["image_url"], _content["deep_link"], rich);
         }
         var subject = Filled("subject", FillFormat.Line);
         var fromName = Optional(filler, "from_name", FillFormat.Line);

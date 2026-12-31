@@ -275,13 +275,14 @@ public sealed class SmsContent
 [DebuggerDisplay("{ToString(),nq}")]
 public sealed class PushContent
 {
-    internal PushContent(string? appId, string title, string body, string? imageUrl, string? deepLink)
+    internal PushContent(string? appId, string title, string body, string? imageUrl, string? deepLink, RichPush? rich = null)
     {
         AppId = appId;
         Title = title;
         Body = body;
         ImageUrl = imageUrl;
         DeepLink = deepLink;
+        Rich = rich;
     }
 
     /// <summary>The app (<c>app_…</c>).</summary>
@@ -299,6 +300,12 @@ public sealed class PushContent
     /// <summary>What opens when the notification is tapped.</summary>
     public string? DeepLink { get; }
 
+    /// <summary>
+    /// The rich push design, for the app's rich push add-on; null for a plain push. <see cref="Title"/> and
+    /// <see cref="Body"/> stay the plain push. <see cref="RichPush.Data"/> gives what the push carries for it.
+    /// </summary>
+    public RichPush? Rich { get; }
+
     internal Dictionary<string, object?> ToMap() => new(StringComparer.Ordinal)
     {
         ["app_id"] = AppId,
@@ -306,6 +313,7 @@ public sealed class PushContent
         ["body"] = Body,
         ["image_url"] = ImageUrl,
         ["deep_link"] = DeepLink,
+        ["rich"] = Rich?.ToMap(),
     };
 
     /// <summary>Nothing of the content: this is what ends up in a log.</summary>
