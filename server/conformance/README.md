@@ -233,6 +233,13 @@ The `messages.*` calls, and the application a `messages.poll` or `messages.webho
 | `question_answers.summary` | `message_id` | the summary |
 | `question_answers.export` | `message_id` | `{"value": "<the CSV text>"}` |
 | `webhooks.typed` | the `webhooks.verify` args + `as` (`referral` \| `referrer` \| `goal_event` \| `install` \| `payment` \| `conversion` \| `device_change` \| `already_referred` \| `customer_status_change` \| `segment_membership`) | the typed object as wire JSON, or `null` on a type mismatch (SPEC 29, 34.3) |
+| `referral_codes.create` | `params` (`program_id`, `owner` (`type`, `customer_id?` (sent as `customer_user_id`), `display_name?`, `referrer_id?`, `partner_id?`, `name?`), `code?`, `generate?`, `valid_from?`, `valid_until?` (a string or `$datetime`), `max_uses?`, `platforms?`, `countries?`, `label?`) | the referral code (SPEC 43) |
+| `referral_codes.list` | `params?` (`program_id`, `origin`, `status`, `owner_type`, `referrer_id`, `partner_id`, `q`, `limit`), `max_items?` | `{"items": [code, …]}` (iterate lazily) |
+| `referral_codes.list_page` | `params?` (the same plus `starting_after`, `ending_before`) | the page |
+| `referral_codes.get`, `referral_codes.disable`, `referral_codes.enable` | `code_id` | the code |
+| `referral_codes.update` | `code_id`, `params` (only the keys present; **a `null` `valid_from`, `valid_until`, `max_uses` or `label` must be sent as `null`**) | the code |
+| `referral_codes.check` | `code` | the check |
+| `referral_codes.suggest` | — | the suggestion |
 | `webhooks.event_types` | — | `{"value": [every EventType wire string, sorted]}` |
 
 ### ErrorOutcome

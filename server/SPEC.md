@@ -51,6 +51,7 @@ Contents:
 40. [Messages your server sends: `clikgate.messages`](#40-messages-your-server-sends-clikgatemessages)
 41. [Provider connectors: `clikgate.connectors`](#41-provider-connectors-clikgateconnectors)
 42. [Rich push from your own server](#42-rich-push-from-your-own-server)
+43. [Custom referral codes: `clikgate.referral_codes`](#43-custom-referral-codes-clikgatereferral_codes)
 
 ---
 
@@ -245,7 +246,11 @@ ClikgateError
   | `payment_goal_needs_confirmation` | 422 → `InvalidRequestError` (param `provider` or `reference`) | `missing` (list) stays in `raw` | a Payment goal without `provider` or `reference`, from any sender (also `goals.send` and `conversions.create`) |
   | `unknown_goal` | 422 → `InvalidRequestError` (param `goal`, or null for a refusal body) | `status`, `reason`, `counted`, `goal_kind` stay in `raw` | "Allow unknown goal names" is off and no goal (or alias) has this name. Final: never retried (section 23.2) |
   | `goal_archived` | 422 → `InvalidRequestError` | — | the goal is archived and "Allow unknown goal names" is off (with the setting on it is a `received` result, never `410`) |
-  | `code_taken` | 409 → `ConflictError` (param `code`) | — | a referrer `code` already used in the organisation (section 28) |
+  | `code_taken` | 409 → `ConflictError` (param `code`) | `suggestions` (3 free codes) stays in `raw` for `referral_codes.create` / `update` | a referrer `code` or a custom referral code already used in the organisation (sections 28, 43) |
+  | `custom_referral_codes_unavailable` | 403 → `PermissionError` | — | custom referral codes are not turned on for the organisation (section 43) |
+  | `code_or_generate`, `invalid_owner`, `invalid_validity`, `invalid_platforms`, `invalid_countries`, `invalid_update` | 422 → `InvalidRequestError` | — | a custom referral code request the API refuses (section 43) |
+  | `owner_code_limit`, `code_locked`, `partner_in_other_program`, `program_code_read_only` | 409 → `ConflictError` | — | custom referral code limits and locks (section 43) |
+  | `daily_code_limit` | 429 → `RateLimitError` | — | the organisation made the most new custom referral codes for one day (section 43) |
   | `program_paused`, `program_archived` | 409 → `ConflictError` | — | a paused or archived referral programme takes no new referrers (section 28) |
   | `no_destination` | 409 → `ConflictError` | — | the organisation has neither a website nor an app, so a referral link has nowhere to send people (section 28) |
   | `default_program` | 409 → `ConflictError` (param `id`) | — | the organisation's default programme, or an app's default, can't be archived (section 28) |
@@ -3509,3 +3514,116 @@ Values are a person's own (an amount due, a name): they are never in a log line,
   and `collapse_id` are those of the backend's own rich push builder for the same design, except that the backend writes `cg_x` with `\u` escapes (its own values are numbers only).
 - `conformance/vectors/message-connector-cases.json`: the cases `fcm.rich.*` and `apns.rich.*` (their `message` has `push.rich`), and `*.rich.null_is_the_plain_push`.
 - Suite `messages`: `messages.poll.push_rich*`, and `rich: null` in `messages.poll.push`.
+
+## 43. Custom referral codes: `clikgate.referral_codes`
+
+A **custom referral code** is a code the business makes by hand inside a referral programme: a code for a person
+(by the business's own customer ID), for a partner (a creator or agent), or for a campaign with no person (radio,
+events, posters). Each has its own short link and QR code, optional dates, a use limit, platforms and countries.
+The programme's own codes (the ones it makes for its referrers) are listed too (`origin: "program"`) but are
+read-only here: change them through the referrer (section 28).
+
+Every call needs custom referral codes turned on for the organisation (else `403 custom_referral_codes_unavailable`,
+a `PermissionError`). API keys need `links:read` to read and `links:write` to write.
+
+### 43.1 Methods
+
+| Canonical | HTTP | Returns |
+|---|---|---|
+| `referral_codes.create({program_id, owner, code?, generate?, valid_from?, valid_until?, max_uses?, platforms?, countries?, label?})` | `POST /v1/referral-codes` | `ReferralCode` (`201`) |
+| `referral_codes.list({program_id?, origin?, status?, owner_type?, referrer_id?, partner_id?, q?, limit?})` | `GET /v1/referral-codes` | an auto-paging iterator of `ReferralCode` (section 11 pagination: `starting_after = next_cursor`) |
+| `referral_codes.list_page(same, plus starting_after?, ending_before?)` | `GET /v1/referral-codes` | one page, `ReferralCodePage` |
+| `referral_codes.get(code_id)` | `GET /v1/referral-codes/{code_id}` | `ReferralCode` |
+| `referral_codes.update(code_id, {owner?, valid_from?, valid_until?, max_uses?, platforms?, countries?, label?, code?, program_id?})` | `PATCH /v1/referral-codes/{code_id}` | `ReferralCode` |
+| `referral_codes.disable(code_id)` / `referral_codes.enable(code_id)` | `POST /v1/referral-codes/{code_id}/disable` / `…/enable` (no body) | `ReferralCode` |
+| `referral_codes.check(code)` | `POST /v1/referral-codes/check` `{code}` | `ReferralCodeCheck` |
+| `referral_codes.suggest()` | `POST /v1/referral-codes/generate` (no body) | `ReferralCodeSuggestion` |
+
+| Language | Example |
+|---|---|
+| Node | `await clikgate.referralCodes.create({ programId, owner: { type: 'person', customerId: user.id }, code: 'LAGOSFAIR', maxUses: 500 })` |
+| Python | `clikgate.referral_codes.create(program_id=program_id, owner={"type": "person", "customer_id": user.id}, code="LAGOSFAIR", max_uses=500)` (also async) |
+| PHP | `$clikgate->referralCodes->create(['programId' => $programId, 'owner' => ['type' => 'person', 'customerId' => $user->id], 'code' => 'LAGOSFAIR'])` |
+| Laravel | `Clikgate::referralCodes()->create([...])` |
+| Java | `clikgate.referralCodes().create(CreateReferralCodeParams.builder().programId(programId).owner(ReferralCodeOwner.customer(id)).code("LAGOSFAIR").build())` |
+| .NET | `await clikgate.ReferralCodes.CreateAsync(new CreateReferralCodeParams { ProgramId = programId, Owner = ReferralCodeOwner.Customer(id), Code = "LAGOSFAIR" })` |
+| Go | `client.ReferralCodes.Create(ctx, clikgate.ReferralCodeCreateParams{ProgramID: programID, Owner: clikgate.ReferralCodeOwnerCustomer(id, ""), Code: "LAGOSFAIR"})` |
+
+- **The owner** is one of five shapes. On the wire the customer ID is `customer_user_id` (section 28 typed names):
+
+  | Owner | Canonical | Wire | Java / .NET / Go |
+  |---|---|---|---|
+  | a person by the business's customer ID (found or made as a referrer of the programme) | `{type: "person", customer_id, display_name?}` | `{type: "person", customer_user_id, display_name?}` | `ReferralCodeOwner.customer(id[, displayName])` / `.Customer(id, displayName: null)` / `ReferralCodeOwnerCustomer(id, displayName)` |
+  | an existing referrer of the programme | `{type: "person", referrer_id}` | the same | `.referrer(id)` / `.Referrer(id)` / `ReferralCodeOwnerReferrer(id)` |
+  | a partner | `{type: "partner", partner_id}` | the same | `.partner(id)` / `.Partner(id)` / `ReferralCodeOwnerPartner(id)` |
+  | a new campaign owner | `{type: "campaign", name}` | the same | `.campaign(name)` / `.Campaign(name)` / `ReferralCodeOwnerCampaign(name)` |
+  | an existing campaign owner | `{type: "campaign", referrer_id}` | the same | `.campaignReferrer(id)` / `.CampaignReferrer(id)` / `ReferralCodeOwnerCampaignReferrer(id)` |
+
+  Node and PHP take a map with camelCase keys (`{ type: 'person', customerId, displayName }`,
+  `['type' => 'campaign', 'name' => 'Radio Lagos']`), Python the canonical keys. Customer IDs only: an owner is never
+  found by email or phone.
+- **`code` or `generate`:** a typed `code` (4-20 letters and digits, any case; the API keeps it in upper case), or
+  `generate: true` for an 8-character one. Neither or both is `422 code_or_generate`; a typed code the API can't take
+  is `422 invalid_code` (param `code`); a code in use is `409 code_taken` (param `code`, `suggestions` in `raw`).
+  `check(code)` answers first without making anything (`available`, `reason` `taken` \| `invalid` \| null,
+  `message`, and 3 `suggestions` when not available), and `suggest()` gives one free 8-character code. The SDK
+  checks neither locally.
+- **Limits:** `valid_from` / `valid_until` take the language's date-time type or an RFC 3339 string and are sent as
+  RFC 3339 (as `referrals.list` `from`). `max_uses` is 1 to 10,000,000. `platforms` are `ios`, `android`, `web`
+  (empty: every platform); `countries` are ISO 3166-1 alpha-2 codes (empty: every country). `label` is up to 80
+  characters.
+- **`update`** sends only the fields given. An explicit `null` `valid_from`, `valid_until`, `max_uses` or `label` is
+  sent as `null` and clears it (as `segments.update` `description`, section 34: Java `.validUntil(null)` on
+  `UpdateReferralCodeParams.builder()`, .NET a property set to `null` on `UpdateReferralCodeParams`, Go
+  `ClearValidFrom`, `ClearValidUntil`, `ClearMaxUses` and `ClearLabel` on `ReferralCodeUpdateParams` (as `SegmentUpdateParams.ClearDescription`), Node and Python `null` / `None`, PHP `null` in the array).
+  `code` and `program_id` change only before the code's first use (`409 code_locked`); a new `program_id` needs the
+  owner in that programme too (`422 invalid_owner`). A programme code is `409 program_code_read_only`. An update
+  with no fields is the API's `400 empty_update`.
+- **`disable` / `enable`** are idempotent. A disabled code answers like an unknown code everywhere it is used; it is
+  never deleted or given to anyone else.
+- **Other refusals** (section 5): `404 not_found` (programme, referrer, partner or code not in this organisation and
+  mode), `409 program_paused` / `program_archived`, `409 partner_in_other_program`, `409 owner_code_limit` (the
+  person already owns the most custom codes the programme allows), `429 daily_code_limit` (the organisation made
+  the most new custom codes for one day: a `RateLimitError` without `Retry-After`, retried as section 6 says, then
+  thrown), `422 invalid_validity` (`valid_from` not before `valid_until`), `422 invalid_platforms`,
+  `422 invalid_countries`, `422 invalid_update` (a `null` `code`, `program_id`, `owner`, `platforms` or `countries`).
+- **Local checks** (`InvalidRequestError` `invalid_argument`, `http_status` null, nothing sent): an empty `code_id`
+  (param `code_id`); `create` with an empty `program_id` (param `program_id`) or without `owner` (param `owner`); an
+  owner `customer_id` that is empty (param `customer_id`); `check` with an empty `code` (param `code`).
+- **Never logged:** customer IDs and owner display names.
+- **Java and .NET parameter types:** `CreateReferralCodeParams`, `UpdateReferralCodeParams` and
+  `ListReferralCodesParams` (also for `list_page`, with `startingAfter` / `endingBefore`). Go:
+  `ReferralCodeCreateParams`, `ReferralCodeUpdateParams` and `ReferralCodeListParams` (its pointer and `Clear…` fields as its
+  neighbours).
+
+### 43.2 Models
+
+**`ReferralCode`** (`object: "referral_code"`): `id` (`cod_…`), `code`, `origin` (`custom` \| `program`), `status`
+(`active` \| `disabled`), `program_id`, `owner` (**`ReferralCodeOwnerInfo`**: `type` (`person` \| `partner` \|
+`campaign`), `referrer_id`, `partner_id`, `display_name`), `label`, `valid_from`, `valid_until`, `max_uses`,
+`platforms`, `countries`, `uses`, `first_used_at`, `locked` (true after the first use), `link_id`, `url` (the short
+link), `code_url` (the programme's code URL for this code, or null), `qr_path`, `created_by`
+(**`ReferralCodeCreator`**: `type`, `id`; null for programme codes), `created_at`, `updated_at`, `stats` (null when
+not sent; **`ReferralCodeStats`**: `uses`, `sign_ups`, `goals`, `new_paying_customers`, `confirmed_revenue`
+(**`ReferralCodeRevenue[]`**: `currency`, `amount_minor`), confirmed payments only), `livemode`.
+
+**`ReferralCodePage`** (`object: "list"`): `data` (`ReferralCode[]`), `has_more`, `next_cursor`.
+**`ReferralCodeCheck`** (`object: "referral_code_check"`): `code`, `available`, `reason`, `message`, `suggestions`,
+`livemode`. **`ReferralCodeSuggestion`** (`object: "referral_code_suggestion"`): `code`, `livemode`.
+
+Revenue stays in minor units as on the wire (as `confirmed_revenue_minor` in section 36). Unknown fields are kept
+(section 28).
+
+### 43.3 Conformance
+
+Suite `referral_codes`:
+
+| Call | Args | Result |
+|---|---|---|
+| `referral_codes.create` | `params` (`program_id`, `owner` (`type`, `customer_id?`, `display_name?`, `referrer_id?`, `partner_id?`, `name?`), `code?`, `generate?`, `valid_from?`, `valid_until?`, `max_uses?`, `platforms?`, `countries?`, `label?`) | the code |
+| `referral_codes.list` | `params?` (`program_id`, `origin`, `status`, `owner_type`, `referrer_id`, `partner_id`, `q`, `limit`), `max_items?` | `{"items": [code, …]}` |
+| `referral_codes.list_page` | `params?` (the same plus `starting_after`, `ending_before`) | the page |
+| `referral_codes.get`, `referral_codes.disable`, `referral_codes.enable` | `code_id` | the code |
+| `referral_codes.update` | `code_id`, `params` (the update fields; a `null` value is sent as `null`) | the code |
+| `referral_codes.check` | `code` | the check |
+| `referral_codes.suggest` | — | the suggestion |
