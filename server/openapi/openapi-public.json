@@ -195,6 +195,26 @@
             }
           },
           {
+            "name": "via",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ai_assistant",
+                    "context_ai"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Via"
+            }
+          },
+          {
             "name": "from",
             "in": "query",
             "required": false,
@@ -100287,7 +100307,7 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "pattern": "^(inline_banner|inline_card|inline_carousel|bottom_sheet|dialog|full_screen)$"
+                  "pattern": "^(inline_banner|inline_card|inline_carousel|bottom_sheet|dialog|full_screen|story|tooltip|spotlight|coach_marks)$"
                 },
                 {
                   "type": "null"
@@ -103637,7 +103657,8 @@
         "x-clikgate-auth": "api_key",
         "x-audience": "public",
         "x-clikgate-scopes": {
-          "all_of": [
+          "any_of": [
+            "signing",
             "conversions:write"
           ]
         }
@@ -103773,7 +103794,8 @@
         "x-clikgate-auth": "api_key",
         "x-audience": "public",
         "x-clikgate-scopes": {
-          "all_of": [
+          "any_of": [
+            "signing",
             "conversions:write"
           ]
         }
@@ -104143,7 +104165,8 @@
         "x-clikgate-auth": "api_key",
         "x-audience": "public",
         "x-clikgate-scopes": {
-          "all_of": [
+          "any_of": [
+            "signing",
             "conversions:write"
           ]
         }
@@ -104397,7 +104420,8 @@
         "x-clikgate-auth": "api_key",
         "x-audience": "public",
         "x-clikgate-scopes": {
-          "all_of": [
+          "any_of": [
+            "signing",
             "conversions:write"
           ]
         }
@@ -105899,6 +105923,120 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SdkPhonePreviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "sdk_key",
+        "x-audience": "sdk"
+      }
+    },
+    "/v1/sdk/addons": {
+      "post": {
+        "tags": [
+          "SDK protocol: SDK"
+        ],
+        "summary": "Sdk Add-On Report",
+        "description": "An optional add-on (rich push, guidance and widgets) says it's in this install's app build, so messages that\nneed it are counted and sent only to installs that draw them. Call it from the add-on once per app version and\nadd-on version, and again after `report_again_after_seconds`; not on every launch. Sending the same report again\nchanges nothing. Needs `Clikgate-Installation-Id` (`404 installation_unknown` before the install is recorded:\ntry again after the next app open). Holds no personal data.",
+        "operationId": "SDK_Add_On_Report_v1_sdk_addons_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SdkAddonReportSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SdkAddonReportResponse"
                 }
               }
             }
@@ -116716,6 +116854,25 @@
             "description": "The page's language (`fr`, `pt-BR`), for the module's own words."
           },
           {
+            "name": "guidance",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 10
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`1` when the module loads the guidance add-on: tooltips, spotlights and coach marks are then listed too (formats `tooltip`, `spotlight`, `coach_marks`). Without it they are left out.",
+              "title": "Guidance"
+            },
+            "description": "`1` when the module loads the guidance add-on: tooltips, spotlights and coach marks are then listed too (formats `tooltip`, `spotlight`, `coach_marks`). Without it they are left out."
+          },
+          {
             "name": "clikgate-layout-schema",
             "in": "header",
             "required": false,
@@ -116753,6 +116910,25 @@
               "title": "Clikgate-Layout-Blocks"
             },
             "description": "The optional blocks it draws, comma-separated: `question`, `reveal`."
+          },
+          {
+            "name": "clikgate-guidance",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 10
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The same as `guidance=1` (the query parameter is what the module sends).",
+              "title": "Clikgate-Guidance"
+            },
+            "description": "The same as `guidance=1` (the query parameter is what the module sends)."
           }
         ],
         "responses": {
@@ -119594,6 +119770,1079 @@
             "customers:write"
           ]
         }
+      }
+    },
+    "/v1/sdk/guidance/manifest": {
+      "get": {
+        "tags": [
+          "SDK protocol: SDK"
+        ],
+        "summary": "Sdk Guidance Manifest",
+        "description": "The tooltips, spotlights and coach marks this device qualifies for: entries exactly like the in-app manifest's\n(`signed`, `signatures`, `limits`, `device_conditions`, ...), decided the same way (audience, segments, triggers,\nschedule, A/B versions, the control group), and never in the in-app manifest. Fetch it when\n`GET /v1/sdk/inapp/version` changes. `active: false` with `reason` while guidance isn't available.",
+        "operationId": "SDK_Guidance_Manifest_v1_sdk_guidance_manifest_get",
+        "parameters": [
+          {
+            "name": "app_version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "App Version"
+            }
+          },
+          {
+            "name": "clikgate-app-language",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 35
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Clikgate-App-Language"
+            }
+          },
+          {
+            "name": "clikgate-app-languages",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 1000
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Clikgate-App-Languages"
+            }
+          },
+          {
+            "name": "clikgate-phone-language",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 35
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Clikgate-Phone-Language"
+            }
+          },
+          {
+            "name": "clikgate-guidance-formats",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The guidance formats this add-on draws, comma-separated: `tooltip`, `spotlight`, `coach_marks`. Unknown names are ignored. Without it, all three.",
+              "title": "Clikgate-Guidance-Formats"
+            },
+            "description": "The guidance formats this add-on draws, comma-separated: `tooltip`, `spotlight`, `coach_marks`. Unknown names are ignored. Without it, all three."
+          },
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "sdk_key",
+        "x-audience": "sdk"
+      }
+    },
+    "/v1/sdk/guidance/anchors": {
+      "post": {
+        "tags": [
+          "SDK protocol: SDK"
+        ],
+        "summary": "Sdk Guidance Anchors",
+        "description": "Anchor names per screen, from Test mode builds only (a live SDK key is answered with `recorded: 0` and nothing is\nkept). Names only: never what is on the screen.",
+        "operationId": "SDK_Guidance_Anchors_v1_sdk_guidance_anchors_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SdkAnchorsSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SdkAnchorsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "sdk_key",
+        "x-audience": "sdk"
+      }
+    },
+    "/v1/web/guidance/anchors": {
+      "post": {
+        "tags": [
+          "SDK protocol: Guidance"
+        ],
+        "summary": "Report Website Guidance Anchors",
+        "description": "`data-clikgate-anchor` names per page path, from a test website key only (a live key stores nothing).",
+        "operationId": "Report_Website_Guidance_Anchors_v1_web_guidance_anchors_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SdkAnchorsSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SdkAnchorsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "public",
+        "x-audience": "sdk"
+      }
+    },
+    "/v1/sdk/rich-push/designs": {
+      "get": {
+        "tags": [
+          "SDK protocol: SDK"
+        ],
+        "summary": "Sdk Rich Push Designs",
+        "description": "The app's live designs (newest first, at most 20), to fetch and cache before a push arrives.",
+        "operationId": "SDK_Rich_Push_Designs_v1_sdk_rich_push_designs_get",
+        "parameters": [
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SdkDesignListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "sdk_key",
+        "x-audience": "sdk"
+      }
+    },
+    "/v1/sdk/rich-push/designs/{design_id}": {
+      "get": {
+        "tags": [
+          "SDK protocol: SDK"
+        ],
+        "summary": "Sdk Rich Push Design",
+        "description": "One design as the organisation's signer signed it, with the current revocation list. The signed text never changes\nfor a version and variant, but the answer is cached briefly and privately: an ended design (410) and a revoked key\nmust reach the phone. Send `If-None-Match` with the `ETag` to get a 304 when nothing changed.",
+        "operationId": "SDK_Rich_Push_Design_v1_sdk_rich_push_designs__design_id__get",
+        "parameters": [
+          {
+            "name": "design_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^iam_[0-9A-Za-z]{26}$",
+              "title": "Design Id"
+            }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 1000000,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "V"
+            }
+          },
+          {
+            "name": "a",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[a-e]$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "A"
+            }
+          },
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SdkDesignResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "sdk_key",
+        "x-audience": "sdk"
+      }
+    },
+    "/v1/sdk/rich-push/assets/{sha256}": {
+      "get": {
+        "tags": [
+          "SDK protocol: SDK"
+        ],
+        "summary": "Sdk Rich Push Image",
+        "description": "A design's image; phones check it against the signed checksum.",
+        "operationId": "SDK_Rich_Push_Image_v1_sdk_rich_push_assets__sha256__get",
+        "parameters": [
+          {
+            "name": "sha256",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "Sha256"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "sdk_key",
+        "x-audience": "sdk"
+      }
+    },
+    "/v1/sdk/rich-push/cleanups": {
+      "get": {
+        "tags": [
+          "SDK protocol: SDK"
+        ],
+        "summary": "Sdk Rich Push Cleanups",
+        "description": "The clean-ups of the last 7 days for this installation: apply each to shown notifications (app open).",
+        "operationId": "SDK_Rich_Push_Cleanups_v1_sdk_rich_push_cleanups_get",
+        "parameters": [
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SdkCleanupListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "sdk_key",
+        "x-audience": "sdk"
+      }
+    },
+    "/v1/sdk/rich-push/events": {
+      "post": {
+        "tags": [
+          "SDK protocol: SDK"
+        ],
+        "summary": "Sdk Rich Push Events",
+        "description": "Shown, fallback (with a reason), opened, button (with an answer), dismissed, cleaned; each event id once.",
+        "operationId": "SDK_Rich_Push_Events_v1_sdk_rich_push_events_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SdkRichPushEventsSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SdkRichPushEventsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "sdk_key",
+        "x-audience": "sdk"
       }
     },
     "/v1/sdk/config": {
@@ -129190,6 +130439,20 @@
             ],
             "title": "Group Id",
             "description": "The goal's group (ggr_...), or null"
+          },
+          "fixed_value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32,
+                "pattern": "^\\d+(\\.\\d+)?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed Value",
+            "description": "What one completion of this goal is worth to you, in normal units of default_currency (for example 3000). Sent to ad platforms with this goal only when the event has no confirmed payment amount; a value reported by an app or browser never replaces it. Standard goals only."
           }
         },
         "additionalProperties": false,
@@ -129380,7 +130643,10 @@
               "bottom_sheet",
               "dialog",
               "full_screen",
-              "story"
+              "story",
+              "tooltip",
+              "spotlight",
+              "coach_marks"
             ],
             "title": "Format"
           },
@@ -132359,7 +133625,10 @@
               "popup",
               "corner",
               "inline",
-              "inline_carousel"
+              "inline_carousel",
+              "tooltip",
+              "spotlight",
+              "coach_marks"
             ],
             "title": "Format"
           },
@@ -134803,6 +136072,31 @@
           "livemode"
         ],
         "title": "AnalyticsRowResponse"
+      },
+      "AnchorScreenSchema": {
+        "properties": {
+          "screen": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Screen",
+            "description": "The screen name (an app) or page path (a website)."
+          },
+          "anchors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Anchors",
+            "description": "Anchor names on that screen, `^[a-z][a-z0-9_]{0,59}$`. Others are dropped; at most 100 are kept."
+          }
+        },
+        "type": "object",
+        "required": [
+          "screen"
+        ],
+        "title": "AnchorScreenSchema"
       },
       "AnnouncementAudience": {
         "type": "string",
@@ -137666,6 +138960,28 @@
             ],
             "title": "Changes"
           },
+          "via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Via"
+          },
+          "via_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Via Name"
+          },
           "created_at": {
             "type": "string",
             "title": "Created At"
@@ -138536,6 +139852,7 @@
           },
           "picture": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "Picture",
             "description": "PNG, JPEG or WebP of only the message, at most 3 MB."
@@ -138552,6 +139869,7 @@
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File",
             "description": "CSV of daily aggregates, at most 20 MB and 100,000 rows"
@@ -138587,6 +139905,7 @@
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File",
             "description": "CSV, at most 5 MB and 5,000 links"
@@ -138613,6 +139932,7 @@
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File",
             "description": "CSV, at most 20 MB and 200,000 rows"
@@ -138920,6 +140240,7 @@
           "product",
           "traffic_source",
           "utm_source",
+          "saved_row",
           "goal_group",
           "qr_placement",
           "routing_rule",
@@ -144569,7 +145890,7 @@
         },
         "type": "object",
         "title": "ConsentPayloadSchema",
-        "description": "`consent` on SDK requests (shared/API_CONTRACT.md \"Consent object\") and on server conversions and\nsales. Every field optional: a missing purpose is `unknown`."
+        "description": "`consent` on SDK requests (the consent object described in the SDK guide) and on server conversions\nand sales. Every field optional: a missing purpose is `unknown`."
       },
       "ConsentRecordInfoResponse": {
         "properties": {
@@ -156834,6 +158155,18 @@
               }
             ],
             "description": "Per-flow overrides (Admin only)."
+          },
+          "count_in_app_and_website": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count In App And Website",
+            "description": "Count this flow's in-app and website messages towards its limit over all channels too (Admin only). Not set: the organisation's choice in flow settings."
           }
         },
         "type": "object",
@@ -160381,6 +161714,29 @@
               }
             ],
             "title": "Group Id"
+          },
+          "fixed_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed Value",
+            "description": "What one completion is worth to you (normal units of fixed_value_currency), or null. Sent to ad platforms only when the event has no confirmed payment amount"
+          },
+          "fixed_value_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed Value Currency"
           },
           "created_by": {
             "type": "string",
@@ -177694,6 +179050,18 @@
               }
             ],
             "title": "Columns"
+          },
+          "chart_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^caip_[0-9A-Za-z]{10,40}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chart Id"
           }
         },
         "additionalProperties": false,
@@ -185192,7 +186560,7 @@
         },
         "type": "object",
         "title": "PublicFeaturesResponse",
-        "description": "`{feature_key: \"live\" | \"not_live\"}` for every feature in the registry.",
+        "description": "`{feature_key: \"live\" | \"not_live\"}` for every feature in the registry, then rich push and in-app guidance.",
         "example": {
           "app_attribution_basic": "live",
           "retention_reports": "not_live"
@@ -185986,6 +187354,17 @@
               }
             ],
             "title": "Deep Link"
+          },
+          "rich": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RichPushContentResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A rich push design for this person, or null. The server SDKs add it to the push data; an older SDK ignores it and sends the plain push."
           }
         },
         "type": "object",
@@ -186839,6 +188218,16 @@
               }
             ],
             "title": "Deep Link"
+          },
+          "rich": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RichPushPartSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -191849,7 +193238,7 @@
             },
             "type": "object",
             "title": "Dismissals By Reason",
-            "description": "Dismissals by how the person closed the message, as the phone reports it: close, outside, swipe or back (`other` when an app sent none)."
+            "description": "Dismissals by how the person closed the message, as the phone reports it: close, outside, swipe or back (`other` when an app sent none). A tooltip, spotlight or coach marks: close_button, tap_outside, back, skip, done or auto (anything else is `other`)."
           },
           "render_skipped": {
             "type": "integer",
@@ -193151,6 +194540,216 @@
         ],
         "title": "RewardType",
         "description": "What a rule (and its earnings) gives. `money` is paid in a payout; `credit` (an amount in the\nprogramme currency) and `gift` (a description) are applied by the business in its own system and end `applied`.\nClikgate never holds, sends or moves money or store credit: it only lists them and tells the business."
+      },
+      "RichPushContentResponse": {
+        "properties": {
+          "design_id": {
+            "type": "string",
+            "title": "Design Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "variant": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant",
+            "description": "The A/B version this person gets (`a` to `e`), or null."
+          },
+          "group": {
+            "type": "string",
+            "title": "Group",
+            "description": "`pug_\u2026`: the push's identity for a later clean-up."
+          },
+          "template": {
+            "type": "string",
+            "title": "Template",
+            "description": "`big_image`, `countdown`, `progress` or `carousel`."
+          },
+          "android_data": {
+            "type": "boolean",
+            "title": "Android Data",
+            "description": "Whether every Android device of this person can draw it."
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/RichPushValueResponse"
+            },
+            "type": "array",
+            "title": "Values"
+          },
+          "fixed_values": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Fixed Values",
+            "description": "The step's own values, the same for everyone."
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At",
+            "description": "Unix seconds after which the phone doesn't show the design."
+          }
+        },
+        "type": "object",
+        "required": [
+          "design_id",
+          "version",
+          "variant",
+          "group",
+          "template",
+          "android_data",
+          "values",
+          "fixed_values",
+          "expires_at"
+        ],
+        "title": "RichPushContentResponse",
+        "description": "The design a rich push step chose for this person; null on a plain push (send the plain push then)."
+      },
+      "RichPushPartSchema": {
+        "properties": {
+          "design_id": {
+            "type": "string",
+            "pattern": "^iam_[0-9A-Za-z]{26}$",
+            "title": "Design Id"
+          },
+          "fixed_values": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "propertyNames": {
+                  "enum": [
+                    "ends_at",
+                    "progress"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed Values",
+            "description": "The same for everyone: ends_at (Unix seconds) or progress (0 to 100)."
+          },
+          "values": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RichPushValueSchema"
+                },
+                "type": "array",
+                "maxItems": 6
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Values",
+            "description": "Filled by your own server when it sends."
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 253402300799.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "design_id"
+        ],
+        "title": "RichPushPartSchema",
+        "description": "Send this push with a rich push design. The step's title and text stay: they are the plain version every phone\ncan show (phones without the rich push add-on, and when the design can't be drawn)."
+      },
+      "RichPushValueResponse": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "`ends_at`, `progress`, `reward_amount`, `campaign_name`, ... (the design's value)."
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "`number` or `text`."
+          },
+          "template": {
+            "type": "string",
+            "title": "Template",
+            "description": "Filled like the title, with this request's `variables`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "template"
+        ],
+        "title": "RichPushValueResponse"
+      },
+      "RichPushValueSchema": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "ends_at",
+              "progress",
+              "reward_amount",
+              "campaign_name",
+              "first_name_of_referrer",
+              "partner_display_name"
+            ],
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "number",
+              "text"
+            ],
+            "title": "Kind"
+          },
+          "template": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Template",
+            "description": "For example {{amount_due}}."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "template"
+        ],
+        "title": "RichPushValueSchema",
+        "description": "A value your own server fills per person (Clikgate never sees it), put into the push for the design."
       },
       "RotateIdentitySecretSchema": {
         "properties": {
@@ -195554,6 +197153,147 @@
         ],
         "title": "ScreenSchema"
       },
+      "SdkAddonReportResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "recorded": {
+            "type": "boolean",
+            "title": "Recorded",
+            "description": "False when the add-on name isn't one this server knows, or the install opted out. Nothing to do either way."
+          },
+          "report_again_after_seconds": {
+            "type": "integer",
+            "title": "Report Again After Seconds",
+            "description": "Report again after this long even if nothing changed (and always when the app version or the add-on version changes)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "recorded",
+          "report_again_after_seconds"
+        ],
+        "title": "SdkAddonReportResponse"
+      },
+      "SdkAddonReportSchema": {
+        "properties": {
+          "addon": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Addon",
+            "description": "The add-on: `rich_push` or `guidance_widgets`. Other names are accepted and not stored."
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version",
+            "description": "The add-on's own version."
+          },
+          "app_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Version",
+            "description": "The app version, exactly as the Clikgate SDK sends it on open (Android `versionName`, iOS `CFBundleShortVersionString`). Without it, the install's last reported app version is used."
+          },
+          "capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 30,
+            "title": "Capabilities",
+            "description": "The formats this add-on draws, lower case (for example `carousel`, `tooltip`). Unknown or badly formed names are dropped."
+          }
+        },
+        "type": "object",
+        "required": [
+          "addon"
+        ],
+        "title": "SdkAddonReportSchema",
+        "description": "POST /v1/sdk/addons: an optional add-on says it's in this install's app build.",
+        "example": {
+          "addon": "rich_push",
+          "app_version": "3.4.1",
+          "capabilities": [
+            "big_image",
+            "countdown",
+            "progress",
+            "carousel"
+          ],
+          "version": "1.0.0"
+        }
+      },
+      "SdkAnchorsResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "guidance_anchors",
+            "title": "Object",
+            "default": "guidance_anchors"
+          },
+          "recorded": {
+            "type": "integer",
+            "title": "Recorded",
+            "description": "Anchors stored (0 with a live key: only Test mode reports anchors)."
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "recorded",
+          "livemode"
+        ],
+        "title": "SdkAnchorsResponse"
+      },
+      "SdkAnchorsSchema": {
+        "properties": {
+          "app_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Version"
+          },
+          "screens": {
+            "items": {
+              "$ref": "#/components/schemas/AnchorScreenSchema"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Screens"
+          }
+        },
+        "type": "object",
+        "title": "SdkAnchorsSchema",
+        "description": "The anchors a Test mode build or page has laid out, per screen (names only, never screen content)."
+      },
       "SdkAroundMeResponse": {
         "properties": {
           "leaderboard_id": {
@@ -195704,6 +197444,71 @@
           "allowed_calls"
         ],
         "title": "SdkBlockedInstructions"
+      },
+      "SdkCleanup": {
+        "properties": {
+          "g": {
+            "type": "string",
+            "title": "G"
+          },
+          "c": {
+            "type": "string",
+            "enum": [
+              "dismiss",
+              "done"
+            ],
+            "title": "C"
+          },
+          "m": {
+            "type": "string",
+            "title": "M"
+          },
+          "v": {
+            "type": "integer",
+            "title": "V"
+          },
+          "a": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "A"
+          }
+        },
+        "type": "object",
+        "required": [
+          "g",
+          "c",
+          "m",
+          "v"
+        ],
+        "title": "SdkCleanup"
+      },
+      "SdkCleanupListResponse": {
+        "properties": {
+          "cleanups": {
+            "items": {
+              "$ref": "#/components/schemas/SdkCleanup"
+            },
+            "type": "array",
+            "title": "Cleanups"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Since"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cleanups",
+          "since"
+        ],
+        "title": "SdkCleanupListResponse"
       },
       "SdkCodeRedemptionResponse": {
         "properties": {
@@ -195971,6 +197776,100 @@
         "title": "SdkConsentRequestSchema",
         "description": "`POST /v1/sdk/consent` (shared/schemas/consent_request.schema.json)."
       },
+      "SdkDesignListResponse": {
+        "properties": {
+          "designs": {
+            "items": {
+              "$ref": "#/components/schemas/SdkDesignSummary"
+            },
+            "type": "array",
+            "title": "Designs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "designs"
+        ],
+        "title": "SdkDesignListResponse"
+      },
+      "SdkDesignResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "variant": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant"
+          },
+          "signed": {
+            "type": "string",
+            "title": "Signed"
+          },
+          "signatures": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Signatures"
+          },
+          "revocations": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Revocations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "variant",
+          "signed",
+          "signatures"
+        ],
+        "title": "SdkDesignResponse"
+      },
+      "SdkDesignSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "variants": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Variants"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "variants"
+        ],
+        "title": "SdkDesignSummary"
+      },
       "SdkEventSchema": {
         "properties": {
           "event_id": {
@@ -196081,14 +197980,14 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 40
+                "maxLength": 60
               },
               {
                 "type": "null"
               }
             ],
             "title": "Detail",
-            "description": "For signature_invalid: malformed, unknown_key, key_revoked, wrong_mode, bad_signature, wrong_app, wrong_device (a preview meant for another phone), expired or older_version (anything else is stored as other). For block_not_drawn: the block's type, question or reveal."
+            "description": "Cut to 60 characters (never refused). For anchor_not_found: the anchor's name. For signature_invalid: malformed, unknown_key, key_revoked, wrong_mode, bad_signature, wrong_app, wrong_device (a preview meant for another phone), expired or older_version (anything else is stored as other). For block_not_drawn: the block's type, question or reveal."
           },
           "reason": {
             "anyOf": [
@@ -196101,7 +198000,7 @@
               }
             ],
             "title": "Reason",
-            "description": "For inapp_render_skipped, one of the shared skip reasons; anything else is counted as `other`. Layout refusals are named as the layout rulebook names them: image_size, text_too_long, too_many_lines, frame_too_tall or box_out_of_bounds (older SDKs send invalid_layout or limit_exceeded, which still count). A Question or a Reveal block the renderer doesn't draw is block_not_drawn, with `detail` the block's type."
+            "description": "For inapp_render_skipped, one of the shared skip reasons; anything else is counted as `other`. Layout refusals are named as the layout rulebook names them: image_size, text_too_long, too_many_lines, frame_too_tall or box_out_of_bounds (older SDKs send invalid_layout or limit_exceeded, which still count). A Question or a Reveal block the renderer doesn't draw is block_not_drawn, with `detail` the block's type. For inapp_dismiss of a tooltip, spotlight or coach marks: close_button, tap_outside, back, skip, done or auto (older names are mapped; anything else is counted as `other`)."
           },
           "language": {
             "anyOf": [
@@ -197814,6 +199713,189 @@
         "title": "SdkReportSchema",
         "description": "What the message module tells Clikgate about the app (setup; never screen content)."
       },
+      "SdkRichPushEventSchema": {
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "title": "Event Id"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "rich_push_shown",
+              "rich_push_fallback",
+              "rich_push_opened",
+              "rich_push_button",
+              "rich_push_dismissed",
+              "rich_push_cleaned"
+            ],
+            "title": "Type"
+          },
+          "delivery_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(pdl|srq)_[0-9A-Za-z]{26}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Id"
+          },
+          "design_id": {
+            "type": "string",
+            "pattern": "^iam_[0-9A-Za-z]{26}$",
+            "title": "Design Id"
+          },
+          "version": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 1.0,
+            "title": "Version"
+          },
+          "variant": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-e]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^pug_[0-9A-Za-z]{26}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "button_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,40}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Button Id"
+          },
+          "slide_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,40}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slide Id"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z0-9_]{1,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z_]{1,24}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_id",
+          "type",
+          "design_id",
+          "version",
+          "at"
+        ],
+        "title": "SdkRichPushEventSchema"
+      },
+      "SdkRichPushEventsResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "rich_push_events",
+            "title": "Object",
+            "default": "rich_push_events"
+          },
+          "accepted": {
+            "type": "integer",
+            "title": "Accepted"
+          },
+          "duplicates": {
+            "type": "integer",
+            "title": "Duplicates"
+          },
+          "dropped": {
+            "type": "integer",
+            "title": "Dropped"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "accepted",
+          "duplicates",
+          "dropped",
+          "livemode"
+        ],
+        "title": "SdkRichPushEventsResponse"
+      },
+      "SdkRichPushEventsSchema": {
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/SdkRichPushEventSchema"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Events"
+          }
+        },
+        "type": "object",
+        "required": [
+          "events"
+        ],
+        "title": "SdkRichPushEventsSchema"
+      },
       "SdkSchema": {
         "properties": {
           "name": {
@@ -198819,6 +200901,16 @@
             ],
             "title": "Deep Link",
             "description": "An https address or an app link."
+          },
+          "rich": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RichPushPartSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "variants": {
             "anyOf": [
@@ -209365,6 +211457,20 @@
             ],
             "title": "Group Id",
             "description": "A group (ggr_...), or null for no group"
+          },
+          "fixed_value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32,
+                "pattern": "^\\d+(\\.\\d+)?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed Value",
+            "description": "What one completion of this goal is worth to you, in normal units of default_currency (for example 3000). Sent to ad platforms with this goal only when the event has no confirmed payment amount; a value reported by an app or browser never replaces it. Standard goals only. Null removes it."
           }
         },
         "additionalProperties": false,
@@ -209492,7 +211598,10 @@
                   "bottom_sheet",
                   "dialog",
                   "full_screen",
-                  "story"
+                  "story",
+                  "tooltip",
+                  "spotlight",
+                  "coach_marks"
                 ]
               },
               {
@@ -212666,7 +214775,10 @@
                   "popup",
                   "corner",
                   "inline",
-                  "inline_carousel"
+                  "inline_carousel",
+                  "tooltip",
+                  "spotlight",
+                  "coach_marks"
                 ]
               },
               {
@@ -213975,7 +216087,10 @@
               "popup",
               "corner",
               "inline",
-              "inline_carousel"
+              "inline_carousel",
+              "tooltip",
+              "spotlight",
+              "coach_marks"
             ],
             "title": "Format"
           },
@@ -214172,7 +216287,7 @@
             },
             "type": "object",
             "title": "Limits",
-            "description": "For this visitor: per_page_view (1 pop-up), per_day (website messages a day, 2) and, across every channel, all_per_day (3) and all_per_week (10) as Settings \u203a Flows sets them."
+            "description": "For this visitor: per_page_view (1 pop-up), per_day (website messages a day, 2) and, across every channel, all_per_day (3) and all_per_week (10) as Settings \u203a Flows sets them (left out when website messages don't count in \u201cAll messages\u201d)."
           },
           "checkout_paths": {
             "items": {
@@ -214380,13 +216495,14 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 40
+                "maxLength": 60
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Detail"
+            "title": "Detail",
+            "description": "Cut to 60 characters (never refused)."
           },
           "visible_ms": {
             "anyOf": [
@@ -215563,7 +217679,10 @@
               "popup",
               "corner",
               "inline",
-              "inline_carousel"
+              "inline_carousel",
+              "tooltip",
+              "spotlight",
+              "coach_marks"
             ],
             "title": "Format"
           },
@@ -215941,6 +218060,14 @@
               }
             ],
             "title": "Verdict"
+          },
+          "closes_by_reason": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Closes By Reason",
+            "description": "How visitors closed it, by the reason the script sent (none sent is `other`). For a tooltip, spotlight or coach marks one of `close_button`, `tap_outside`, `back`, `skip`, `done`, `auto`, `other`."
           },
           "livemode": {
             "type": "boolean",
@@ -238859,6 +240986,11 @@
       "name": "SDK protocol: Cart Signals",
       "description": "> **Use the Clikgate SDK instead.** These endpoints are documented for platforms we don't have an SDK for yet. The SDKs handle install IDs, retries, offline queues, consent, deep link timing and fraud checks for you; calling these endpoints yourself can count installs wrongly, miss attribution, or get your app's traffic flagged as suspicious. Use an `cg_sdk_test_*` key until your integration passes \"See it live\".\n>\n> [See the SDKs](/docs/sdks) \u00b7 [Request an SDK](/docs/sdks#request-an-sdk)",
       "x-sdk-protocol": true
+    },
+    {
+      "name": "SDK protocol: Guidance",
+      "description": "> **Use the Clikgate SDK instead.** These endpoints are documented for platforms we don't have an SDK for yet. The SDKs handle install IDs, retries, offline queues, consent, deep link timing and fraud checks for you; calling these endpoints yourself can count installs wrongly, miss attribution, or get your app's traffic flagged as suspicious. Use an `cg_sdk_test_*` key until your integration passes \"See it live\".\n>\n> [See the SDKs](/docs/sdks) \u00b7 [Request an SDK](/docs/sdks#request-an-sdk)",
+      "x-sdk-protocol": true
     }
   ],
   "x-tagGroups": [
@@ -238963,7 +241095,8 @@
         "SDK protocol: Share Events",
         "SDK protocol: People",
         "SDK protocol: Website Messages",
-        "SDK protocol: Cart Signals"
+        "SDK protocol: Cart Signals",
+        "SDK protocol: Guidance"
       ],
       "x-collapsed": true
     }
