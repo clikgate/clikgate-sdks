@@ -384,6 +384,62 @@ clikgate.referrals.make_default_program(PROGRAM_ID)              # app_id= for o
 - Results are typed dicts with the API's keys; your customer ID is `customer_user_id`, and the SDK adds the same value as `customer_id` on referrers and on a referral's `referrer` and `referee`. `list_page(...)` returns one page; `list(...)` iterates lazily (filters `program_id`, `referrer_id`, `referee_customer_id`, `status`, `from_`, `to`, `limit`).
 - A reward side's `amount_minor` (minor units, as the API sends it) comes with `amount`, the same amount in normal units as a decimal string with the currency's decimals (`50000` NGN is `"500.00"`, `1500` JPY is `"1500"`). Clikgate never pays rewards.
 
+## Custom referral codes
+
+Codes you make by hand in a referral programme: for one of your customers, a partner (a creator or agent) or a
+campaign with no person (radio, events, posters). Each has its own short link and QR code, optional dates, a use
+limit, platforms and countries. Custom referral codes are turned on per organisation (else `PermissionError`,
+`custom_referral_codes_unavailable`); API keys need `links:read` to read and `links:write` to write.
+
+```python
+from datetime import datetime, timezone
+
+answer = clikgate.referral_codes.check("LAGOSFAIR")             # available, reason, message, suggestions
+code = clikgate.referral_codes.create(
+    program_id=PROGRAM_ID,
+    owner={"type": "person", "customer_id": str(user.id), "display_name": "Ada"},
+    code="LAGOSFAIR",                                           # or generate=True for an 8-character one
+    valid_until=datetime(2027, 2, 1, tzinfo=timezone.utc),
+    max_uses=500,
+    platforms=["ios", "android"],
+    countries=["NG"],
+    label="Lagos trade fair",
+)
+print(code["code"], code["url"], code["qr_path"])
+
+clikgate.referral_codes.create(program_id=PROGRAM_ID, owner={"type": "campaign", "name": "Radio Lagos"}, generate=True)
+clikgate.referral_codes.create(program_id=PROGRAM_ID, owner={"type": "partner", "partner_id": "prt_01J…"}, code="KEMI")
+
+for c in clikgate.referral_codes.list(program_id=PROGRAM_ID, origin="custom", status="active"):   # every page, lazily
+    print(c["code"], c["uses"], (c.get("stats") or {}).get("confirmed_revenue"))
+clikgate.referral_codes.update(code["id"], max_uses=1000, valid_until=None)   # None clears it
+clikgate.referral_codes.disable(code["id"])                     # or enable; never deleted
+fresh = clikgate.referral_codes.suggest()["code"]
+```
+
+- **Owners:** `{"type": "person", "customer_id", "display_name"?}` (your customer ID, sent as `customer_user_id`:
+  found or made as a referrer of the programme), `{"type": "person", "referrer_id"}`, `{"type": "partner",
+  "partner_id"}`, `{"type": "campaign", "name"}` or `{"type": "campaign", "referrer_id"}`. An owner is never found by
+  email or phone.
+- **Codes:** a typed `code` (4-20 letters and digits; the API keeps it in upper case) or `generate=True`. A code in
+  use is a `ConflictError` (`code_taken`, with three free codes in `err.raw["suggestions"]`); one the API can't take
+  is an `InvalidRequestError` (`invalid_code`).
+- **Limits:** `valid_from` / `valid_until` take a timezone-aware `datetime` or an RFC 3339 string; `max_uses` is 1 to
+  10,000,000; `platforms` are `ios`, `android`, `web` and `countries` ISO 3166-1 alpha-2 codes (empty: all); `label`
+  is up to 80 characters.
+- **`update`** sends only the arguments given; `None` for `valid_from`, `valid_until`, `max_uses` or `label` clears
+  it. `code` and `program_id` change only before the first use (`ConflictError`, `code_locked`).
+- **Programme codes** (the ones a programme makes for its referrers) are listed with `origin="program"` but are
+  read-only here (`program_code_read_only`): change them through the referrer.
+- Results are typed dicts: `ReferralCode` (with `owner`, `created_by` and `stats`, revenue in minor units),
+  `ReferralCodePage`, `ReferralCodeCheck` and `ReferralCodeSuggestion`. Other refusals: `ConflictError` with
+  `owner_code_limit`, `partner_in_other_program`, `program_paused` or `program_archived`; `RateLimitError` with
+  `daily_code_limit`; `InvalidRequestError` with `code_or_generate`, `invalid_owner`, `invalid_validity`,
+  `invalid_platforms`, `invalid_countries` or `invalid_update`.
+- Empty IDs, a missing owner, an empty customer ID and an empty code for `check` are refused before anything is sent
+  (`InvalidRequestError`, `invalid_argument`). The SDK never logs customer IDs or owner display names. All of it is on
+  `AsyncClikgate` too (`await`, `async for`).
+
 ## Privacy, people, installs and codes
 
 ```python

@@ -561,6 +561,23 @@ def _push_calls(client: Any, a: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _referral_code_calls(client: Any, a: Dict[str, Any]) -> Dict[str, Any]:
+    """SPEC 43: custom referral codes (``params`` as keyword arguments; a ``None`` update value is sent as ``null``)."""
+    rc, cid = client.referral_codes, a.get("code_id")
+    create = {"program_id": None, "owner": None, **_params(a)}
+    return {
+        "referral_codes.create": (rc.create, (), create, False),
+        "referral_codes.list": (rc.list, (), _params(a), True),
+        "referral_codes.list_page": (rc.list_page, (), _params(a), False),
+        "referral_codes.get": (rc.get, (cid,), {}, False),
+        "referral_codes.update": (rc.update, (cid,), _params(a), False),
+        "referral_codes.disable": (rc.disable, (cid,), {}, False),
+        "referral_codes.enable": (rc.enable, (cid,), {}, False),
+        "referral_codes.check": (rc.check, (a.get("code"),), {}, False),
+        "referral_codes.suggest": (rc.suggest, (), {}, False),
+    }
+
+
 def _messages_calls(client: Any, a: Dict[str, Any]) -> Dict[str, Any]:
     m = client.messages
     outcome = SendOutcome(a.get("status"), a.get("code"), a.get("retry_after_seconds"))  # type: ignore[arg-type]
@@ -725,6 +742,8 @@ def typed_call(client: Any, call: str, a: Dict[str, Any]) -> Optional[Tuple[Any,
         table.update(_push_calls(client, a))
     if call.startswith("messages."):
         table.update(_messages_calls(client, a))
+    if call.startswith("referral_codes."):
+        table.update(_referral_code_calls(client, a))
     if call == "customers.export":
         table[call] = (cu.export, (), dict(a.get("params") or {}), False)
     if call == "question_answers.export":

@@ -7,6 +7,12 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## [2.9.0] - 2027-01-01
 
+### Custom referral codes
+
+- **Added:** `clikgate.referral_codes` (`ReferralCodes`, `AsyncReferralCodes`): `create`, `list` (every page, lazily), `list_page`, `get`, `update`, `disable`, `enable`, `check` and `suggest`. Make a code by hand for one of your customers (by your customer ID, sent as `customer_user_id`), a referrer, a partner or a campaign, with its own short link and QR code, optional dates, a use limit, platforms, countries and a label. `update` sends only the arguments given, and `None` clears `valid_from`, `valid_until`, `max_uses` or `label`.
+- **Added:** the typed models `ReferralCode`, `ReferralCodeOwnerInfo`, `ReferralCodeCreator`, `ReferralCodeStats`, `ReferralCodeRevenue`, `ReferralCodePage`, `ReferralCodeCheck`, `ReferralCodeSuggestion`, and `ReferralCodeOwner` for the owner you pass.
+- **Added:** empty code IDs, a missing owner, an empty owner customer ID and an empty code for `check` are refused before anything is sent (`invalid_argument`). The SDK never logs customer IDs or owner display names.
+
 ### Rich push from your own server
 
 - **Added:** `message.push.rich` (`RichPush`): the rich push design of a push your server sends, with the values your server filled for it; `None` for a plain push. `clikgate.rich_push_data(message)` gives the add-on's data fields, the APNs keys and the collapse ID for a send function of your own.
