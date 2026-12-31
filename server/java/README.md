@@ -520,6 +520,66 @@ PrivacyRequest erasure = clikgate.privacy().createRequest(
 - **One new user, one programme.** A new user is credited in the first programme whose link or code they used. A later attempt in another programme is a referral with status `already_referred`, plus `getWinningReferralId()` and `getWinningProgramId()`; it earns nothing. An existing webhook endpoint receives `referral.already_referred` only once you add it to the endpoint's subscribed events (Developers › Webhooks in the dashboard); endpoints subscribed to every event get it automatically.
 - `people()`: `get`, `search` (lazy) and `searchPage`, `setLabel`. `installs()`: `getByCustomer`, `getByInstallation`. `codes()`: `redeem` (with the optional `subject`, `agentId` and `location`). `privacy()`: `createRequest`, `getRequest`.
 
+## Custom referral codes
+
+Codes you make by hand inside a referral programme: for a person (by your customer ID), a partner (a creator or an
+agent), or a campaign with no person (radio, events, posters). Each has its own short link and QR code, optional
+dates, a use limit, platforms and countries. Needs custom referral codes turned on for your organisation (else
+`PermissionException` `custom_referral_codes_unavailable`); API keys need `links:read` to read and `links:write` to
+write.
+
+```java
+ReferralCode code = clikgate.referralCodes().create(CreateReferralCodeParams.builder()
+    .programId(PROGRAM)
+    .owner(ReferralCodeOwner.customer(user.getId()))         // found or made as a referrer of the programme
+    .code("LAGOSFAIR")                                       // or .generate(true) for an 8-character code
+    .validUntil(Instant.parse("2027-02-01T00:00:00Z"))
+    .maxUses(500)
+    .platforms("ios", "android")
+    .countries("NG")
+    .label("Lagos trade fair")
+    .build());
+String share = code.getUrl();                                // the code's short link; getQrPath() for its QR code
+
+ReferralCodeCheck check = clikgate.referralCodes().check("RADIOLAGOS");   // nothing is made
+if (!check.isAvailable()) System.out.println(check.getReason() + " " + check.getSuggestions());
+String free = clikgate.referralCodes().suggest().getCode();
+
+for (ReferralCode c : clikgate.referralCodes().list(ListReferralCodesParams.builder().programId(PROGRAM).origin("custom").build())) {
+  System.out.println(c.getCode() + " " + c.getUses());
+}
+clikgate.referralCodes().update(code.getId(), UpdateReferralCodeParams.builder().maxUses(1000).validUntil(null).build());   // null clears
+clikgate.referralCodes().disable(code.getId());               // enable(id) turns it back on
+```
+
+- `referralCodes()`: `create`, `list` (lazy) and `listPage` (`ReferralCodePage`), `get`, `update`, `disable`,
+  `enable`, `check` and `suggest`. Each returns a typed model: `ReferralCode` (with `getOwner()`
+  `ReferralCodeOwnerInfo`, `getCreatedBy()` `ReferralCodeCreator`, null for programme codes, and `getStats()`
+  `ReferralCodeStats`, null when not sent), `ReferralCodeCheck` or `ReferralCodeSuggestion`. Revenue
+  (`getConfirmedRevenue()`, `ReferralCodeRevenue`) stays in minor units and counts confirmed payments only.
+- **Owners:** `ReferralCodeOwner.customer(customerId)` or `customer(customerId, displayName)` (sent as
+  `customer_user_id`), `referrer(referrerId)`, `partner(partnerId)`, `campaign(name)` (a new campaign owner) and
+  `campaignReferrer(referrerId)` (an existing one). A person is found by your customer ID only, never by email or
+  phone, and the SDK never logs customer IDs or display names.
+- **Codes:** a typed `code` is 4-20 letters and digits in any case (kept in upper case), or `generate(true)`. Neither
+  or both is `InvalidRequestException` `code_or_generate`; a code the API can't take is `invalid_code`; a code in use
+  is `ConflictException` `code_taken`, with three free codes in `e.getRaw().get("suggestions")`.
+- **Limits:** `validFrom` / `validUntil` take an `Instant` (or an RFC 3339 string with `validFromRfc3339` /
+  `validUntilRfc3339`); `maxUses` is 1 to 10,000,000; `platforms` are `ios`, `android`, `web` and `countries` ISO
+  3166-1 alpha-2 codes (empty: every platform or country); `label` is up to 80 characters.
+- **`update`** sends only the fields you set; `validFrom(null)`, `validUntil(null)`, `maxUses(null)` and `label(null)`
+  clear them. `code` and `programId` change only before the first use (`ConflictException` `code_locked`, and
+  `isLocked()` is true after it). The programme's own codes (`origin` `program`) are read-only here
+  (`program_code_read_only`): change them through the referrer.
+- **`disable` / `enable`** are idempotent. A disabled code answers like an unknown code everywhere; it is never
+  deleted or given to anyone else.
+- Other errors: `ConflictException` with `owner_code_limit`, `partner_in_other_program`, `program_paused` or
+  `program_archived`; `RateLimitException` with `daily_code_limit`; `InvalidRequestException` with `invalid_owner`,
+  `invalid_validity`, `invalid_platforms`, `invalid_countries` or `invalid_update`.
+- Local checks throw `InvalidRequestException` (`invalid_argument`, nothing sent) for an empty code ID, an empty
+  `programId` or a missing `owner` in `create`, an empty customer ID, and an empty code in `check`; `getParam()`
+  names the argument.
+
 ## Uninstalls reported by your server
 
 Your server already sends pushes with its own Apple push key and Firebase service account. When Apple or Firebase

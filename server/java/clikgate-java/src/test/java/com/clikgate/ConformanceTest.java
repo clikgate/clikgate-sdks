@@ -324,6 +324,9 @@ class ConformanceTest {
     if (call.startsWith("messages.")) {
       return MessagesSteps.step(client, call, a);
     }
+    if (call.startsWith("referral_codes.")) {
+      return ReferralCodesSteps.step(client, call, a, ro);
+    }
     switch (call) {
       case "client.mode":
         return Collections.singletonMap("value", client.mode());

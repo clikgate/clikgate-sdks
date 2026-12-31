@@ -5,6 +5,13 @@ All notable changes to these artifacts, which are released together. The format 
 
 ## [Unreleased]
 
+### Custom referral codes
+
+- **Added:** `clikgate.referralCodes()`: `create(CreateReferralCodeParams)`, `list(ListReferralCodesParams)` (every page) and `listPage(…)` (`ReferralCodePage`), `get`, `update(id, UpdateReferralCodeParams)`, `disable`, `enable`, `check(code)` and `suggest()`. Codes you make by hand inside a referral programme, for a person by your customer ID, a partner or a campaign, each with its own short link, dates, use limit, platforms and countries.
+- **Added:** `ReferralCodeOwner.customer(customerId[, displayName])` (sent as `customer_user_id`), `referrer(id)`, `partner(id)`, `campaign(name)` and `campaignReferrer(id)`. Customer IDs and display names are never logged, and `toString()` leaves them out.
+- **Added:** `UpdateReferralCodeParams` sends only the fields you set; `validFrom(null)`, `validUntil(null)`, `maxUses(null)` and `label(null)` send null and clear them.
+- **Added:** typed models `ReferralCode`, `ReferralCodeOwnerInfo`, `ReferralCodeCreator`, `ReferralCodeStats`, `ReferralCodeRevenue` (minor units), `ReferralCodePage`, `ReferralCodeCheck` and `ReferralCodeSuggestion`. A code in use is `ConflictException` `code_taken`, with three free codes in `getRaw().get("suggestions")`.
+
 ## [2.8.0] - 2027-01-01
 
 2.7.0 was not published to Maven Central: 2.8.0 is the first release with its changes (listed under 2.7.0 below) and adds rich push from your own server.
