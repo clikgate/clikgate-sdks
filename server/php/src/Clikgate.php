@@ -73,6 +73,8 @@ final class Clikgate
     public readonly KnownCustomers $knownCustomers;
     /** Referrals: referrers (`getOrCreateReferrer()`, `findReferrer()`), referrals, overrides, steps and imports. */
     public readonly Referrals $referrals;
+    /** Custom referral codes: `create()`, `list()`, `listPage()`, `get()`, `update()`, `disable()`, `enable()`, `check()`, `suggest()`. */
+    public readonly ReferralCodes $referralCodes;
     /** Privacy requests: `createRequest()`, `getRequest()`. */
     public readonly Privacy $privacy;
     /** People: `get()`, `search()`, `setLabel()`. */
@@ -199,6 +201,7 @@ final class Clikgate
         $this->clicks = new Clicks($this->core);
         $this->knownCustomers = new KnownCustomers($this->core);
         $this->referrals = new Referrals($this->core);
+        $this->referralCodes = new ReferralCodes($this->core);
         $this->privacy = new Privacy($this->core);
         $this->people = new People($this->core);
         $this->installs = new Installs($this->core);
