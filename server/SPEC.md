@@ -49,6 +49,8 @@ Contents:
 38. [Cart events from your server: `clikgate.carts`](#38-cart-events-from-your-server-clikgatecarts)
 39. [Push sent by Clikgate: `clikgate.push`](#39-push-sent-by-clikgate-clikgatepush)
 40. [Messages your server sends: `clikgate.messages`](#40-messages-your-server-sends-clikgatemessages)
+41. [Provider connectors: `clikgate.connectors`](#41-provider-connectors-clikgateconnectors)
+42. [Rich push from your own server](#42-rich-push-from-your-own-server)
 
 ---
 
@@ -3369,3 +3371,141 @@ A stream that HTTP/2 says was never worked on (`REFUSED_STREAM`, or above the la
 - `smtp`: cases against `conformance/mock-server/smtp.mjs`, a stand-in mail server without TLS on this machine: `node smtp.mjs` prints `CLIKGATE_SMTP_READY {"port", "control"}`; `POST {control}/script` sets how it behaves (the case's `server`), and
   `GET {control}/session` gives what it got, its email decoded (`session`: what is named in it must be there, and the headers in `mail.absent` must not).
 - `timeout` is in seconds here, as in `clikgate.messages`' options each language uses its own unit.
+
+## 42. Rich push from your own server
+
+A flow's push step can name a **rich push design** (a countdown, a big picture, a progress bar, a carousel, buttons). When the business's own server sends that push (section 40), the
+send request carries the design's IDs in `push.rich`, and the app's rich push add-on draws the design, which it fetches signed from Clikgate. The push itself carries IDs and a few
+values, never the design. `push.title` and `push.body` stay the plain push: an SDK that doesn't know `rich` sends them as before, and every phone without the add-on shows them.
+
+Nothing here changes a push without `rich`: its message, and the requests of `fcm` and `apns`, are byte for byte those of sections 40 and 41.
+
+### 42.1 `message.push.rich`
+
+The send request (40.3) of a rich push step:
+
+```json
+"push": {"app_id": "app_…", "title": "Your bill is due", "body": "…", "image_url": null, "deep_link": "https://go.shop.example/pay",
+  "rich": {"design_id": "iam_…", "version": 3, "variant": "b", "group": "pug_…", "template": "countdown", "android_data": true,
+           "values": [{"name": "ends_at", "kind": "number", "template": "{{due_at}}"}, {"name": "reward_amount", "kind": "text", "template": "{{amount_due}}"}],
+           "fixed_values": {"progress": 40}, "expires_at": 1798761600}}
+```
+
+The send function's `message.push` gets `rich`: **null** when the request has none (or `null`), else this object:
+
+| Field | Type | Read from the request |
+|---|---|---|
+| `design_id` | text | `design_id`, `iam_` and 26 of `0-9 A-Z a-z` |
+| `version` | whole number | `version`, a whole number of at least 1 (a JSON number: `"3"` is not one) |
+| `variant` | text or null | `variant`: null, or one letter `a` to `e` (the A/B version this person gets) |
+| `group` | text | `group`, `pug_` and 26 of `0-9 A-Z a-z`: the push's identity for a later clean-up |
+| `template` | text | `template`, `[a-z][a-z_]{0,39}` (`big_image`, `countdown`, `progress`, `carousel`) |
+| `android_data` | boolean | `android_data`, `true` or `false`: whether every Android device of this person can draw it |
+| `values` | name → whole number or text | `fixed_values` and `values`, filled and shaped (below); `{}` when there are none |
+| `expires_at` | whole number or null | `expires_at`: null, or Unix seconds from 0 to 253402300799. After it the phone doesn't show the design |
+
+**One field that can't be read** (missing, another type, another shape, `rich` that isn't an object) makes `rich` null: the plain push is sent, as an SDK without this section sends it. No
+warning, nothing logged. The request itself is handled as before (40.5): a `rich` never makes it unreadable.
+
+**Values.** The design shows a few values per person. Only these names are known, and each has its type; `kind` doesn't change it:
+
+| Name | Type | Taken when |
+|---|---|---|
+| `ends_at` | whole number | 0 to 253402300799 (Unix seconds) |
+| `progress` | whole number | 0 to 100 |
+| `reward_amount`, `campaign_name`, `first_name_of_referrer`, `partner_display_name` | text | not empty |
+
+1. `fixed_values` first: the step's own values, the same for everyone. An entry is taken when its name is `ends_at` or `progress` and its value is a JSON whole number in range; others are left out.
+2. Then each item of `values`, in order. An item without a `name`, a `kind` of `number` or `text`, and a `template` text of 1 to 200 characters is left out. Its `template` is filled with
+   `fill()` (40.4) in format `line`, with the request's `variables` and the values `on_values` gave, like the title. Its variables are in the request's `variables`, so a missing one
+   without a fallback makes the whole message `skipped`, `missing_variable` (40.5 row 7), as in any other field. The filled text is then taken by its name's type: for a whole number it
+   must be 1 to 15 ASCII digits (`" 1798761600 "` is trimmed by `fill`; `-5`, `1.5` and `soon` are not taken) and in range; a text must not be empty. One that isn't taken is left out, and
+   a fixed value of the same name stays. One that is taken replaces it. An unknown name is left out.
+3. **More than 512 bytes**: when the values written as in 42.2 (`cg_x`) are more than 512 bytes of UTF-8, `values` is `{}`. The phone then uses the design's own.
+
+The wire form (40.10 `sent`) has `rich` in `push`: null, or the object above with `values` as a JSON object.
+
+### 42.2 `rich_push_data(message)`
+
+A pure function of the message: null when `message.push` or `message.push.rich` is null, else what a push needs to carry for the add-on. A send function of one's own (any
+provider, the SDKs without connectors) uses it; the `fcm` and `apns` connectors use it themselves.
+
+| Canonical | Node | Python | PHP | Java | .NET | Go |
+|---|---|---|---|---|---|---|
+| `rich_push_data(message)` | `richPushData(message)` (from `@clikgate/node`) | `clikgate.rich_push_data(message)` | `\Clikgate\Messages\RichPush::data($message)` | `RichPush.data(message)` | `RichPush.Data(message)` | `clikgate.RichPushData(message)` |
+
+```json
+{"data": {"cg_t": "rp", "cg_d": "srq_…", "cg_m": "iam_…", "cg_v": "3", "cg_a": "b", "cg_g": "pug_…", "cg_l": "https://go.shop.example/pay",
+          "cg_x": "{\"ends_at\":1798761600,\"progress\":40}", "cg_e": "1798761600", "cg_ft": "Your bill is due", "cg_fb": "Pay before …"},
+ "data_only": true,
+ "apns": {"aps": {"mutable-content": 1, "category": "cg_rp_countdown", "thread-id": "pug_…"},
+          "cg": {"t": "rp", "d": "srq_…", "m": "iam_…", "v": 3, "a": "b", "g": "pug_…", "l": "https://go.shop.example/pay", "x": {"ends_at": 1798761600, "progress": 40}, "e": 1798761600}},
+ "collapse_id": "pug_…",
+ "expires_at": 1798761600}
+```
+
+- **`data`**: the add-on's data fields, every value a text (FCM data, and Android's). `cg_t` is `rp`. `cg_d` is the **message's `id`** (`srq_…`): the add-on sends it back with every
+  event, and that is how Clikgate counts who saw a push the business's server sent. `cg_m` `design_id`, `cg_v` `version` in decimal, `cg_a` `variant` (absent when null), `cg_g` `group`,
+  `cg_l` the message's `deep_link` (absent when null or empty), `cg_x` the values (absent when `{}`), `cg_e` `expires_at` in decimal (absent when null or 0), `cg_ft` the filled title
+  and `cg_fb` the filled body (the add-on's plain fallback).
+- **`cg_x`** is written by hand, the same in every language: `{`, the names in ascending order, each `"name":value` joined by `,`, then `}`. No spaces. A whole number in decimal.
+  A text in `"`, with `\` written `\\` and `"` written `\"` and every other character as it is, in UTF-8 (`fill` in format `line` leaves no control character to escape). Not the
+  language's JSON writer: those escape other characters (`<`, `&`, `/`, non-ASCII) in different ways.
+- **`data_only`** is `android_data`.
+- **`apns`**: the keys an APNs payload adds for the add-on. `aps` has `mutable-content` 1 (the service extension draws the design), `category` `cg_rp_` + `template` (it routes
+  a carousel to the content extension; buttons come from the signed design, never from the push) and `thread-id` the group. `cg` holds the same as `data`, with `v` and `e` as
+  numbers, `x` as an object and no `ft` / `fb` (the alert has them).
+- **`collapse_id`** is the group: a later push of the same group (a clean-up) replaces this one.
+- **`expires_at`** is `rich.expires_at`. **The push's end** (`until` below) is the earlier of the message's `expires_at` (in whole seconds) and this one, when it isn't null or 0.
+
+### 42.3 `fcm` with `rich`
+
+One call for each token, as in 41.6 (the access token, the answers, several devices and `on_invalid_token` are unchanged). The message's `image_url` isn't part of a rich push, except
+in the Android alert below. `ttl` is the whole seconds from now until `until`, held between 0 and 2,419,200; `apns-expiration` is `until`.
+
+`data_only` true: a **data message** for Android (no `notification`, so it reaches the add-on in the background) that is an alert on an iPhone:
+
+```json
+{"message": {"token": "…",
+  "data": {"clikgate_message_id": "srq_…", "deep_link": "…", "cg_t": "rp", "cg_d": "srq_…", …every field of data},
+  "android": {"priority": "high", "ttl": "86340s"},
+  "apns": {"headers": {"apns-push-type": "alert", "apns-priority": "10", "apns-expiration": "…", "apns-collapse-id": "pug_…"},
+           "payload": {"aps": {"alert": {"title": "…", "body": "…"}, "sound": "default", "mutable-content": 1, "category": "cg_rp_countdown", "thread-id": "pug_…"},
+                       "cg": {…apns.cg}}}}}
+```
+
+`data_only` false: some Android device of this person can't draw it, so Android gets **the plain alert** (the `notification`, `data` and `android` of 41.6 as they are, with `image`
+when there is an `image_url`), and an iPhone still the rich alert:
+
+```json
+{"message": {"token": "…", "notification": {"title": "…", "body": "…"},
+  "data": {"clikgate_message_id": "srq_…", "deep_link": "…"},
+  "android": {"priority": "high", "ttl": "86340s", "notification": {"tag": "srq_…"}},
+  "apns": {"headers": {"apns-push-type": "alert", "apns-priority": "10", "apns-expiration": "…", "apns-collapse-id": "pug_…"},
+           "payload": {"aps": {"sound": "default", "mutable-content": 1, "category": "cg_rp_countdown", "thread-id": "pug_…"}, "cg": {…apns.cg}}}}}
+```
+
+`deep_link` is in `data` only when it isn't null or empty, as in 41.6. There is no `fcm_options` in a rich push.
+
+### 42.4 `apns` with `rich`
+
+As in 41.6, with `apns-expiration` `until` and **`apns-collapse-id` the group** (not the request's ID; `apns-id` stays the UUID of the request's ID and the token):
+
+```json
+{"aps": {"alert": {"title": "…", "body": "…"}, "sound": "default", "mutable-content": 1, "category": "cg_rp_countdown", "thread-id": "pug_…"},
+ "cg": {"t": "rp", "d": "srq_…", "m": "iam_…", "v": 3, "g": "pug_…", "l": "…", "x": {…}}, "clikgate_message_id": "srq_…", "deep_link": "…"}
+```
+
+No `image_url`. Without the add-on's extensions the iPhone shows the alert as a plain push.
+
+### 42.5 Logging
+
+Values are a person's own (an amount due, a name): they are never in a log line, an error or the printed form of a message, as the other filled fields (40.8).
+
+### 42.6 Conformance
+
+- `conformance/vectors/rich-push-cases.json` (`tools/build-rich-push-vectors.mjs [--check]`): `cases` of `request` (a push send request as Clikgate makes it), `values` (what `on_values`
+  returns), `rich` (the expected `message.push.rich`, wire form, or null) and `helper` (the expected `rich_push_data` of that message, or null). Each SDK's unit tests read it. `data`, `apns`
+  and `collapse_id` are those of the backend's own rich push builder for the same design, except that the backend writes `cg_x` with `\u` escapes (its own values are numbers only).
+- `conformance/vectors/message-connector-cases.json`: the cases `fcm.rich.*` and `apns.rich.*` (their `message` has `push.rich`), and `*.rich.null_is_the_plain_push`.
+- Suite `messages`: `messages.poll.push_rich*`, and `rich: null` in `messages.poll.push`.

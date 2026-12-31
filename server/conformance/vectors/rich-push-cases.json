@@ -1,0 +1,2448 @@
+{
+ "version": 1,
+ "now_ms": 1793016000000,
+ "cases": [
+  {
+   "id": "plain",
+   "description": "A push without a design: rich is null, the helper returns null, everything is as before",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay"
+    }
+   },
+   "values": {},
+   "rich": null,
+   "helper": null
+  },
+  {
+   "id": "plain_rich_null",
+   "description": "rich: null is the same as no rich",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": null
+    }
+   },
+   "values": {},
+   "rich": null,
+   "helper": null
+  },
+  {
+   "id": "big_image",
+   "description": "A design with a big picture: no values, no expiry",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "big_image",
+      "android_data": true,
+      "values": [],
+      "fixed_values": {},
+      "expires_at": null
+     }
+    }
+   },
+   "values": {},
+   "rich": {
+    "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+    "version": 3,
+    "variant": null,
+    "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "template": "big_image",
+    "android_data": true,
+    "values": {},
+    "expires_at": null
+   },
+   "helper": {
+    "data": {
+     "cg_t": "rp",
+     "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+     "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+     "cg_v": "3",
+     "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+     "cg_l": "https://go.shop.example/pay",
+     "cg_ft": "Your bill is due",
+     "cg_fb": "Pay before the end of the month"
+    },
+    "data_only": true,
+    "apns": {
+     "aps": {
+      "mutable-content": 1,
+      "category": "cg_rp_big_image",
+      "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+     },
+     "cg": {
+      "t": "rp",
+      "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+      "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "v": 3,
+      "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "l": "https://go.shop.example/pay"
+     }
+    },
+    "collapse_id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "expires_at": null
+   }
+  },
+  {
+   "id": "countdown_with_values",
+   "description": "A countdown: the end time and the amount come from the server's own values",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [
+     {
+      "name": "due_at",
+      "source": "server",
+      "kind": "text",
+      "fallback": null
+     },
+     {
+      "name": "amount_due",
+      "source": "server",
+      "kind": "text",
+      "fallback": null
+     }
+    ],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": [
+       {
+        "name": "ends_at",
+        "kind": "number",
+        "template": "{{due_at}}"
+       },
+       {
+        "name": "reward_amount",
+        "kind": "text",
+        "template": "{{amount_due}}"
+       }
+      ],
+      "fixed_values": {},
+      "expires_at": null
+     }
+    }
+   },
+   "values": {
+    "due_at": 1798761600,
+    "amount_due": "₦5,000"
+   },
+   "rich": {
+    "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+    "version": 3,
+    "variant": null,
+    "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "template": "countdown",
+    "android_data": true,
+    "values": {
+     "ends_at": 1798761600,
+     "reward_amount": "₦5,000"
+    },
+    "expires_at": null
+   },
+   "helper": {
+    "data": {
+     "cg_t": "rp",
+     "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+     "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+     "cg_v": "3",
+     "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+     "cg_l": "https://go.shop.example/pay",
+     "cg_x": "{\"ends_at\":1798761600,\"reward_amount\":\"₦5,000\"}",
+     "cg_ft": "Your bill is due",
+     "cg_fb": "Pay before the end of the month"
+    },
+    "data_only": true,
+    "apns": {
+     "aps": {
+      "mutable-content": 1,
+      "category": "cg_rp_countdown",
+      "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+     },
+     "cg": {
+      "t": "rp",
+      "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+      "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "v": 3,
+      "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "l": "https://go.shop.example/pay",
+      "x": {
+       "ends_at": 1798761600,
+       "reward_amount": "₦5,000"
+      }
+     }
+    },
+    "collapse_id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "expires_at": null
+   }
+  },
+  {
+   "id": "countdown_value_as_text",
+   "description": "A number value the server gives as digits in a text is the same number",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [
+     {
+      "name": "due_at",
+      "source": "server",
+      "kind": "text",
+      "fallback": null
+     }
+    ],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": [
+       {
+        "name": "ends_at",
+        "kind": "number",
+        "template": "{{due_at}}"
+       }
+      ],
+      "fixed_values": {},
+      "expires_at": null
+     }
+    }
+   },
+   "values": {
+    "due_at": " 1798761600 "
+   },
+   "rich": {
+    "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+    "version": 3,
+    "variant": null,
+    "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "template": "countdown",
+    "android_data": true,
+    "values": {
+     "ends_at": 1798761600
+    },
+    "expires_at": null
+   },
+   "helper": {
+    "data": {
+     "cg_t": "rp",
+     "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+     "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+     "cg_v": "3",
+     "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+     "cg_l": "https://go.shop.example/pay",
+     "cg_x": "{\"ends_at\":1798761600}",
+     "cg_ft": "Your bill is due",
+     "cg_fb": "Pay before the end of the month"
+    },
+    "data_only": true,
+    "apns": {
+     "aps": {
+      "mutable-content": 1,
+      "category": "cg_rp_countdown",
+      "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+     },
+     "cg": {
+      "t": "rp",
+      "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+      "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "v": 3,
+      "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "l": "https://go.shop.example/pay",
+      "x": {
+       "ends_at": 1798761600
+      }
+     }
+    },
+    "collapse_id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "expires_at": null
+   }
+  },
+  {
+   "id": "progress_fixed",
+   "description": "A fixed value of the step, the same for everyone",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "progress",
+      "android_data": true,
+      "values": [],
+      "fixed_values": {
+       "progress": 40
+      },
+      "expires_at": null
+     }
+    }
+   },
+   "values": {},
+   "rich": {
+    "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+    "version": 3,
+    "variant": null,
+    "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "template": "progress",
+    "android_data": true,
+    "values": {
+     "progress": 40
+    },
+    "expires_at": null
+   },
+   "helper": {
+    "data": {
+     "cg_t": "rp",
+     "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+     "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+     "cg_v": "3",
+     "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+     "cg_l": "https://go.shop.example/pay",
+     "cg_x": "{\"progress\":40}",
+     "cg_ft": "Your bill is due",
+     "cg_fb": "Pay before the end of the month"
+    },
+    "data_only": true,
+    "apns": {
+     "aps": {
+      "mutable-content": 1,
+      "category": "cg_rp_progress",
+      "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+     },
+     "cg": {
+      "t": "rp",
+      "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+      "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "v": 3,
+      "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "l": "https://go.shop.example/pay",
+      "x": {
+       "progress": 40
+      }
+     }
+    },
+    "collapse_id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "expires_at": null
+   }
+  },
+  {
+   "id": "fixed_and_filled",
+   "description": "A value of the server's takes the place of the fixed one of the same name; the other fixed one stays",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [
+     {
+      "name": "due_at",
+      "source": "server",
+      "kind": "text",
+      "fallback": null
+     }
+    ],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": [
+       {
+        "name": "ends_at",
+        "kind": "number",
+        "template": "{{due_at}}"
+       }
+      ],
+      "fixed_values": {
+       "ends_at": 1798000000,
+       "progress": 10
+      },
+      "expires_at": null
+     }
+    }
+   },
+   "values": {
+    "due_at": 1798761600
+   },
+   "rich": {
+    "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+    "version": 3,
+    "variant": null,
+    "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "template": "countdown",
+    "android_data": true,
+    "values": {
+     "ends_at": 1798761600,
+     "progress": 10
+    },
+    "expires_at": null
+   },
+   "helper": {
+    "data": {
+     "cg_t": "rp",
+     "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+     "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+     "cg_v": "3",
+     "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+     "cg_l": "https://go.shop.example/pay",
+     "cg_x": "{\"ends_at\":1798761600,\"progress\":10}",
+     "cg_ft": "Your bill is due",
+     "cg_fb": "Pay before the end of the month"
+    },
+    "data_only": true,
+    "apns": {
+     "aps": {
+      "mutable-content": 1,
+      "category": "cg_rp_countdown",
+      "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+     },
+     "cg": {
+      "t": "rp",
+      "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+      "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "v": 3,
+      "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "l": "https://go.shop.example/pay",
+      "x": {
+       "ends_at": 1798761600,
+       "progress": 10
+      }
+     }
+    },
+    "collapse_id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "expires_at": null
+   }
+  },
+  {
+   "id": "number_not_a_number",
+   "description": "A number value that is no whole number is left out, and the fixed one stays",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [
+     {
+      "name": "due_at",
+      "source": "server",
+      "kind": "text",
+      "fallback": null
+     }
+    ],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": [
+       {
+        "name": "ends_at",
+        "kind": "number",
+        "template": "{{due_at}}"
+       }
+      ],
+      "fixed_values": {
+       "ends_at": 1798000000
+      },
+      "expires_at": null
+     }
+    }
+   },
+   "values": {
+    "due_at": "soon"
+   },
+   "rich": {
+    "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+    "version": 3,
+    "variant": null,
+    "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "template": "countdown",
+    "android_data": true,
+    "values": {
+     "ends_at": 1798000000
+    },
+    "expires_at": null
+   },
+   "helper": {
+    "data": {
+     "cg_t": "rp",
+     "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+     "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+     "cg_v": "3",
+     "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+     "cg_l": "https://go.shop.example/pay",
+     "cg_x": "{\"ends_at\":1798000000}",
+     "cg_ft": "Your bill is due",
+     "cg_fb": "Pay before the end of the month"
+    },
+    "data_only": true,
+    "apns": {
+     "aps": {
+      "mutable-content": 1,
+      "category": "cg_rp_countdown",
+      "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+     },
+     "cg": {
+      "t": "rp",
+      "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+      "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "v": 3,
+      "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "l": "https://go.shop.example/pay",
+      "x": {
+       "ends_at": 1798000000
+      }
+     }
+    },
+    "collapse_id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "expires_at": null
+   }
+  },
+  {
+   "id": "number_out_of_range",
+   "description": "progress above 100 and a negative end time are left out",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [
+     {
+      "name": "paid",
+      "source": "server",
+      "kind": "text",
+      "fallback": null
+     },
+     {
+      "name": "due_at",
+      "source": "server",
+      "kind": "text",
+      "fallback": null
+     }
+    ],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "progress",
+      "android_data": true,
+      "values": [
+       {
+        "name": "progress",
+        "kind": "number",
+        "template": "{{paid}}"
+       },
+       {
+        "name": "ends_at",
+        "kind": "number",
+        "template": "{{due_at}}"
+       }
+      ],
+      "fixed_values": {},
+      "expires_at": null
+     }
+    }
+   },
+   "values": {
+    "paid": 140,
+    "due_at": "-5"
+   },
+   "rich": {
+    "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+    "version": 3,
+    "variant": null,
+    "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "template": "progress",
+    "android_data": true,
+    "values": {},
+    "expires_at": null
+   },
+   "helper": {
+    "data": {
+     "cg_t": "rp",
+     "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+     "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+     "cg_v": "3",
+     "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+     "cg_l": "https://go.shop.example/pay",
+     "cg_ft": "Your bill is due",
+     "cg_fb": "Pay before the end of the month"
+    },
+    "data_only": true,
+    "apns": {
+     "aps": {
+      "mutable-content": 1,
+      "category": "cg_rp_progress",
+      "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+     },
+     "cg": {
+      "t": "rp",
+      "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+      "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "v": 3,
+      "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "l": "https://go.shop.example/pay"
+     }
+    },
+    "collapse_id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "expires_at": null
+   }
+  },
+  {
+   "id": "text_empty",
+   "description": "A text value that is empty after filling (fallback \"\") is left out",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [
+     {
+      "name": "amount_due",
+      "source": "server",
+      "kind": "text",
+      "fallback": ""
+     }
+    ],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": [
+       {
+        "name": "reward_amount",
+        "kind": "text",
+        "template": "{{amount_due}}"
+       }
+      ],
+      "fixed_values": {},
+      "expires_at": null
+     }
+    }
+   },
+   "values": {},
+   "rich": {
+    "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+    "version": 3,
+    "variant": null,
+    "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "template": "countdown",
+    "android_data": true,
+    "values": {},
+    "expires_at": null
+   },
+   "helper": {
+    "data": {
+     "cg_t": "rp",
+     "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+     "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+     "cg_v": "3",
+     "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+     "cg_l": "https://go.shop.example/pay",
+     "cg_ft": "Your bill is due",
+     "cg_fb": "Pay before the end of the month"
+    },
+    "data_only": true,
+    "apns": {
+     "aps": {
+      "mutable-content": 1,
+      "category": "cg_rp_countdown",
+      "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+     },
+     "cg": {
+      "t": "rp",
+      "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+      "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "v": 3,
+      "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "l": "https://go.shop.example/pay"
+     }
+    },
+    "collapse_id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "expires_at": null
+   }
+  },
+  {
+   "id": "text_escaped",
+   "description": "Quotes, a backslash, other scripts and a line break in a text value: the line break is a space, the JSON escapes only \" and \\",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [
+     {
+      "name": "name",
+      "source": "server",
+      "kind": "text",
+      "fallback": null
+     },
+     {
+      "name": "amount_due",
+      "source": "server",
+      "kind": "text",
+      "fallback": null
+     }
+    ],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": [
+       {
+        "name": "campaign_name",
+        "kind": "text",
+        "template": "Ọjà \"{{name}}\" \\ {{amount_due}}"
+       }
+      ],
+      "fixed_values": {},
+      "expires_at": null
+     }
+    }
+   },
+   "values": {
+    "name": "Ada\nB",
+    "amount_due": "€5 <b>&"
+   },
+   "rich": {
+    "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+    "version": 3,
+    "variant": null,
+    "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "template": "countdown",
+    "android_data": true,
+    "values": {
+     "campaign_name": "Ọjà \"Ada B\" \\ €5 <b>&"
+    },
+    "expires_at": null
+   },
+   "helper": {
+    "data": {
+     "cg_t": "rp",
+     "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+     "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+     "cg_v": "3",
+     "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+     "cg_l": "https://go.shop.example/pay",
+     "cg_x": "{\"campaign_name\":\"Ọjà \\\"Ada B\\\" \\\\ €5 <b>&\"}",
+     "cg_ft": "Your bill is due",
+     "cg_fb": "Pay before the end of the month"
+    },
+    "data_only": true,
+    "apns": {
+     "aps": {
+      "mutable-content": 1,
+      "category": "cg_rp_countdown",
+      "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+     },
+     "cg": {
+      "t": "rp",
+      "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+      "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "v": 3,
+      "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "l": "https://go.shop.example/pay",
+      "x": {
+       "campaign_name": "Ọjà \"Ada B\" \\ €5 <b>&"
+      }
+     }
+    },
+    "collapse_id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "expires_at": null
+   }
+  },
+  {
+   "id": "unknown_value_name",
+   "description": "A value of a name the design has no use for is left out",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [
+     {
+      "name": "amount_due",
+      "source": "server",
+      "kind": "text",
+      "fallback": null
+     }
+    ],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": [
+       {
+        "name": "balance",
+        "kind": "text",
+        "template": "{{amount_due}}"
+       },
+       {
+        "name": "reward_amount",
+        "kind": "text",
+        "template": "{{amount_due}}"
+       }
+      ],
+      "fixed_values": {},
+      "expires_at": null
+     }
+    }
+   },
+   "values": {
+    "amount_due": "₦5,000"
+   },
+   "rich": {
+    "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+    "version": 3,
+    "variant": null,
+    "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "template": "countdown",
+    "android_data": true,
+    "values": {
+     "reward_amount": "₦5,000"
+    },
+    "expires_at": null
+   },
+   "helper": {
+    "data": {
+     "cg_t": "rp",
+     "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+     "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+     "cg_v": "3",
+     "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+     "cg_l": "https://go.shop.example/pay",
+     "cg_x": "{\"reward_amount\":\"₦5,000\"}",
+     "cg_ft": "Your bill is due",
+     "cg_fb": "Pay before the end of the month"
+    },
+    "data_only": true,
+    "apns": {
+     "aps": {
+      "mutable-content": 1,
+      "category": "cg_rp_countdown",
+      "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+     },
+     "cg": {
+      "t": "rp",
+      "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+      "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "v": 3,
+      "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "l": "https://go.shop.example/pay",
+      "x": {
+       "reward_amount": "₦5,000"
+      }
+     }
+    },
+    "collapse_id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "expires_at": null
+   }
+  },
+  {
+   "id": "values_too_large",
+   "description": "Values of more than 512 bytes of JSON: none is sent",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [
+     {
+      "name": "v0",
+      "source": "server",
+      "kind": "text",
+      "fallback": null
+     },
+     {
+      "name": "v1",
+      "source": "server",
+      "kind": "text",
+      "fallback": null
+     },
+     {
+      "name": "v2",
+      "source": "server",
+      "kind": "text",
+      "fallback": null
+     },
+     {
+      "name": "v3",
+      "source": "server",
+      "kind": "text",
+      "fallback": null
+     }
+    ],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": [
+       {
+        "name": "reward_amount",
+        "kind": "text",
+        "template": "{{v0}}"
+       },
+       {
+        "name": "campaign_name",
+        "kind": "text",
+        "template": "{{v1}}"
+       },
+       {
+        "name": "first_name_of_referrer",
+        "kind": "text",
+        "template": "{{v2}}"
+       },
+       {
+        "name": "partner_display_name",
+        "kind": "text",
+        "template": "{{v3}}"
+       }
+      ],
+      "fixed_values": {},
+      "expires_at": null
+     }
+    }
+   },
+   "values": {
+    "v0": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "v1": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "v2": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "v3": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   },
+   "rich": {
+    "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+    "version": 3,
+    "variant": null,
+    "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "template": "countdown",
+    "android_data": true,
+    "values": {},
+    "expires_at": null
+   },
+   "helper": {
+    "data": {
+     "cg_t": "rp",
+     "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+     "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+     "cg_v": "3",
+     "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+     "cg_l": "https://go.shop.example/pay",
+     "cg_ft": "Your bill is due",
+     "cg_fb": "Pay before the end of the month"
+    },
+    "data_only": true,
+    "apns": {
+     "aps": {
+      "mutable-content": 1,
+      "category": "cg_rp_countdown",
+      "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+     },
+     "cg": {
+      "t": "rp",
+      "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+      "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "v": 3,
+      "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "l": "https://go.shop.example/pay"
+     }
+    },
+    "collapse_id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "expires_at": null
+   }
+  },
+  {
+   "id": "values_at_512_bytes",
+   "description": "Values of exactly 512 bytes of JSON are sent",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [
+     {
+      "name": "v",
+      "source": "server",
+      "kind": "text",
+      "fallback": null
+     }
+    ],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": [
+       {
+        "name": "reward_amount",
+        "kind": "text",
+        "template": "{{v}}"
+       }
+      ],
+      "fixed_values": {},
+      "expires_at": null
+     }
+    }
+   },
+   "values": {
+    "v": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+   },
+   "rich": {
+    "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+    "version": 3,
+    "variant": null,
+    "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "template": "countdown",
+    "android_data": true,
+    "values": {
+     "reward_amount": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+    },
+    "expires_at": null
+   },
+   "helper": {
+    "data": {
+     "cg_t": "rp",
+     "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+     "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+     "cg_v": "3",
+     "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+     "cg_l": "https://go.shop.example/pay",
+     "cg_x": "{\"reward_amount\":\"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\"}",
+     "cg_ft": "Your bill is due",
+     "cg_fb": "Pay before the end of the month"
+    },
+    "data_only": true,
+    "apns": {
+     "aps": {
+      "mutable-content": 1,
+      "category": "cg_rp_countdown",
+      "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+     },
+     "cg": {
+      "t": "rp",
+      "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+      "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "v": 3,
+      "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "l": "https://go.shop.example/pay",
+      "x": {
+       "reward_amount": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+      }
+     }
+    },
+    "collapse_id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "expires_at": null
+   }
+  },
+  {
+   "id": "carousel",
+   "description": "A carousel: the category routes the push to the content extension on iOS",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 1,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "carousel",
+      "android_data": true,
+      "values": [],
+      "fixed_values": {},
+      "expires_at": null
+     }
+    }
+   },
+   "values": {},
+   "rich": {
+    "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+    "version": 1,
+    "variant": null,
+    "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "template": "carousel",
+    "android_data": true,
+    "values": {},
+    "expires_at": null
+   },
+   "helper": {
+    "data": {
+     "cg_t": "rp",
+     "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+     "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+     "cg_v": "1",
+     "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+     "cg_l": "https://go.shop.example/pay",
+     "cg_ft": "Your bill is due",
+     "cg_fb": "Pay before the end of the month"
+    },
+    "data_only": true,
+    "apns": {
+     "aps": {
+      "mutable-content": 1,
+      "category": "cg_rp_carousel",
+      "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+     },
+     "cg": {
+      "t": "rp",
+      "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+      "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "v": 1,
+      "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "l": "https://go.shop.example/pay"
+     }
+    },
+    "collapse_id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "expires_at": null
+   }
+  },
+  {
+   "id": "buttons",
+   "description": "A design with buttons: the buttons come from the signed design, never from the push, so the push is the template's",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 7,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "big_image",
+      "android_data": true,
+      "values": [],
+      "fixed_values": {},
+      "expires_at": null
+     }
+    }
+   },
+   "values": {},
+   "rich": {
+    "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+    "version": 7,
+    "variant": null,
+    "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "template": "big_image",
+    "android_data": true,
+    "values": {},
+    "expires_at": null
+   },
+   "helper": {
+    "data": {
+     "cg_t": "rp",
+     "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+     "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+     "cg_v": "7",
+     "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+     "cg_l": "https://go.shop.example/pay",
+     "cg_ft": "Your bill is due",
+     "cg_fb": "Pay before the end of the month"
+    },
+    "data_only": true,
+    "apns": {
+     "aps": {
+      "mutable-content": 1,
+      "category": "cg_rp_big_image",
+      "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+     },
+     "cg": {
+      "t": "rp",
+      "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+      "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "v": 7,
+      "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "l": "https://go.shop.example/pay"
+     }
+    },
+    "collapse_id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "expires_at": null
+   }
+  },
+  {
+   "id": "ab_variant",
+   "description": "The A/B version this person gets goes as cg_a",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": "b",
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": [],
+      "fixed_values": {},
+      "expires_at": null
+     }
+    }
+   },
+   "values": {},
+   "rich": {
+    "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+    "version": 3,
+    "variant": "b",
+    "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "template": "countdown",
+    "android_data": true,
+    "values": {},
+    "expires_at": null
+   },
+   "helper": {
+    "data": {
+     "cg_t": "rp",
+     "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+     "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+     "cg_v": "3",
+     "cg_a": "b",
+     "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+     "cg_l": "https://go.shop.example/pay",
+     "cg_ft": "Your bill is due",
+     "cg_fb": "Pay before the end of the month"
+    },
+    "data_only": true,
+    "apns": {
+     "aps": {
+      "mutable-content": 1,
+      "category": "cg_rp_countdown",
+      "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+     },
+     "cg": {
+      "t": "rp",
+      "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+      "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "v": 3,
+      "a": "b",
+      "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "l": "https://go.shop.example/pay"
+     }
+    },
+    "collapse_id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "expires_at": null
+   }
+  },
+  {
+   "id": "expires_before_the_request",
+   "description": "A design that ends before the request: cg_e, and the push's time to live ends then",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": [],
+      "fixed_values": {},
+      "expires_at": 1793037600
+     }
+    }
+   },
+   "values": {},
+   "rich": {
+    "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+    "version": 3,
+    "variant": null,
+    "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "template": "countdown",
+    "android_data": true,
+    "values": {},
+    "expires_at": 1793037600
+   },
+   "helper": {
+    "data": {
+     "cg_t": "rp",
+     "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+     "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+     "cg_v": "3",
+     "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+     "cg_l": "https://go.shop.example/pay",
+     "cg_e": "1793037600",
+     "cg_ft": "Your bill is due",
+     "cg_fb": "Pay before the end of the month"
+    },
+    "data_only": true,
+    "apns": {
+     "aps": {
+      "mutable-content": 1,
+      "category": "cg_rp_countdown",
+      "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+     },
+     "cg": {
+      "t": "rp",
+      "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+      "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "v": 3,
+      "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "l": "https://go.shop.example/pay",
+      "e": 1793037600
+     }
+    },
+    "collapse_id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "expires_at": 1793037600
+   }
+  },
+  {
+   "id": "expires_after_the_request",
+   "description": "An end after the request's: cg_e, and the push's time to live is the request's",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": [],
+      "fixed_values": {},
+      "expires_at": 1798675200
+     }
+    }
+   },
+   "values": {},
+   "rich": {
+    "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+    "version": 3,
+    "variant": null,
+    "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "template": "countdown",
+    "android_data": true,
+    "values": {},
+    "expires_at": 1798675200
+   },
+   "helper": {
+    "data": {
+     "cg_t": "rp",
+     "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+     "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+     "cg_v": "3",
+     "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+     "cg_l": "https://go.shop.example/pay",
+     "cg_e": "1798675200",
+     "cg_ft": "Your bill is due",
+     "cg_fb": "Pay before the end of the month"
+    },
+    "data_only": true,
+    "apns": {
+     "aps": {
+      "mutable-content": 1,
+      "category": "cg_rp_countdown",
+      "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+     },
+     "cg": {
+      "t": "rp",
+      "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+      "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "v": 3,
+      "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "l": "https://go.shop.example/pay",
+      "e": 1798675200
+     }
+    },
+    "collapse_id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "expires_at": 1798675200
+   }
+  },
+  {
+   "id": "android_data_off",
+   "description": "Not every Android device of the person can draw it: data_only is false (FCM sends the plain alert to Android)",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": false,
+      "values": [],
+      "fixed_values": {},
+      "expires_at": null
+     }
+    }
+   },
+   "values": {},
+   "rich": {
+    "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+    "version": 3,
+    "variant": null,
+    "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "template": "countdown",
+    "android_data": false,
+    "values": {},
+    "expires_at": null
+   },
+   "helper": {
+    "data": {
+     "cg_t": "rp",
+     "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+     "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+     "cg_v": "3",
+     "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+     "cg_l": "https://go.shop.example/pay",
+     "cg_ft": "Your bill is due",
+     "cg_fb": "Pay before the end of the month"
+    },
+    "data_only": false,
+    "apns": {
+     "aps": {
+      "mutable-content": 1,
+      "category": "cg_rp_countdown",
+      "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+     },
+     "cg": {
+      "t": "rp",
+      "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+      "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "v": 3,
+      "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "l": "https://go.shop.example/pay"
+     }
+    },
+    "collapse_id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "expires_at": null
+   }
+  },
+  {
+   "id": "no_deep_link_and_an_image",
+   "description": "Without a deep link there is no cg_l; the image of the plain push is not part of the rich one",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": "https://img.shop.example/a.png",
+     "deep_link": null,
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": [],
+      "fixed_values": {},
+      "expires_at": null
+     }
+    }
+   },
+   "values": {},
+   "rich": {
+    "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+    "version": 3,
+    "variant": null,
+    "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "template": "countdown",
+    "android_data": true,
+    "values": {},
+    "expires_at": null
+   },
+   "helper": {
+    "data": {
+     "cg_t": "rp",
+     "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+     "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+     "cg_v": "3",
+     "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+     "cg_ft": "Your bill is due",
+     "cg_fb": "Pay before the end of the month"
+    },
+    "data_only": true,
+    "apns": {
+     "aps": {
+      "mutable-content": 1,
+      "category": "cg_rp_countdown",
+      "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+     },
+     "cg": {
+      "t": "rp",
+      "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+      "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "v": 3,
+      "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+     }
+    },
+    "collapse_id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "expires_at": null
+   }
+  },
+  {
+   "id": "title_with_a_value",
+   "description": "The fallback texts are the filled title and body",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [
+     {
+      "name": "first_name",
+      "source": "server",
+      "kind": "text",
+      "fallback": "there"
+     }
+    ],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Hi {{first_name}}",
+     "body": "Hi {{first_name}},\nyour bill is due",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": [],
+      "fixed_values": {},
+      "expires_at": null
+     }
+    }
+   },
+   "values": {
+    "first_name": "Ada"
+   },
+   "rich": {
+    "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+    "version": 3,
+    "variant": null,
+    "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "template": "countdown",
+    "android_data": true,
+    "values": {},
+    "expires_at": null
+   },
+   "helper": {
+    "data": {
+     "cg_t": "rp",
+     "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+     "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+     "cg_v": "3",
+     "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+     "cg_l": "https://go.shop.example/pay",
+     "cg_ft": "Hi Ada",
+     "cg_fb": "Hi Ada,\nyour bill is due"
+    },
+    "data_only": true,
+    "apns": {
+     "aps": {
+      "mutable-content": 1,
+      "category": "cg_rp_countdown",
+      "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+     },
+     "cg": {
+      "t": "rp",
+      "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+      "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "v": 3,
+      "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "l": "https://go.shop.example/pay"
+     }
+    },
+    "collapse_id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "expires_at": null
+   }
+  },
+  {
+   "id": "unreadable.design_id",
+   "description": "A design ID of another shape: the plain push",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "msg_1",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": [],
+      "fixed_values": {},
+      "expires_at": null
+     }
+    }
+   },
+   "values": {},
+   "rich": null,
+   "helper": null
+  },
+  {
+   "id": "unreadable.version_zero",
+   "description": "Version 0: the plain push",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 0,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": [],
+      "fixed_values": {},
+      "expires_at": null
+     }
+    }
+   },
+   "values": {},
+   "rich": null,
+   "helper": null
+  },
+  {
+   "id": "unreadable.version_text",
+   "description": "A version that is a text: the plain push",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": "3",
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": [],
+      "fixed_values": {},
+      "expires_at": null
+     }
+    }
+   },
+   "values": {},
+   "rich": null,
+   "helper": null
+  },
+  {
+   "id": "unreadable.variant",
+   "description": "A variant that is not a to e: the plain push",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": "control",
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": [],
+      "fixed_values": {},
+      "expires_at": null
+     }
+    }
+   },
+   "values": {},
+   "rich": null,
+   "helper": null
+  },
+  {
+   "id": "unreadable.group",
+   "description": "A group of another shape: the plain push",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "grp_1",
+      "template": "countdown",
+      "android_data": true,
+      "values": [],
+      "fixed_values": {},
+      "expires_at": null
+     }
+    }
+   },
+   "values": {},
+   "rich": null,
+   "helper": null
+  },
+  {
+   "id": "unreadable.template",
+   "description": "A template that is no name: the plain push",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "Count down",
+      "android_data": true,
+      "values": [],
+      "fixed_values": {},
+      "expires_at": null
+     }
+    }
+   },
+   "values": {},
+   "rich": null,
+   "helper": null
+  },
+  {
+   "id": "unreadable.android_data",
+   "description": "android_data that is not true or false: the plain push",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": "yes",
+      "values": [],
+      "fixed_values": {},
+      "expires_at": null
+     }
+    }
+   },
+   "values": {},
+   "rich": null,
+   "helper": null
+  },
+  {
+   "id": "unreadable.expires_at",
+   "description": "An expiry that is no whole number: the plain push",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": [],
+      "fixed_values": {},
+      "expires_at": "2026-10-27"
+     }
+    }
+   },
+   "values": {},
+   "rich": null,
+   "helper": null
+  },
+  {
+   "id": "unreadable.not_an_object",
+   "description": "rich that is a list: the plain push",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": []
+    }
+   },
+   "values": {},
+   "rich": null,
+   "helper": null
+  },
+  {
+   "id": "ignored.value_item",
+   "description": "A value item without a template, or of an unknown kind, is left out; the rest stays",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": [
+       {
+        "name": "reward_amount",
+        "kind": "text"
+       },
+       {
+        "name": "progress",
+        "kind": "percent",
+        "template": "{{p}}"
+       },
+       {
+        "name": "campaign_name",
+        "kind": "text",
+        "template": "Bills"
+       }
+      ],
+      "fixed_values": {},
+      "expires_at": null
+     }
+    }
+   },
+   "values": {},
+   "rich": {
+    "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+    "version": 3,
+    "variant": null,
+    "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "template": "countdown",
+    "android_data": true,
+    "values": {
+     "campaign_name": "Bills"
+    },
+    "expires_at": null
+   },
+   "helper": {
+    "data": {
+     "cg_t": "rp",
+     "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+     "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+     "cg_v": "3",
+     "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+     "cg_l": "https://go.shop.example/pay",
+     "cg_x": "{\"campaign_name\":\"Bills\"}",
+     "cg_ft": "Your bill is due",
+     "cg_fb": "Pay before the end of the month"
+    },
+    "data_only": true,
+    "apns": {
+     "aps": {
+      "mutable-content": 1,
+      "category": "cg_rp_countdown",
+      "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+     },
+     "cg": {
+      "t": "rp",
+      "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+      "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "v": 3,
+      "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "l": "https://go.shop.example/pay",
+      "x": {
+       "campaign_name": "Bills"
+      }
+     }
+    },
+    "collapse_id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "expires_at": null
+   }
+  },
+  {
+   "id": "ignored.fixed_value",
+   "description": "A fixed value that is out of range or not a whole number is left out",
+   "request": {
+    "object": "send_request",
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "protocol": 1,
+    "livemode": false,
+    "channel": "push",
+    "customer_id": "user_8841",
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_push_1",
+    "purpose": null,
+    "created_at": "2026-10-26T11:59:00Z",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "variable_style": "{{ }}",
+    "variables": [],
+    "push": {
+     "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+     "title": "Your bill is due",
+     "body": "Pay before the end of the month",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/pay",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": [],
+      "fixed_values": {
+       "progress": 101,
+       "ends_at": 1.5,
+       "balance": 4
+      },
+      "expires_at": null
+     }
+    }
+   },
+   "values": {},
+   "rich": {
+    "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+    "version": 3,
+    "variant": null,
+    "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "template": "countdown",
+    "android_data": true,
+    "values": {},
+    "expires_at": null
+   },
+   "helper": {
+    "data": {
+     "cg_t": "rp",
+     "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+     "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+     "cg_v": "3",
+     "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+     "cg_l": "https://go.shop.example/pay",
+     "cg_ft": "Your bill is due",
+     "cg_fb": "Pay before the end of the month"
+    },
+    "data_only": true,
+    "apns": {
+     "aps": {
+      "mutable-content": 1,
+      "category": "cg_rp_countdown",
+      "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+     },
+     "cg": {
+      "t": "rp",
+      "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+      "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "v": 3,
+      "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "l": "https://go.shop.example/pay"
+     }
+    },
+    "collapse_id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+    "expires_at": null
+   }
+  }
+ ]
+}

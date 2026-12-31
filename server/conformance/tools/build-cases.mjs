@@ -6215,6 +6215,18 @@ const turn = (id, description, { app = EMAIL_APP, request = sendRequest(), then 
 const sentOnce = (outcome, sentStatus = outcome.status) => ({ then: [STARTED, answered(sentStatus)], requests: [startRequest(), resultOf(2, outcome)], sent: [SENT_EMAIL] });
 const notStarted = (outcome) => ({ then: [answered(outcome.status)], requests: [resultRequest(outcome)] });
 
+const RICH_PUSH = { design_id: 'iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP', version: 3, variant: 'b', group: 'pug_yYW9QB9aUaVwXaonkkk5kYTewl', template: 'countdown', android_data: true, expires_at: 1793037600 };
+const richPushRequest = (over = {}) => {
+  const { sms: _, ...rest } = smsRequest();
+  return {
+    ...rest, channel: 'push', variables: [FIRST, { name: 'due_at', source: 'server', kind: 'text', fallback: null }, { name: 'amount_due', source: 'server', kind: 'text', fallback: null }],
+    push: {
+      app_id: APP, title: 'Hi {{first_name}}', body: 'Your bill is due', image_url: null, deep_link: 'https://go.shop.example/pay',
+      rich: { ...RICH_PUSH, values: [{ name: 'ends_at', kind: 'number', template: '{{due_at}}' }, { name: 'reward_amount', kind: 'text', template: '{{amount_due}}' }], fixed_values: { progress: 40, ends_at: 1798000000 }, ...over },
+    },
+  };
+};
+
 const sendEvent = (object, over = {}) => JSON.stringify({ id: 'evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV', object: 'event', type: 'send_request.created', api_version: '2026-10-01', created_at: '2026-10-26T12:00:00Z', organization_id: 'org_01JCK8Z9V7Q4M2N6P8R0S2T4OR', livemode: false, data: { object, previous_attributes: null }, ...over });
 const delivery = (raw_body, app = EMAIL_APP, over = {}) => ({ ...app, headers: { 'Clikgate-Signature': hdr(NOW_S, sig(SECRET, NOW_S, raw_body)) }, raw_body, secret: SECRET, ...over });
 const hook = (id, description, args, result, { client, responses = [], requests = [], warnings = [], sent = [], asked = [] } = {}) => ({
@@ -6475,8 +6487,28 @@ add('messages', 'Messages the business server sends: fill, variables, opt-outs, 
     ...sentOnce({ status: 'accepted' }),
     app: { channels: ['push'], values: { return: { first_name: 'Ada\nB' } } },
     request: (() => { const { sms: _, ...rest } = smsRequest(); return { ...rest, channel: 'push', push: { app_id: APP, title: 'Hi {{first_name}}', body: 'Hi {{first_name}}', image_url: 'https://img.shop.example/a.png', deep_link: '/gifts/{{first_name}}' } }; })(),
-    sent: [{ ...sentBase, channel: 'push', purpose: null, contact: null, push: { app_id: APP, title: 'Hi Ada B', body: 'Hi Ada\nB', image_url: 'https://img.shop.example/a.png', deep_link: '/gifts/{{first_name}}' } }],
+    sent: [{ ...sentBase, channel: 'push', purpose: null, contact: null, push: { app_id: APP, title: 'Hi Ada B', body: 'Hi Ada\nB', image_url: 'https://img.shop.example/a.png', deep_link: '/gifts/{{first_name}}', rich: null } }],
     asked: [{ customer_id: MSG_PERSON, needed: ['first_name'], channel: 'push' }],
+  }),
+  turn('push_rich', "A rich push (SPEC 42): rich is read, its values filled from the server's own and shaped, the fixed one kept", {
+    ...sentOnce({ status: 'accepted' }),
+    app: { channels: ['push'], values: { return: { first_name: 'Ada', due_at: '1798761600', amount_due: '₦5,000' } } },
+    request: richPushRequest(),
+    sent: [{ ...sentBase, channel: 'push', purpose: null, contact: null, push: { app_id: APP, title: 'Hi Ada', body: 'Your bill is due', image_url: null, deep_link: 'https://go.shop.example/pay', rich: { ...RICH_PUSH, values: { ends_at: 1798761600, progress: 40, reward_amount: '₦5,000' } } } }],
+    asked: [{ customer_id: MSG_PERSON, needed: ['first_name', 'due_at', 'amount_due'], channel: 'push' }],
+  }),
+  turn('push_rich.value_missing', 'A value of a rich push whose variable has no fallback and no value: skipped, like any other variable', {
+    ...notStarted({ status: 'skipped', code: 'missing_variable' }),
+    app: { channels: ['push'], values: { return: { first_name: 'Ada', due_at: '1798761600' } } },
+    request: richPushRequest(),
+    asked: [{ customer_id: MSG_PERSON, needed: ['first_name', 'due_at', 'amount_due'], channel: 'push' }],
+  }),
+  turn('push_rich.unreadable', 'A rich part that can\'t be read is left out: the plain push is sent, as an older SDK does', {
+    ...sentOnce({ status: 'accepted' }),
+    app: { channels: ['push'], values: { return: { first_name: 'Ada', due_at: '1798761600', amount_due: '₦5,000' } } },
+    request: richPushRequest({ version: 'three' }),
+    sent: [{ ...sentBase, channel: 'push', purpose: null, contact: null, push: { app_id: APP, title: 'Hi Ada', body: 'Your bill is due', image_url: null, deep_link: 'https://go.shop.example/pay', rich: null } }],
+    asked: [{ customer_id: MSG_PERSON, needed: ['first_name', 'due_at', 'amount_due'], channel: 'push' }],
   }),
   turn('provider_template', "A provider's template: every variable is filled as a line for its data; html and text are null", {
     ...sentOnce({ status: 'accepted' }),

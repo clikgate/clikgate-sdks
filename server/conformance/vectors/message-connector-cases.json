@@ -25129,6 +25129,1542 @@
     "code": "not_configured"
    },
    "log": "apns: contact_missing"
+  },
+  {
+   "id": "fcm.rich.data_only",
+   "connector": "fcm",
+   "options": {
+    "service_account": {
+     "type": "service_account",
+     "project_id": "shop-1",
+     "client_email": "push@shop-1.iam.example",
+     "private_key": {
+      "$key": "rsa"
+     }
+    }
+   },
+   "message": {
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "customer_id": "user_8841",
+    "livemode": false,
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_1",
+    "purpose": "marketing",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "channel": "push",
+    "contact": "tok:1",
+    "push": {
+     "app_id": "app_1",
+     "title": "Hi Ada",
+     "body": "Your cart is waiting",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/cart",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": {
+       "ends_at": 1798761600,
+       "reward_amount": "₦5,000"
+      },
+      "expires_at": null
+     }
+    }
+   },
+   "exchanges": [
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://oauth2.googleapis.com/token",
+      "headers": {
+       "content-type": "application/x-www-form-urlencoded"
+      },
+      "form": {
+       "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+       "assertion": {
+        "$jwt": {
+         "header": {
+          "alg": "RS256",
+          "typ": "JWT"
+         },
+         "claims": {
+          "iss": "push@shop-1.iam.example",
+          "scope": "https://www.googleapis.com/auth/firebase.messaging",
+          "aud": "https://oauth2.googleapis.com/token",
+          "iat": 1793016000,
+          "exp": 1793019600
+         }
+        }
+       }
+      }
+     },
+     "answer": {
+      "status": 200,
+      "json": {
+       "access_token": "ya29.made-up",
+       "expires_in": 3599,
+       "token_type": "Bearer"
+      }
+     }
+    },
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://fcm.googleapis.com/v1/projects/shop-1/messages:send",
+      "headers": {
+       "authorization": "Bearer ya29.made-up",
+       "content-type": "application/json"
+      },
+      "json": {
+       "message": {
+        "token": "tok:1",
+        "data": {
+         "clikgate_message_id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+         "deep_link": "https://go.shop.example/cart",
+         "cg_t": "rp",
+         "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+         "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+         "cg_v": "3",
+         "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+         "cg_l": "https://go.shop.example/cart",
+         "cg_x": "{\"ends_at\":1798761600,\"reward_amount\":\"₦5,000\"}",
+         "cg_ft": "Hi Ada",
+         "cg_fb": "Your cart is waiting"
+        },
+        "android": {
+         "priority": "high",
+         "ttl": "86340s"
+        },
+        "apns": {
+         "headers": {
+          "apns-push-type": "alert",
+          "apns-priority": "10",
+          "apns-expiration": "1793102340",
+          "apns-collapse-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+         },
+         "payload": {
+          "aps": {
+           "alert": {
+            "title": "Hi Ada",
+            "body": "Your cart is waiting"
+           },
+           "sound": "default",
+           "mutable-content": 1,
+           "category": "cg_rp_countdown",
+           "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+          },
+          "cg": {
+           "t": "rp",
+           "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+           "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+           "v": 3,
+           "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+           "l": "https://go.shop.example/cart",
+           "x": {
+            "ends_at": 1798761600,
+            "reward_amount": "₦5,000"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "answer": {
+      "status": 200,
+      "json": {
+       "name": "projects/shop-1/messages/1"
+      }
+     }
+    }
+   ],
+   "outcome": {
+    "status": "accepted"
+   },
+   "log": null
+  },
+  {
+   "id": "fcm.rich.alert_for_android",
+   "connector": "fcm",
+   "options": {
+    "service_account": {
+     "type": "service_account",
+     "project_id": "shop-1",
+     "client_email": "push@shop-1.iam.example",
+     "private_key": {
+      "$key": "rsa"
+     }
+    }
+   },
+   "message": {
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "customer_id": "user_8841",
+    "livemode": false,
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_1",
+    "purpose": "marketing",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "channel": "push",
+    "contact": "tok:1",
+    "push": {
+     "app_id": "app_1",
+     "title": "Hi Ada",
+     "body": "Your cart is waiting",
+     "image_url": "https://shop.example/a.png",
+     "deep_link": "https://go.shop.example/cart",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": false,
+      "values": {
+       "ends_at": 1798761600,
+       "reward_amount": "₦5,000"
+      },
+      "expires_at": null
+     }
+    }
+   },
+   "exchanges": [
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://oauth2.googleapis.com/token",
+      "headers": {
+       "content-type": "application/x-www-form-urlencoded"
+      },
+      "form": {
+       "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+       "assertion": {
+        "$jwt": {
+         "header": {
+          "alg": "RS256",
+          "typ": "JWT"
+         },
+         "claims": {
+          "iss": "push@shop-1.iam.example",
+          "scope": "https://www.googleapis.com/auth/firebase.messaging",
+          "aud": "https://oauth2.googleapis.com/token",
+          "iat": 1793016000,
+          "exp": 1793019600
+         }
+        }
+       }
+      }
+     },
+     "answer": {
+      "status": 200,
+      "json": {
+       "access_token": "ya29.made-up",
+       "expires_in": 3599,
+       "token_type": "Bearer"
+      }
+     }
+    },
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://fcm.googleapis.com/v1/projects/shop-1/messages:send",
+      "headers": {
+       "authorization": "Bearer ya29.made-up",
+       "content-type": "application/json"
+      },
+      "json": {
+       "message": {
+        "token": "tok:1",
+        "notification": {
+         "title": "Hi Ada",
+         "body": "Your cart is waiting",
+         "image": "https://shop.example/a.png"
+        },
+        "data": {
+         "clikgate_message_id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+         "deep_link": "https://go.shop.example/cart"
+        },
+        "android": {
+         "priority": "high",
+         "ttl": "86340s",
+         "notification": {
+          "tag": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR"
+         }
+        },
+        "apns": {
+         "headers": {
+          "apns-push-type": "alert",
+          "apns-priority": "10",
+          "apns-expiration": "1793102340",
+          "apns-collapse-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+         },
+         "payload": {
+          "aps": {
+           "sound": "default",
+           "mutable-content": 1,
+           "category": "cg_rp_countdown",
+           "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+          },
+          "cg": {
+           "t": "rp",
+           "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+           "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+           "v": 3,
+           "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+           "l": "https://go.shop.example/cart",
+           "x": {
+            "ends_at": 1798761600,
+            "reward_amount": "₦5,000"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "answer": {
+      "status": 200,
+      "json": {
+       "name": "projects/shop-1/messages/1"
+      }
+     }
+    }
+   ],
+   "outcome": {
+    "status": "accepted"
+   },
+   "log": null
+  },
+  {
+   "id": "fcm.rich.ends_before_the_request",
+   "connector": "fcm",
+   "options": {
+    "service_account": {
+     "type": "service_account",
+     "project_id": "shop-1",
+     "client_email": "push@shop-1.iam.example",
+     "private_key": {
+      "$key": "rsa"
+     }
+    }
+   },
+   "message": {
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "customer_id": "user_8841",
+    "livemode": false,
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_1",
+    "purpose": "marketing",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "channel": "push",
+    "contact": "tok:1",
+    "push": {
+     "app_id": "app_1",
+     "title": "Hi Ada",
+     "body": "Your cart is waiting",
+     "image_url": null,
+     "deep_link": null,
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": "b",
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": {},
+      "expires_at": 1793037600
+     }
+    }
+   },
+   "exchanges": [
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://oauth2.googleapis.com/token",
+      "headers": {
+       "content-type": "application/x-www-form-urlencoded"
+      },
+      "form": {
+       "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+       "assertion": {
+        "$jwt": {
+         "header": {
+          "alg": "RS256",
+          "typ": "JWT"
+         },
+         "claims": {
+          "iss": "push@shop-1.iam.example",
+          "scope": "https://www.googleapis.com/auth/firebase.messaging",
+          "aud": "https://oauth2.googleapis.com/token",
+          "iat": 1793016000,
+          "exp": 1793019600
+         }
+        }
+       }
+      }
+     },
+     "answer": {
+      "status": 200,
+      "json": {
+       "access_token": "ya29.made-up",
+       "expires_in": 3599,
+       "token_type": "Bearer"
+      }
+     }
+    },
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://fcm.googleapis.com/v1/projects/shop-1/messages:send",
+      "headers": {
+       "authorization": "Bearer ya29.made-up",
+       "content-type": "application/json"
+      },
+      "json": {
+       "message": {
+        "token": "tok:1",
+        "data": {
+         "clikgate_message_id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+         "cg_t": "rp",
+         "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+         "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+         "cg_v": "3",
+         "cg_a": "b",
+         "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+         "cg_e": "1793037600",
+         "cg_ft": "Hi Ada",
+         "cg_fb": "Your cart is waiting"
+        },
+        "android": {
+         "priority": "high",
+         "ttl": "21600s"
+        },
+        "apns": {
+         "headers": {
+          "apns-push-type": "alert",
+          "apns-priority": "10",
+          "apns-expiration": "1793037600",
+          "apns-collapse-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+         },
+         "payload": {
+          "aps": {
+           "alert": {
+            "title": "Hi Ada",
+            "body": "Your cart is waiting"
+           },
+           "sound": "default",
+           "mutable-content": 1,
+           "category": "cg_rp_countdown",
+           "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+          },
+          "cg": {
+           "t": "rp",
+           "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+           "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+           "v": 3,
+           "a": "b",
+           "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+           "e": 1793037600
+          }
+         }
+        }
+       }
+      }
+     },
+     "answer": {
+      "status": 200,
+      "json": {
+       "name": "projects/shop-1/messages/1"
+      }
+     }
+    }
+   ],
+   "outcome": {
+    "status": "accepted"
+   },
+   "log": null
+  },
+  {
+   "id": "fcm.rich.ended",
+   "connector": "fcm",
+   "options": {
+    "service_account": {
+     "type": "service_account",
+     "project_id": "shop-1",
+     "client_email": "push@shop-1.iam.example",
+     "private_key": {
+      "$key": "rsa"
+     }
+    }
+   },
+   "message": {
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "customer_id": "user_8841",
+    "livemode": false,
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_1",
+    "purpose": "marketing",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "channel": "push",
+    "contact": "tok:1",
+    "push": {
+     "app_id": "app_1",
+     "title": "Hi Ada",
+     "body": "Your cart is waiting",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/cart",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": {
+       "ends_at": 1798761600,
+       "reward_amount": "₦5,000"
+      },
+      "expires_at": 1793015940
+     }
+    }
+   },
+   "exchanges": [
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://oauth2.googleapis.com/token",
+      "headers": {
+       "content-type": "application/x-www-form-urlencoded"
+      },
+      "form": {
+       "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+       "assertion": {
+        "$jwt": {
+         "header": {
+          "alg": "RS256",
+          "typ": "JWT"
+         },
+         "claims": {
+          "iss": "push@shop-1.iam.example",
+          "scope": "https://www.googleapis.com/auth/firebase.messaging",
+          "aud": "https://oauth2.googleapis.com/token",
+          "iat": 1793016000,
+          "exp": 1793019600
+         }
+        }
+       }
+      }
+     },
+     "answer": {
+      "status": 200,
+      "json": {
+       "access_token": "ya29.made-up",
+       "expires_in": 3599,
+       "token_type": "Bearer"
+      }
+     }
+    },
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://fcm.googleapis.com/v1/projects/shop-1/messages:send",
+      "headers": {
+       "authorization": "Bearer ya29.made-up",
+       "content-type": "application/json"
+      },
+      "json": {
+       "message": {
+        "token": "tok:1",
+        "data": {
+         "clikgate_message_id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+         "deep_link": "https://go.shop.example/cart",
+         "cg_t": "rp",
+         "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+         "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+         "cg_v": "3",
+         "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+         "cg_l": "https://go.shop.example/cart",
+         "cg_x": "{\"ends_at\":1798761600,\"reward_amount\":\"₦5,000\"}",
+         "cg_e": "1793015940",
+         "cg_ft": "Hi Ada",
+         "cg_fb": "Your cart is waiting"
+        },
+        "android": {
+         "priority": "high",
+         "ttl": "0s"
+        },
+        "apns": {
+         "headers": {
+          "apns-push-type": "alert",
+          "apns-priority": "10",
+          "apns-expiration": "1793015940",
+          "apns-collapse-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+         },
+         "payload": {
+          "aps": {
+           "alert": {
+            "title": "Hi Ada",
+            "body": "Your cart is waiting"
+           },
+           "sound": "default",
+           "mutable-content": 1,
+           "category": "cg_rp_countdown",
+           "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+          },
+          "cg": {
+           "t": "rp",
+           "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+           "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+           "v": 3,
+           "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+           "l": "https://go.shop.example/cart",
+           "x": {
+            "ends_at": 1798761600,
+            "reward_amount": "₦5,000"
+           },
+           "e": 1793015940
+          }
+         }
+        }
+       }
+      }
+     },
+     "answer": {
+      "status": 200,
+      "json": {
+       "name": "projects/shop-1/messages/1"
+      }
+     }
+    }
+   ],
+   "outcome": {
+    "status": "accepted"
+   },
+   "log": null
+  },
+  {
+   "id": "fcm.rich.two_devices",
+   "connector": "fcm",
+   "options": {
+    "service_account": {
+     "type": "service_account",
+     "project_id": "shop-1",
+     "client_email": "push@shop-1.iam.example",
+     "private_key": {
+      "$key": "rsa"
+     }
+    }
+   },
+   "message": {
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "customer_id": "user_8841",
+    "livemode": false,
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_1",
+    "purpose": "marketing",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "channel": "push",
+    "contact": [
+     "tok:1",
+     "tok:2"
+    ],
+    "push": {
+     "app_id": "app_1",
+     "title": "Hi Ada",
+     "body": "Your cart is waiting",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/cart",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": {
+       "ends_at": 1798761600,
+       "reward_amount": "₦5,000"
+      },
+      "expires_at": null
+     }
+    }
+   },
+   "exchanges": [
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://oauth2.googleapis.com/token",
+      "headers": {
+       "content-type": "application/x-www-form-urlencoded"
+      },
+      "form": {
+       "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+       "assertion": {
+        "$jwt": {
+         "header": {
+          "alg": "RS256",
+          "typ": "JWT"
+         },
+         "claims": {
+          "iss": "push@shop-1.iam.example",
+          "scope": "https://www.googleapis.com/auth/firebase.messaging",
+          "aud": "https://oauth2.googleapis.com/token",
+          "iat": 1793016000,
+          "exp": 1793019600
+         }
+        }
+       }
+      }
+     },
+     "answer": {
+      "status": 200,
+      "json": {
+       "access_token": "ya29.made-up",
+       "expires_in": 3599,
+       "token_type": "Bearer"
+      }
+     }
+    },
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://fcm.googleapis.com/v1/projects/shop-1/messages:send",
+      "headers": {
+       "authorization": "Bearer ya29.made-up",
+       "content-type": "application/json"
+      },
+      "json": {
+       "message": {
+        "token": "tok:1",
+        "data": {
+         "clikgate_message_id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+         "deep_link": "https://go.shop.example/cart",
+         "cg_t": "rp",
+         "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+         "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+         "cg_v": "3",
+         "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+         "cg_l": "https://go.shop.example/cart",
+         "cg_x": "{\"ends_at\":1798761600,\"reward_amount\":\"₦5,000\"}",
+         "cg_ft": "Hi Ada",
+         "cg_fb": "Your cart is waiting"
+        },
+        "android": {
+         "priority": "high",
+         "ttl": "86340s"
+        },
+        "apns": {
+         "headers": {
+          "apns-push-type": "alert",
+          "apns-priority": "10",
+          "apns-expiration": "1793102340",
+          "apns-collapse-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+         },
+         "payload": {
+          "aps": {
+           "alert": {
+            "title": "Hi Ada",
+            "body": "Your cart is waiting"
+           },
+           "sound": "default",
+           "mutable-content": 1,
+           "category": "cg_rp_countdown",
+           "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+          },
+          "cg": {
+           "t": "rp",
+           "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+           "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+           "v": 3,
+           "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+           "l": "https://go.shop.example/cart",
+           "x": {
+            "ends_at": 1798761600,
+            "reward_amount": "₦5,000"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "answer": {
+      "status": 404,
+      "json": {
+       "error": {
+        "code": 404,
+        "message": "tok:1",
+        "status": "X",
+        "details": [
+         {
+          "@type": "type.googleapis.com/google.rpc.BadRequest"
+         },
+         {
+          "@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError",
+          "errorCode": "UNREGISTERED"
+         }
+        ]
+       }
+      }
+     }
+    },
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://fcm.googleapis.com/v1/projects/shop-1/messages:send",
+      "headers": {
+       "authorization": "Bearer ya29.made-up",
+       "content-type": "application/json"
+      },
+      "json": {
+       "message": {
+        "token": "tok:2",
+        "data": {
+         "clikgate_message_id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+         "deep_link": "https://go.shop.example/cart",
+         "cg_t": "rp",
+         "cg_d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+         "cg_m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+         "cg_v": "3",
+         "cg_g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+         "cg_l": "https://go.shop.example/cart",
+         "cg_x": "{\"ends_at\":1798761600,\"reward_amount\":\"₦5,000\"}",
+         "cg_ft": "Hi Ada",
+         "cg_fb": "Your cart is waiting"
+        },
+        "android": {
+         "priority": "high",
+         "ttl": "86340s"
+        },
+        "apns": {
+         "headers": {
+          "apns-push-type": "alert",
+          "apns-priority": "10",
+          "apns-expiration": "1793102340",
+          "apns-collapse-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+         },
+         "payload": {
+          "aps": {
+           "alert": {
+            "title": "Hi Ada",
+            "body": "Your cart is waiting"
+           },
+           "sound": "default",
+           "mutable-content": 1,
+           "category": "cg_rp_countdown",
+           "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+          },
+          "cg": {
+           "t": "rp",
+           "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+           "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+           "v": 3,
+           "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+           "l": "https://go.shop.example/cart",
+           "x": {
+            "ends_at": 1798761600,
+            "reward_amount": "₦5,000"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "answer": {
+      "status": 200,
+      "json": {
+       "name": "projects/shop-1/messages/1"
+      }
+     }
+    }
+   ],
+   "outcome": {
+    "status": "accepted"
+   },
+   "log": null,
+   "invalid_tokens": [
+    "tok:1"
+   ]
+  },
+  {
+   "id": "fcm.rich.null_is_the_plain_push",
+   "connector": "fcm",
+   "options": {
+    "service_account": {
+     "type": "service_account",
+     "project_id": "shop-1",
+     "client_email": "push@shop-1.iam.example",
+     "private_key": {
+      "$key": "rsa"
+     }
+    }
+   },
+   "message": {
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "customer_id": "user_8841",
+    "livemode": false,
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_1",
+    "purpose": "marketing",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "channel": "push",
+    "contact": "tok:1",
+    "push": {
+     "app_id": "app_1",
+     "title": "Hi Ada",
+     "body": "Your cart is waiting",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/cart",
+     "rich": null
+    }
+   },
+   "exchanges": [
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://oauth2.googleapis.com/token",
+      "headers": {
+       "content-type": "application/x-www-form-urlencoded"
+      },
+      "form": {
+       "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+       "assertion": {
+        "$jwt": {
+         "header": {
+          "alg": "RS256",
+          "typ": "JWT"
+         },
+         "claims": {
+          "iss": "push@shop-1.iam.example",
+          "scope": "https://www.googleapis.com/auth/firebase.messaging",
+          "aud": "https://oauth2.googleapis.com/token",
+          "iat": 1793016000,
+          "exp": 1793019600
+         }
+        }
+       }
+      }
+     },
+     "answer": {
+      "status": 200,
+      "json": {
+       "access_token": "ya29.made-up",
+       "expires_in": 3599,
+       "token_type": "Bearer"
+      }
+     }
+    },
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://fcm.googleapis.com/v1/projects/shop-1/messages:send",
+      "headers": {
+       "authorization": "Bearer ya29.made-up",
+       "content-type": "application/json"
+      },
+      "json": {
+       "message": {
+        "token": "tok:1",
+        "notification": {
+         "title": "Hi Ada",
+         "body": "Your cart is waiting"
+        },
+        "data": {
+         "clikgate_message_id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+         "deep_link": "https://go.shop.example/cart"
+        },
+        "android": {
+         "priority": "high",
+         "ttl": "86340s",
+         "notification": {
+          "tag": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR"
+         }
+        },
+        "apns": {
+         "headers": {
+          "apns-priority": "10",
+          "apns-expiration": "1793102340",
+          "apns-collapse-id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR"
+         },
+         "payload": {
+          "aps": {
+           "sound": "default"
+          }
+         }
+        }
+       }
+      }
+     },
+     "answer": {
+      "status": 200,
+      "json": {
+       "name": "projects/shop-1/messages/1"
+      }
+     }
+    }
+   ],
+   "outcome": {
+    "status": "accepted"
+   },
+   "log": null
+  },
+  {
+   "id": "apns.rich.sent",
+   "connector": "apns",
+   "options": {
+    "key_id": "ABC123DEFG",
+    "team_id": "TEAM123456",
+    "topic": "com.shop.app",
+    "p8": {
+     "$key": "p256"
+    }
+   },
+   "message": {
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "customer_id": "user_8841",
+    "livemode": false,
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_1",
+    "purpose": "marketing",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "channel": "push",
+    "contact": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "push": {
+     "app_id": "app_1",
+     "title": "Hi Ada",
+     "body": "Your cart is waiting",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/cart",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": {
+       "ends_at": 1798761600,
+       "reward_amount": "₦5,000"
+      },
+      "expires_at": null
+     }
+    }
+   },
+   "exchanges": [
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://api.push.apple.com/3/device/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "headers": {
+       "authorization": {
+        "$jwt": {
+         "prefix": "bearer ",
+         "header": {
+          "alg": "ES256",
+          "kid": "ABC123DEFG"
+         },
+         "claims": {
+          "iss": "TEAM123456",
+          "iat": 1793016000
+         }
+        }
+       },
+       "apns-push-type": "alert",
+       "apns-topic": "com.shop.app",
+       "apns-priority": "10",
+       "apns-expiration": "1793102340",
+       "apns-collapse-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+       "apns-id": "8ec9e320-182b-4174-b602-72db751ae5e4"
+      },
+      "json": {
+       "aps": {
+        "alert": {
+         "title": "Hi Ada",
+         "body": "Your cart is waiting"
+        },
+        "sound": "default",
+        "mutable-content": 1,
+        "category": "cg_rp_countdown",
+        "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+       },
+       "cg": {
+        "t": "rp",
+        "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+        "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+        "v": 3,
+        "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+        "l": "https://go.shop.example/cart",
+        "x": {
+         "ends_at": 1798761600,
+         "reward_amount": "₦5,000"
+        }
+       },
+       "clikgate_message_id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+       "deep_link": "https://go.shop.example/cart"
+      }
+     },
+     "answer": {
+      "status": 200,
+      "text": ""
+     }
+    }
+   ],
+   "outcome": {
+    "status": "accepted"
+   },
+   "log": null
+  },
+  {
+   "id": "apns.rich.carousel_ends_before_the_request",
+   "connector": "apns",
+   "options": {
+    "key_id": "ABC123DEFG",
+    "team_id": "TEAM123456",
+    "topic": "com.shop.app",
+    "p8": {
+     "$key": "p256"
+    }
+   },
+   "message": {
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "customer_id": "user_8841",
+    "livemode": false,
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_1",
+    "purpose": "marketing",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "channel": "push",
+    "contact": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "push": {
+     "app_id": "app_1",
+     "title": "Hi Ada",
+     "body": "Your cart is waiting",
+     "image_url": "https://shop.example/a.png",
+     "deep_link": null,
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "carousel",
+      "android_data": true,
+      "values": {},
+      "expires_at": 1793037600
+     }
+    }
+   },
+   "exchanges": [
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://api.push.apple.com/3/device/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "headers": {
+       "authorization": {
+        "$jwt": {
+         "prefix": "bearer ",
+         "header": {
+          "alg": "ES256",
+          "kid": "ABC123DEFG"
+         },
+         "claims": {
+          "iss": "TEAM123456",
+          "iat": 1793016000
+         }
+        }
+       },
+       "apns-push-type": "alert",
+       "apns-topic": "com.shop.app",
+       "apns-priority": "10",
+       "apns-expiration": "1793037600",
+       "apns-collapse-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+       "apns-id": "8ec9e320-182b-4174-b602-72db751ae5e4"
+      },
+      "json": {
+       "aps": {
+        "alert": {
+         "title": "Hi Ada",
+         "body": "Your cart is waiting"
+        },
+        "sound": "default",
+        "mutable-content": 1,
+        "category": "cg_rp_carousel",
+        "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+       },
+       "cg": {
+        "t": "rp",
+        "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+        "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+        "v": 3,
+        "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+        "e": 1793037600
+       },
+       "clikgate_message_id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR"
+      }
+     },
+     "answer": {
+      "status": 200,
+      "text": ""
+     }
+    }
+   ],
+   "outcome": {
+    "status": "accepted"
+   },
+   "log": null
+  },
+  {
+   "id": "apns.rich.variant_and_android_data_off",
+   "connector": "apns",
+   "options": {
+    "key_id": "ABC123DEFG",
+    "team_id": "TEAM123456",
+    "topic": "com.shop.app",
+    "p8": {
+     "$key": "p256"
+    }
+   },
+   "message": {
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "customer_id": "user_8841",
+    "livemode": false,
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_1",
+    "purpose": "marketing",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "channel": "push",
+    "contact": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "push": {
+     "app_id": "app_1",
+     "title": "Hi Ada",
+     "body": "Your cart is waiting",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/cart",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": "c",
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": false,
+      "values": {
+       "ends_at": 1798761600,
+       "reward_amount": "₦5,000"
+      },
+      "expires_at": null
+     }
+    }
+   },
+   "exchanges": [
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://api.push.apple.com/3/device/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "headers": {
+       "authorization": {
+        "$jwt": {
+         "prefix": "bearer ",
+         "header": {
+          "alg": "ES256",
+          "kid": "ABC123DEFG"
+         },
+         "claims": {
+          "iss": "TEAM123456",
+          "iat": 1793016000
+         }
+        }
+       },
+       "apns-push-type": "alert",
+       "apns-topic": "com.shop.app",
+       "apns-priority": "10",
+       "apns-expiration": "1793102340",
+       "apns-collapse-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+       "apns-id": "8ec9e320-182b-4174-b602-72db751ae5e4"
+      },
+      "json": {
+       "aps": {
+        "alert": {
+         "title": "Hi Ada",
+         "body": "Your cart is waiting"
+        },
+        "sound": "default",
+        "mutable-content": 1,
+        "category": "cg_rp_countdown",
+        "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+       },
+       "cg": {
+        "t": "rp",
+        "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+        "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+        "v": 3,
+        "a": "c",
+        "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+        "l": "https://go.shop.example/cart",
+        "x": {
+         "ends_at": 1798761600,
+         "reward_amount": "₦5,000"
+        }
+       },
+       "clikgate_message_id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+       "deep_link": "https://go.shop.example/cart"
+      }
+     },
+     "answer": {
+      "status": 200,
+      "text": ""
+     }
+    }
+   ],
+   "outcome": {
+    "status": "accepted"
+   },
+   "log": null
+  },
+  {
+   "id": "apns.rich.expired_provider_token",
+   "connector": "apns",
+   "options": {
+    "key_id": "ABC123DEFG",
+    "team_id": "TEAM123456",
+    "topic": "com.shop.app",
+    "p8": {
+     "$key": "p256"
+    }
+   },
+   "message": {
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "customer_id": "user_8841",
+    "livemode": false,
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_1",
+    "purpose": "marketing",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "channel": "push",
+    "contact": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "push": {
+     "app_id": "app_1",
+     "title": "Hi Ada",
+     "body": "Your cart is waiting",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/cart",
+     "rich": {
+      "design_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+      "version": 3,
+      "variant": null,
+      "group": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+      "template": "countdown",
+      "android_data": true,
+      "values": {
+       "ends_at": 1798761600,
+       "reward_amount": "₦5,000"
+      },
+      "expires_at": null
+     }
+    }
+   },
+   "exchanges": [
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://api.push.apple.com/3/device/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "headers": {
+       "authorization": {
+        "$jwt": {
+         "prefix": "bearer ",
+         "header": {
+          "alg": "ES256",
+          "kid": "ABC123DEFG"
+         },
+         "claims": {
+          "iss": "TEAM123456",
+          "iat": 1793016000
+         }
+        }
+       },
+       "apns-push-type": "alert",
+       "apns-topic": "com.shop.app",
+       "apns-priority": "10",
+       "apns-expiration": "1793102340",
+       "apns-collapse-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+       "apns-id": "8ec9e320-182b-4174-b602-72db751ae5e4"
+      },
+      "json": {
+       "aps": {
+        "alert": {
+         "title": "Hi Ada",
+         "body": "Your cart is waiting"
+        },
+        "sound": "default",
+        "mutable-content": 1,
+        "category": "cg_rp_countdown",
+        "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+       },
+       "cg": {
+        "t": "rp",
+        "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+        "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+        "v": 3,
+        "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+        "l": "https://go.shop.example/cart",
+        "x": {
+         "ends_at": 1798761600,
+         "reward_amount": "₦5,000"
+        }
+       },
+       "clikgate_message_id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+       "deep_link": "https://go.shop.example/cart"
+      }
+     },
+     "answer": {
+      "status": 403,
+      "json": {
+       "reason": "ExpiredProviderToken"
+      }
+     }
+    },
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://api.push.apple.com/3/device/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "headers": {
+       "authorization": {
+        "$jwt": {
+         "prefix": "bearer ",
+         "header": {
+          "alg": "ES256",
+          "kid": "ABC123DEFG"
+         },
+         "claims": {
+          "iss": "TEAM123456",
+          "iat": 1793016000
+         }
+        }
+       },
+       "apns-push-type": "alert",
+       "apns-topic": "com.shop.app",
+       "apns-priority": "10",
+       "apns-expiration": "1793102340",
+       "apns-collapse-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+       "apns-id": "8ec9e320-182b-4174-b602-72db751ae5e4"
+      },
+      "json": {
+       "aps": {
+        "alert": {
+         "title": "Hi Ada",
+         "body": "Your cart is waiting"
+        },
+        "sound": "default",
+        "mutable-content": 1,
+        "category": "cg_rp_countdown",
+        "thread-id": "pug_yYW9QB9aUaVwXaonkkk5kYTewl"
+       },
+       "cg": {
+        "t": "rp",
+        "d": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+        "m": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+        "v": 3,
+        "g": "pug_yYW9QB9aUaVwXaonkkk5kYTewl",
+        "l": "https://go.shop.example/cart",
+        "x": {
+         "ends_at": 1798761600,
+         "reward_amount": "₦5,000"
+        }
+       },
+       "clikgate_message_id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+       "deep_link": "https://go.shop.example/cart"
+      }
+     },
+     "answer": {
+      "status": 200,
+      "text": ""
+     }
+    }
+   ],
+   "outcome": {
+    "status": "accepted"
+   },
+   "log": null
+  },
+  {
+   "id": "apns.rich.null_is_the_plain_push",
+   "connector": "apns",
+   "options": {
+    "key_id": "ABC123DEFG",
+    "team_id": "TEAM123456",
+    "topic": "com.shop.app",
+    "p8": {
+     "$key": "p256"
+    }
+   },
+   "message": {
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "customer_id": "user_8841",
+    "livemode": false,
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_1",
+    "purpose": "marketing",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "channel": "push",
+    "contact": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "push": {
+     "app_id": "app_1",
+     "title": "Hi Ada",
+     "body": "Your cart is waiting",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/cart",
+     "rich": null
+    }
+   },
+   "exchanges": [
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://api.push.apple.com/3/device/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "headers": {
+       "authorization": {
+        "$jwt": {
+         "prefix": "bearer ",
+         "header": {
+          "alg": "ES256",
+          "kid": "ABC123DEFG"
+         },
+         "claims": {
+          "iss": "TEAM123456",
+          "iat": 1793016000
+         }
+        }
+       },
+       "apns-push-type": "alert",
+       "apns-topic": "com.shop.app",
+       "apns-priority": "10",
+       "apns-expiration": "1793102340",
+       "apns-collapse-id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+       "apns-id": "8ec9e320-182b-4174-b602-72db751ae5e4"
+      },
+      "json": {
+       "aps": {
+        "alert": {
+         "title": "Hi Ada",
+         "body": "Your cart is waiting"
+        },
+        "sound": "default"
+       },
+       "clikgate_message_id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+       "deep_link": "https://go.shop.example/cart"
+      }
+     },
+     "answer": {
+      "status": 200,
+      "text": ""
+     }
+    }
+   ],
+   "outcome": {
+    "status": "accepted"
+   },
+   "log": null
   }
  ],
  "smtp": [

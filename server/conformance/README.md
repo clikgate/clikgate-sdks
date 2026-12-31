@@ -26,6 +26,8 @@ conformance/
   vectors/message-link-rules-cases.json  the `link_rules` a server declares, by its signing settings (SPEC section 40.6); the same
   vectors/message-connector-cases.json  the provider connectors: options, requests, answers and outcomes (SPEC section 41;
                                        tools/build-connector-cases.mjs [--check]); run by the unit tests of each SDK that has them
+  vectors/rich-push-cases.json         rich push from the server's own sender: send request → message.push.rich → rich_push_data (SPEC section 42;
+                                       tools/build-rich-push-vectors.mjs [--check]); run by each SDK's unit tests
   mock-server/smtp.mjs                 the stand-in mail server of the `smtp` cases
   vectors/signing/*.json               message signing: canonical JSON, keys, signatures, documents, the fixed tables of
                                        the text rules (fold.json, data.json), rules, a generated corpus with a case at

@@ -341,6 +341,46 @@ const apns = [
   ]),
 ];
 
+// RICH PUSH (SPEC 42): `message.push.rich` set. Plain pushes (rich null) are exactly the cases above
+const GROUP = 'pug_yYW9QB9aUaVwXaonkkk5kYTewl';
+const DESIGN = 'iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP';
+const ENDS = Date.parse('2026-10-26T18:00:00Z') / 1000;
+const RICH = { design_id: DESIGN, version: 3, variant: null, group: GROUP, template: 'countdown', android_data: true, values: { ends_at: 1798761600, reward_amount: '₦5,000' }, expires_at: null };
+const richOf = (over = {}) => ({ rich: { ...RICH, ...over } });
+const cgOf = (rich, link = 'https://go.shop.example/cart') => ({ t: 'rp', d: ID, m: rich.design_id, v: rich.version, ...(rich.variant ? { a: rich.variant } : {}), g: rich.group, ...(link ? { l: link } : {}), ...(Object.keys(rich.values).length ? { x: rich.values } : {}), ...(rich.expires_at ? { e: rich.expires_at } : {}) });
+const sorted = (values) => JSON.stringify(Object.fromEntries(Object.keys(values).sort().map((k) => [k, values[k]])));
+const dataOf = (cg) => ({ ...Object.fromEntries(Object.entries(cg).map(([k, v]) => [`cg_${k}`, k === 'x' ? sorted(v) : String(v)])), cg_ft: 'Hi Ada', cg_fb: 'Your cart is waiting' });
+const richAps = (rich, alert = true) => ({ ...(alert ? { alert: { title: 'Hi Ada', body: 'Your cart is waiting' } } : {}), sound: 'default', 'mutable-content': 1, category: `cg_rp_${rich.template}`, 'thread-id': rich.group });
+const until = (rich) => Math.min(EXPIRES_S, rich.expires_at || Infinity);
+const fcmRichAsk = (rich, { token = 'tok:1', link = 'https://go.shop.example/cart', image } = {}) => {
+  const plainData = { clikgate_message_id: ID, ...(link ? { deep_link: link } : {}) };
+  const apns = { headers: { 'apns-push-type': 'alert', 'apns-priority': '10', 'apns-expiration': String(until(rich)), 'apns-collapse-id': rich.group }, payload: { aps: richAps(rich, rich.android_data), cg: cgOf(rich, link) } };
+  const ttl = `${Math.max(0, until(rich) - NOW / 1000)}s`;
+  const message = rich.android_data
+    ? { token, data: { ...plainData, ...dataOf(cgOf(rich, link)) }, android: { priority: 'high', ttl }, apns }
+    : { token, notification: { title: 'Hi Ada', body: 'Your cart is waiting', ...(image ? { image } : {}) }, data: plainData, android: { priority: 'high', ttl, notification: { tag: ID } }, apns };
+  return { method: 'POST', url: 'https://fcm.googleapis.com/v1/projects/shop-1/messages:send', headers: { authorization: 'Bearer ya29.made-up', 'content-type': 'application/json' }, json: { message } };
+};
+const fcmRich = [
+  fcmCase('rich.data_only', [signIn(), { request: fcmRichAsk(RICH), ...fcmSent }], OK, null, { over: richOf() }),
+  fcmCase('rich.alert_for_android', [signIn(), { request: fcmRichAsk({ ...RICH, android_data: false }, { image: 'https://shop.example/a.png' }), ...fcmSent }], OK, null, { over: { image_url: 'https://shop.example/a.png', ...richOf({ android_data: false }) } }),
+  fcmCase('rich.ends_before_the_request', [signIn(), { request: fcmRichAsk({ ...RICH, expires_at: ENDS, variant: 'b', values: {} }, { link: null }), ...fcmSent }], OK, null, { over: { deep_link: null, ...richOf({ expires_at: ENDS, variant: 'b', values: {} }) } }),
+  fcmCase('rich.ended', [signIn(), { request: fcmRichAsk({ ...RICH, expires_at: NOW / 1000 - 60 }), ...fcmSent }], OK, null, { over: richOf({ expires_at: NOW / 1000 - 60 }) }),
+  fcmCase('rich.two_devices', [signIn(), { request: fcmRichAsk(RICH, { token: 'tok:1' }), ...GONE }, { request: fcmRichAsk(RICH, { token: 'tok:2' }), ...fcmSent }], OK, null, { contact: ['tok:1', 'tok:2'], invalid_tokens: ['tok:1'], over: richOf() }),
+  fcmCase('rich.null_is_the_plain_push', [signIn(), toFcm(fcmSent)], OK, null, { over: { rich: null } }),
+];
+const apnsRichAsk = (rich, { device = DEVICE, link = 'https://go.shop.example/cart' } = {}) => {
+  const ask = apnsAsk(device);
+  return { ...ask, headers: { ...ask.headers, 'apns-expiration': String(until(rich)), 'apns-collapse-id': rich.group }, json: { aps: richAps(rich), cg: cgOf(rich, link), clikgate_message_id: ID, ...(link ? { deep_link: link } : {}) } };
+};
+const apnsRich = [
+  apnsCase('rich.sent', [{ request: apnsRichAsk(RICH), ...apnsSays(200) }], OK, null, { over: richOf() }),
+  apnsCase('rich.carousel_ends_before_the_request', [{ request: apnsRichAsk({ ...RICH, template: 'carousel', expires_at: ENDS, values: {} }, { link: null }), ...apnsSays(200) }], OK, null, { over: { deep_link: null, image_url: 'https://shop.example/a.png', ...richOf({ template: 'carousel', expires_at: ENDS, values: {} }) } }),
+  apnsCase('rich.variant_and_android_data_off', [{ request: apnsRichAsk({ ...RICH, variant: 'c', android_data: false }), ...apnsSays(200) }], OK, null, { over: richOf({ variant: 'c', android_data: false }) }),
+  apnsCase('rich.expired_provider_token', [{ request: apnsRichAsk(RICH), ...apnsSays(403, 'ExpiredProviderToken') }, { request: apnsRichAsk(RICH), ...apnsSays(200) }], OK, null, { over: richOf() }),
+  apnsCase('rich.null_is_the_plain_push', [{ request: apnsAsk(), ...apnsSays(200) }], OK, null, { over: { rich: null } }),
+];
+
 // SMTP
 const SMTP = { host: '127.0.0.1', security: 'none', ...FROM };
 const steps = (...more) => ['EHLO', ...more, 'MAIL', 'RCPT', 'DATA', 'QUIT'];
@@ -438,7 +478,7 @@ const options = [
   option('twilio', { ...minus(TWILIO, 'sender'), messaging_service_sid: 'MG1' }),
 ];
 
-const all = [...sendgrid, ...brevo, ...ses, ...termii, ...infobip, ...africasTalking, ...twilio, ...fcm, ...apns];
+const all = [...sendgrid, ...brevo, ...ses, ...termii, ...infobip, ...africasTalking, ...twilio, ...fcm, ...apns, ...fcmRich, ...apnsRich];
 const ids = [...all, ...smtp].map((item) => item.id);
 const twice = ids.filter((id, i) => ids.indexOf(id) !== i);
 if (twice.length > 0) throw new Error(`The same id twice: ${twice.join(', ')}`);
