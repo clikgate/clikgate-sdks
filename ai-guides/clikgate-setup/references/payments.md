@@ -37,7 +37,7 @@ Pick one route, in this order of preference. Most of them need no code:
 
 1. **Read-only key** (Stripe, Square, Checkout.com): set it up in the dashboard, Connect › Integrations › Payments.
 2. **Direct webhook with a separate webhook secret** (Flutterwave, Stripe, PayPal, Adyen, Square, Yoco, Peach Payments, Checkout.com): set it up in the dashboard.
-3. **WordPress plugin or Shopify app.**
+3. **The store plugins**, installed by the store owner with no keys to copy: **Clikgate for WordPress & WooCommerce** (WordPress.org, plugin "Clikgate") and **Clikgate for Shopify** (Shopify App Store). They count paid orders, credit coupon and discount codes typed at checkout to the creator's link, and reverse refunds and orders cancelled after payment. See [/docs/wordpress](https://clikgate.com/docs/wordpress) and [/docs/shopify](https://clikgate.com/docs/shopify).
 4. **One line on the server, after the server's own verification.** This is the route for a developer. See below.
 5. **Forward the gateway webhook** to Clikgate (the sales connection's forward mode).
 

@@ -9,7 +9,8 @@ A **goal** is an outcome the business cares about: `account_opened`, `loan_disbu
 | in the app (a purchase screen) | the app | `Clikgate.goal(...)` (mobile SDKs 1.3.0+) |
 | on the website (a confirmation page) | the page | `Clikgate.goal(...)` in the web script; see [web.md](web.md) |
 | later, on the backend (an account approved days later) | the server | `clikgate.goal(...)` (Node), `client.Goal(ctx, ...)` (Go) or `POST /v1/goals/events`; see [server-sdks.md](server-sdks.md) |
-| as a payment (Paystack, Flutterwave, Shopify, WooCommerce) | nothing to code | the dashboard's sales connection turns successful payments into the goal (default `purchase`) |
+| as a payment (Paystack, Flutterwave) | nothing to code | the dashboard's sales connection turns successful payments into the goal (default `purchase`) |
+| as a payment (WooCommerce, Shopify) | nothing to code | the store plugin (Clikgate for WordPress & WooCommerce, Clikgate for Shopify) sends paid orders; see [/docs/wordpress](https://clikgate.com/docs/wordpress) and [/docs/shopify](https://clikgate.com/docs/shopify) |
 | as a payment the page or app sees succeed, on a **Payment goal** | the page or app reports it; a trusted source confirms it | `Clikgate.goal(key, provider, reference)` in each platform's style (no amount), then a confirmation route. The server route is `goals.send` with the value, or `payments.fromPaystack(...)` and the other helpers, right after the server's own verification. See [payments.md](payments.md) |
 
 **Prefer the server for goals with a value:** values sent from a browser or app can be changed by the user. For payments, use a Payment goal ([payments.md](payments.md)): the amount then always comes from the confirmed payment.
