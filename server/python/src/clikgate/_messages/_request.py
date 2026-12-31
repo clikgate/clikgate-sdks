@@ -9,6 +9,7 @@ from typing import Any, Dict, List, NamedTuple, Optional, Tuple, Union
 from clikgate.signing._core.request import is_unicode_json
 
 from ._fill import Filler, Variable, is_style
+from ._rich import read_rich
 from ._types import CHANNELS, EmailContent, EmailMessage, Message, PushContent, PushMessage, SmsContent, SmsMessage
 
 _PROTOCOL = 1
@@ -36,6 +37,8 @@ class SendRequest(NamedTuple):
     style: str
     variables: List[Variable]
     content: Dict[str, Optional[str]]
+    #: A push's ``rich`` as it was sent; None without one
+    rich: Any = None
 
     def parts(self) -> Tuple[List[Optional[str]], Optional[str], Optional[str]]:
         """What the text rules look at: the texts, the HTML and the address a push opens."""
@@ -117,6 +120,7 @@ def read_request(value: Any) -> Optional[SendRequest]:
         style=style,
         variables=variables,
         content=content,
+        rich=part.get("rich") if channel == "push" else None,
     )
 
 
@@ -134,7 +138,12 @@ def filled_content(request: SendRequest, filler: Filler) -> Union[EmailContent, 
         return SmsContent(text=text("text", "text"))
     if request.channel == "push":
         return PushContent(
-            app_id=c["app_id"], title=text("title", "line"), body=text("body", "text"), image_url=c["image_url"], deep_link=c["deep_link"]
+            app_id=c["app_id"],
+            title=text("title", "line"),
+            body=text("body", "text"),
+            image_url=c["image_url"],
+            deep_link=c["deep_link"],
+            rich=read_rich(request.rich, lambda template: filler.fill(template, "line")),
         )
     subject, from_name = text("subject", "line"), optional("from_name", "line")
     html, plain_text = optional("html", "html"), optional("text", "text")

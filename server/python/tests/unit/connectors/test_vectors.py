@@ -19,7 +19,7 @@ from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa, utils
 
 from clikgate import ConfigurationError
 from clikgate._messages._note import note_of
-from clikgate._messages._types import EmailContent, EmailMessage, PushContent, PushMessage, SmsContent, SmsMessage
+from clikgate._messages._types import EmailContent, EmailMessage, PushContent, PushMessage, RichPush, SmsContent, SmsMessage
 from clikgate.connectors import _email, _push, _sms, _smtp
 from clikgate.connectors._common import Seams
 from clikgate.connectors._http import Answer, Ask, NoAnswer
@@ -64,7 +64,10 @@ def message_of(wire: Dict[str, Any]) -> Any:
         "sms": (SmsMessage, SmsContent),
         "push": (PushMessage, PushContent),
     }[channel]
-    return message(**{**wire, channel: content(**wire[channel])})
+    fields = dict(wire[channel])
+    if isinstance(fields.get("rich"), dict):
+        fields["rich"] = RichPush(**fields["rich"])
+    return message(**{**wire, channel: content(**fields)})
 
 
 def check_jwt(text: str, want: Dict[str, Any], where: str) -> None:

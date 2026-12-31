@@ -164,12 +164,38 @@ class SmsContent:
 
 
 @dataclass(frozen=True)
+class RichPush:
+    """The rich push design of a push, for the app's rich push add-on to draw. Its ``values`` are the person's own: don't
+    log them. ``clikgate.rich_push_data(message)`` gives what the push carries for it."""
+
+    #: The design's ID (``iam_…``).
+    design_id: str = field(repr=False)
+    #: The design's version, 1 or more.
+    version: int = field(repr=False)
+    #: The A/B version this person gets (``a`` to ``e``), None without an A/B test.
+    variant: Optional[str] = field(repr=False)
+    #: The push's identity for a later clean-up (``pug_…``): the notification tag and the APNs collapse ID.
+    group: str = field(repr=False)
+    #: ``big_image``, ``countdown``, ``progress`` or ``carousel``.
+    template: str = field(repr=False)
+    #: True when every Android device of the person can draw it: then Android gets a data message.
+    android_data: bool = field(repr=False)
+    #: The values the design shows, filled and shaped: ``ends_at`` and ``progress`` are int, the others str.
+    values: Mapping[str, Union[int, str]] = field(repr=False)
+    #: When the phone no longer shows the design, in Unix seconds; None without one.
+    expires_at: Optional[int] = field(repr=False)
+
+
+@dataclass(frozen=True)
 class PushContent:
     app_id: Optional[str] = field(repr=False)
     title: str = field(repr=False)
     body: str = field(repr=False)
     image_url: Optional[str] = field(repr=False)
     deep_link: Optional[str] = field(repr=False)
+    #: The rich push design, for the app's rich push add-on; None for a plain push. ``title`` and ``body`` stay the
+    #: plain push.
+    rich: Optional[RichPush] = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)

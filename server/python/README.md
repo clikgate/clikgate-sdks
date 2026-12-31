@@ -879,6 +879,21 @@ clikgate.messages.on_send("push", connectors.fcm(service_account=os.environ["FIR
 - Delivery news: point your provider's webhook at your own server and call `report_delivery`. SendGrid and SES return the message's ID as `clikgate_message_id`, Brevo as `X-Mailin-custom`, Infobip as `messageId`.
 - A connector is a plain function, so you can wrap it, and it works with `AsyncClikgate` too, on a thread of its own.
 
+**Rich push.** When a flow's push step uses a rich push design (a countdown, a big picture, a progress bar, a carousel, buttons), `message.push.rich` holds the design's IDs and the values your server filled for it; it is `None` for a plain push. `fcm` and `apns` send it as a rich push by themselves: Android gets a data message for the app's rich push add-on when every Android device of the person can draw it (else the plain alert), and an iPhone gets the alert with the add-on's keys. With a send function of your own, `clikgate.rich_push_data(message)` gives what the push carries:
+
+```python
+def send_push(message):
+    data = {"clikgate_message_id": message.id}
+    rich = clikgate.rich_push_data(message)  # None for a plain push
+    if rich is not None:
+        data.update(rich["data"])  # the add-on's fields; send Android a data message only when rich["data_only"]
+        # APNs: add rich["apns"]["aps"] to "aps", put rich["apns"]["cg"] in "cg", apns-collapse-id rich["collapse_id"]
+    my_push_service.send(message.contact, title=message.push.title, body=message.push.body, data=data)
+```
+
+`message.push.title` and `body` stay the plain push, which every phone without the add-on shows. The values are the person's own: don't log them.
+
+
 **Serverless backends** use the webhook route instead. Add a webhook endpoint for `send_request.created` only, and put its secret in `CLIKGATE_WEBHOOK_SECRET` (or pass `secret=`). Call `clikgate.messages.declare()` once per deployment. Clikgate waits 10 seconds for the answer.
 
 ```python

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ._outcomes import FailedCode, RetryCode, SendOutcome, SkippedCode, outcome
 from ._resource import AsyncMessages, Messages
+from ._rich import rich_push_data
 from ._route import AsyncMessagesHandler, MessagesHandler, RouteAnswer
 from ._types import (
     ContactRequest,
@@ -20,6 +21,7 @@ from ._types import (
     PushContent,
     PushMessage,
     ReportResult,
+    RichPush,
     SendRequestState,
     SendServer,
     SmsContent,
@@ -50,6 +52,7 @@ __all__ = [
     "PushMessage",
     "ReportResult",
     "RetryCode",
+    "RichPush",
     "RouteAnswer",
     "SendOutcome",
     "SendRequestState",
@@ -58,6 +61,7 @@ __all__ = [
     "SkippedCode",
     "SmsContent",
     "SmsMessage",
+    "rich_push_data",
     "ValuesRequest",
     "VariableStyle",
     "outcome",

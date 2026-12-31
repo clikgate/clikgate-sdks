@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import json
+import math
 import re
 import threading
 from dataclasses import dataclass, field
@@ -13,6 +14,7 @@ from urllib.parse import urlencode
 
 from clikgate._errors import ConfigurationError
 from clikgate._messages._outcomes import SendOutcome, outcome
+from clikgate._messages._rich import rich_push_data
 from clikgate._messages._types import PushMessage
 
 from ._common import (
@@ -220,6 +222,7 @@ def make_fcm(given: Mapping[str, Any], seams: Seams) -> PushSender:
             return used._replace(last=True)
         push, image = message.push, message.push.image_url
         expires = epoch(message.expires_at)
+        rich = rich_push_data(message)
         apple: Dict[str, Any] = {
             "headers": {"apns-priority": "10", "apns-expiration": str(expires), "apns-collapse-id": message.id},
             "payload": {"aps": {"sound": "default", **({"mutable-content": 1} if image else {})}},
@@ -236,6 +239,8 @@ def make_fcm(given: Mapping[str, Any], seams: Seams) -> PushSender:
             },
             "apns": apple,
         }
+        if rich is not None:
+            body = _fcm_rich(device, message, rich, seams.now())
         headers = {"content-type": "application/json", "authorization": f"Bearer {used}"}
 
         def read(answer: Answer) -> Result:
@@ -262,6 +267,40 @@ def make_fcm(given: Mapping[str, Any], seams: Seams) -> PushSender:
         return call(seams.exchange, Ask(url, headers, as_json({"message": body}), timeout), read)
 
     return _connector("fcm", re.compile("[!-~]{1,4096}"), on_invalid_token, seams.now, send_one)
+
+
+def _rich_end(expires: int, rich: Mapping[str, Any]) -> int:
+    """When a rich push is too late: the earlier of the message's end and the design's."""
+    return min(expires, rich["expires_at"]) if rich["expires_at"] else expires
+
+
+def _fcm_rich(device: str, message: PushMessage, rich: Mapping[str, Any], now: float) -> Dict[str, Any]:
+    """A rich push (SPEC 42.3): a data message on Android when every Android device can draw it, else the plain alert
+    there; on an iPhone always the alert with the add-on's keys."""
+    push = message.push
+    expires = _rich_end(epoch(message.expires_at), rich)
+    ttl = f"{min(2_419_200, max(0, math.floor(expires - now)))}s"
+    aps: Dict[str, Any] = {"sound": "default", **rich["apns"]["aps"]}
+    data = {"clikgate_message_id": message.id, **({"deep_link": push.deep_link} if push.deep_link else {})}
+    body: Dict[str, Any] = {"token": device}
+    if rich["data_only"]:
+        body["data"] = {**data, **rich["data"]}
+        body["android"] = {"priority": "high", "ttl": ttl}
+        aps = {"alert": {"title": push.title, "body": push.body}, **aps}
+    else:
+        body["notification"] = {"title": push.title, "body": push.body, **({"image": push.image_url} if push.image_url else {})}
+        body["data"] = data
+        body["android"] = {"priority": "high", "ttl": ttl, "notification": {"tag": message.id}}
+    body["apns"] = {
+        "headers": {
+            "apns-push-type": "alert",
+            "apns-priority": "10",
+            "apns-expiration": str(expires),
+            "apns-collapse-id": rich["collapse_id"],
+        },
+        "payload": {"aps": aps, "cg": rich["apns"]["cg"]},
+    }
+    return body
 
 
 _APPLE_TOKEN = 50 * 60.0
@@ -311,18 +350,24 @@ def make_apns(given: Mapping[str, Any], seams: Seams) -> PushSender:
         return by_status(answer, reason)
 
     def send_one(device: str, message: PushMessage) -> Result:
-        push = message.push
+        push, rich = message.push, rich_push_data(message)
         body: Dict[str, Any] = {
             "aps": {
                 "alert": {"title": push.title, "body": push.body},
                 "sound": "default",
-                **({"mutable-content": 1} if push.image_url else {}),
+                **({"mutable-content": 1} if push.image_url and rich is None else {}),
             },
             "clikgate_message_id": message.id,
         }
+        expires, collapse = epoch(message.expires_at), message.id
+        if rich is not None:
+            # A rich push (SPEC 42.4): the add-on's keys, the group as the collapse ID, no image
+            body["aps"].update(rich["apns"]["aps"])
+            body["cg"] = rich["apns"]["cg"]
+            expires, collapse = _rich_end(expires, rich), rich["collapse_id"]
         if push.deep_link:
             body["deep_link"] = push.deep_link
-        if push.image_url:
+        if push.image_url and rich is None:
             body["image_url"] = push.image_url
 
         def ask(token: str) -> Ask:
@@ -332,8 +377,8 @@ def make_apns(given: Mapping[str, Any], seams: Seams) -> PushSender:
                 "apns-push-type": "alert",
                 "apns-topic": topic,
                 "apns-priority": "10",
-                "apns-expiration": str(epoch(message.expires_at)),
-                "apns-collapse-id": message.id,
+                "apns-expiration": str(expires),
+                "apns-collapse-id": collapse,
                 "apns-id": uuid_of(f"{message.id}\n{device}"),
             }
             return Ask(f"https://{host}/3/device/{device}", headers, as_json(body), timeout)
