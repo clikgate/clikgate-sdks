@@ -6,6 +6,8 @@ namespace Clikgate\Connectors;
 
 use Clikgate\Messages\Message;
 use Clikgate\Messages\PushMessage;
+use Clikgate\Messages\RichPush;
+use Clikgate\Messages\RichPushData;
 use Clikgate\Messages\SendOutcome;
 
 /**
@@ -182,13 +184,14 @@ final class Push
             }
             $push = $message->push;
             $image = '' === $push->imageUrl ? null : $push->imageUrl;
-            $expires = self::seconds($message->expiresAt);
+            $rich = RichPush::data($message);
+            $expires = null === $rich ? self::seconds($message->expiresAt) : self::richEnd($message, $rich);
             $ttl = min(2_419_200, max(0, (int) floor($expires - $seams->now() / 1000)));
             $apns = [
                 'headers' => ['apns-priority' => '10', 'apns-expiration' => (string) $expires, 'apns-collapse-id' => $message->id],
                 'payload' => ['aps' => ['sound' => 'default'] + (null === $image ? [] : ['mutable-content' => 1])],
             ] + (null === $image ? [] : ['fcm_options' => ['image' => $image]]);
-            $body = Seams::json(['message' => [
+            $body = null !== $rich ? Seams::json(['message' => self::fcmRich($device, $message, $rich, $expires, $ttl)]) : Seams::json(['message' => [
                 'token' => $device,
                 'notification' => ['title' => $push->title, 'body' => $push->body] + (null === $image ? [] : ['image' => $image]),
                 'data' => ['clikgate_message_id' => $message->id] + (null === $push->deepLink || '' === $push->deepLink ? [] : ['deep_link' => $push->deepLink]),
@@ -198,6 +201,44 @@ final class Push
 
             return $seams->call(new Ask($url, ['content-type' => 'application/json', 'authorization' => "Bearer {$bearer}"], $body, $timeout), static fn(Answer $answer): Result => $read($answer, $bearer));
         });
+    }
+
+    /** When a rich push is too late, in Unix seconds: the earlier of the message's end and the design's. */
+    private static function richEnd(PushMessage $message, RichPushData $rich): int
+    {
+        $expires = self::seconds($message->expiresAt);
+
+        return null === $rich->expiresAt || 0 === $rich->expiresAt ? $expires : min($expires, $rich->expiresAt);
+    }
+
+    /**
+     * A rich push through FCM: a data message on Android when every Android device can draw it, else the plain alert
+     * there; on an iPhone always the alert with the add-on's keys.
+     *
+     * @return array<string, mixed>
+     */
+    private static function fcmRich(string $device, #[\SensitiveParameter] PushMessage $message, #[\SensitiveParameter] RichPushData $rich, int $expires, int $ttl): array
+    {
+        $push = $message->push;
+        $image = '' === $push->imageUrl ? null : $push->imageUrl;
+        $data = ['clikgate_message_id' => $message->id] + (null === $push->deepLink || '' === $push->deepLink ? [] : ['deep_link' => $push->deepLink]);
+        $aps = ['sound' => 'default'] + $rich->apns['aps'];
+        $body = ['token' => $device];
+        if ($rich->dataOnly) {
+            $body['data'] = $data + $rich->data;
+            $body['android'] = ['priority' => 'high', 'ttl' => "{$ttl}s"];
+            $aps = ['alert' => ['title' => $push->title, 'body' => $push->body]] + $aps;
+        } else {
+            $body['notification'] = ['title' => $push->title, 'body' => $push->body] + (null === $image ? [] : ['image' => $image]);
+            $body['data'] = $data;
+            $body['android'] = ['priority' => 'high', 'ttl' => "{$ttl}s", 'notification' => ['tag' => $message->id]];
+        }
+        $body['apns'] = [
+            'headers' => ['apns-push-type' => 'alert', 'apns-priority' => '10', 'apns-expiration' => (string) $expires, 'apns-collapse-id' => $rich->collapseId],
+            'payload' => ['aps' => $aps, 'cg' => $rich->apns['cg']],
+        ];
+
+        return $body;
     }
 
     /**
@@ -245,19 +286,24 @@ final class Push
 
         return self::connector('apns', '/\A(?:[0-9A-Fa-f]{2}){1,100}\z/', $onInvalidToken, $seams, static function (string $device, PushMessage $message) use (&$kept, $bearer, $read, $seams, $host, $topic, $timeout): Result {
             $push = $message->push;
-            $image = '' === $push->imageUrl ? null : $push->imageUrl;
+            $rich = RichPush::data($message);
+            // A rich push: the add-on's keys, the group as the collapse ID, no image
+            $image = '' === $push->imageUrl || null !== $rich ? null : $push->imageUrl;
+            $aps = ['alert' => ['title' => $push->title, 'body' => $push->body], 'sound' => 'default'] + (null === $image ? [] : ['mutable-content' => 1]) + (null === $rich ? [] : $rich->apns['aps']);
             $body = Seams::json(
-                ['aps' => ['alert' => ['title' => $push->title, 'body' => $push->body], 'sound' => 'default'] + (null === $image ? [] : ['mutable-content' => 1]), 'clikgate_message_id' => $message->id]
+                ['aps' => $aps] + (null === $rich ? [] : ['cg' => $rich->apns['cg']]) + ['clikgate_message_id' => $message->id]
                 + (null === $push->deepLink || '' === $push->deepLink ? [] : ['deep_link' => $push->deepLink])
                 + (null === $image ? [] : ['image_url' => $image]),
             );
+            $expires = null === $rich ? self::seconds($message->expiresAt) : self::richEnd($message, $rich);
+            $collapse = null === $rich ? $message->id : $rich->collapseId;
             $ask = static fn(): Ask => new Ask("https://{$host}/3/device/{$device}", [
                 'authorization' => 'bearer ' . $bearer(),
                 'apns-push-type' => 'alert',
                 'apns-topic' => $topic,
                 'apns-priority' => '10',
-                'apns-expiration' => (string) self::seconds($message->expiresAt),
-                'apns-collapse-id' => $message->id,
+                'apns-expiration' => (string) $expires,
+                'apns-collapse-id' => $collapse,
                 'apns-id' => Jwt::uuidOf("{$message->id}\n{$device}"),
             ], $body, $timeout);
             $sent = $seams->call($ask(), $read);

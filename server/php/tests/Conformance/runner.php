@@ -336,12 +336,21 @@ function act(?array $does): mixed
     return $does['return'] ?? null;
 }
 
+/** @return array<string, mixed> message.push.rich as wire JSON */
+function richWire(\Clikgate\Messages\RichPush $r): array
+{
+    return [
+        'design_id' => $r->designId, 'version' => $r->version, 'variant' => $r->variant, 'group' => $r->group, 'template' => $r->template,
+        'android_data' => $r->androidData, 'values' => [] === $r->values ? new stdClass() : $r->values, 'expires_at' => $r->expiresAt,
+    ];
+}
+
 /** @return array<string, mixed> a message as a send function got it, as wire JSON */
 function messageWire(\Clikgate\Messages\Message $m): array
 {
     $content = [];
     foreach (get_object_vars($m->{$m->channel}) as $k => $v) {
-        $content[strtolower((string) preg_replace('/[A-Z]/', '_$0', $k))] = [] === $v ? new stdClass() : $v;
+        $content[strtolower((string) preg_replace('/[A-Z]/', '_$0', $k))] = [] === $v ? new stdClass() : ($v instanceof \Clikgate\Messages\RichPush ? richWire($v) : $v);
     }
 
     return [

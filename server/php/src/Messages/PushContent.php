@@ -9,7 +9,8 @@ final class PushContent
 {
     /**
      * @param string|null $appId    the Clikgate app it is for
-     * @param string|null $deepLink what it opens in the app
+     * @param string|null   $deepLink what it opens in the app
+     * @param RichPush|null $rich     the rich push design, for the app's rich push add-on; null for a plain push. `title` and `body` stay the plain push
      */
     public function __construct(
         public readonly ?string $appId,
@@ -17,6 +18,8 @@ final class PushContent
         public readonly string $body,
         public readonly ?string $imageUrl,
         public readonly ?string $deepLink,
+        #[\SensitiveParameter]
+        public readonly ?RichPush $rich = null,
     ) {}
 
     /**

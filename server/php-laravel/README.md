@@ -286,6 +286,7 @@ php artisan clikgate:messages          # until stopped; --once for the scheduler
 - The `send_request.failed` webhook says which message wasn't sent, and why (`$event->asSendRequestFailure()`).
 - **What a send function returns**, what is in `$message`, and what counts as a value: see [Messages your server sends](https://github.com/clikgate/clikgate-php#messages-your-server-sends) in the PHP SDK. An exception or `false` is `failed` and never sent again; any other value counts as accepted.
 - You can also set functions in a service provider: `Clikgate::messages()->onSend('push', fn (PushMessage $message) => …)`.
+- **Rich push:** when a flow's push step uses a rich push design, `$message->push->rich` holds it (null for a plain push). The `fcm` and `apns` connectors send it as a rich push by themselves. In a send function of your own, `Clikgate\Messages\RichPush::data($message)` gives the add-on's data fields (`->data`, and `->dataOnly` for whether Android gets a data message), the APNs keys (`->apns`) and the collapse ID (`->collapseId`); see "Rich push" under [Messages your server sends](https://github.com/clikgate/clikgate-php#messages-your-server-sends) in the PHP SDK.
 
 **On a serverless host** (Laravel Vapor, for example), use the webhook route instead. Add a webhook endpoint for `send_request.created` only, put its secret in `CLIKGATE_WEBHOOK_SECRET`, and call `Clikgate::messages()->declare()` once per deployment. The route needs no CSRF token: what isn't signed with the secret is refused. Clikgate waits 10 seconds for the answer.
 

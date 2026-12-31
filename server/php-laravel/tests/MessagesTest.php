@@ -10,6 +10,8 @@ use Clikgate\Laravel\Facades\Clikgate;
 use Clikgate\Laravel\Messages\Functions;
 use Clikgate\Laravel\Messages\MailSender;
 use Clikgate\Messages\ContactRequest;
+use Clikgate\Messages\PushMessage;
+use Clikgate\Messages\RichPush;
 use Clikgate\Messages\SmsMessage;
 use Clikgate\Messages\ValuesRequest;
 use GuzzleHttp\Psr7\Response;
@@ -71,6 +73,7 @@ final class MessagesTest extends TestCase
     {
         parent::setUp();
         SendSms::$sent = [];
+        SendPush::$sent = [];
         $this->fake = new class implements ClientInterface {
             /** @var list<array{0: string, 1: mixed}> */
             public array $calls = [];
@@ -225,6 +228,22 @@ final class MessagesTest extends TestCase
         Clikgate::messages()->handleEvent(self::event('sms'));
         self::assertSame([['srq_1'], []], [$seen, SendSms::$sent]);
         self::assertSame('Hi Ada', Clikgate::messages()->fill('Hi {{first_name}}', ['first_name' => 'Ada'], ['format' => 'text']));
+    }
+
+    public function testASendClassForPushGetsTheRichPushDesign(): void
+    {
+        config()->set('clikgate.messages.send.push', SendPush::class);
+        $this->app->forgetInstance(Client::class);
+        $rich = ['design_id' => 'iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP', 'version' => 3, 'variant' => null, 'group' => 'pug_yYW9QB9aUaVwXaonkkk5kYTewl', 'template' => 'countdown', 'android_data' => true,
+            'values' => [['name' => 'reward_amount', 'kind' => 'text', 'template' => '{{first_name}}']], 'fixed_values' => ['ends_at' => 1798761600], 'expires_at' => null];
+        $request = ['channel' => 'push', 'push' => ['app_id' => 'app_1', 'title' => 'Hi {{first_name}}', 'body' => 'Your bill is due', 'image_url' => null, 'deep_link' => null, 'rich' => $rich]] + self::request('sms');
+        unset($request['sms']);
+        $event = ['id' => 'evt_1', 'object' => 'event', 'type' => 'send_request.created', 'data' => ['object' => $request + ['lease_id' => 'lse_1']]];
+        self::assertSame(['status' => 'accepted'], self::withoutAttempt(Clikgate::messages()->handleEvent($event)->body));
+        self::assertSame([[
+            'cg_t' => 'rp', 'cg_d' => 'srq_1', 'cg_m' => 'iam_01JCK8Z9V7Q4M2N6P8R0S2T4RP', 'cg_v' => '3', 'cg_g' => 'pug_yYW9QB9aUaVwXaonkkk5kYTewl',
+            'cg_x' => '{"ends_at":1798761600,"reward_amount":"Ada"}', 'cg_ft' => 'Hi Ada', 'cg_fb' => 'Your bill is due',
+        ]], SendPush::$sent);
     }
 
     public function testMailSenderSendsWithLaravelsMail(): void
@@ -413,5 +432,16 @@ final class SendSms
     public function __invoke(SmsMessage $message): void
     {
         self::$sent[] = "{$message->contact} {$message->sms->text}";
+    }
+}
+
+final class SendPush
+{
+    /** @var list<array<string, string>> */
+    public static array $sent = [];
+
+    public function __invoke(PushMessage $message): void
+    {
+        self::$sent[] = RichPush::data($message)->data ?? [];
     }
 }

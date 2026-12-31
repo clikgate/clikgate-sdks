@@ -10,6 +10,7 @@ use Clikgate\Messages\Message;
 use Clikgate\Messages\Note;
 use Clikgate\Messages\PushContent;
 use Clikgate\Messages\PushMessage;
+use Clikgate\Messages\RichPush;
 use Clikgate\Messages\SendOutcome;
 use Clikgate\Messages\SmsContent;
 use Clikgate\Messages\SmsMessage;
@@ -133,6 +134,24 @@ final class Cases
         return null === $value ? null : self::text($value);
     }
 
+    /** `message.push.rich` from its wire form. */
+    public static function rich(mixed $wire): ?RichPush
+    {
+        if (null === $wire) {
+            return null;
+        }
+        $r = self::map($wire);
+        $values = [];
+        foreach (self::map($r['values']) as $name => $value) {
+            Assert::assertTrue(\is_int($value) || \is_string($value));
+            $values[(string) $name] = $value;
+        }
+        $expires = $r['expires_at'];
+        Assert::assertTrue(\is_int($r['version']) && \is_bool($r['android_data']) && (null === $expires || \is_int($expires)));
+
+        return new RichPush(self::text($r['design_id']), $r['version'], self::textOrNull($r['variant']), self::text($r['group']), self::text($r['template']), $r['android_data'], $values, $expires);
+    }
+
     /** The message as a send function gets it. */
     public static function message(mixed $wire): Message
     {
@@ -144,7 +163,7 @@ final class Cases
             return new SmsMessage(...[...$about, new SmsContent(self::text($c['text']))]);
         }
         if ('push' === $channel) {
-            return new PushMessage(...[...$about, new PushContent(self::textOrNull($c['app_id']), self::text($c['title']), self::text($c['body']), self::textOrNull($c['image_url']), self::textOrNull($c['deep_link']))]);
+            return new PushMessage(...[...$about, new PushContent(self::textOrNull($c['app_id']), self::text($c['title']), self::text($c['body']), self::textOrNull($c['image_url']), self::textOrNull($c['deep_link']), self::rich($c['rich'] ?? null))]);
         }
         $data = null === $c['template_data'] ? null : array_map(self::text(...), self::map($c['template_data']));
 

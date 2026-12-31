@@ -3,6 +3,13 @@
 All notable changes to this package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses [semantic versioning](https://semver.org/). Deprecations are announced at least 6 months ahead, and PHP versions are dropped only after their end of life.
 
 
+## [Unreleased]
+
+### Rich push from your own server
+
+- **Added:** `$message->push->rich` (`Clikgate\Messages\RichPush`): the rich push design of a push your server sends, with the values your server filled for it; null for a plain push. `RichPush::data($message)` gives the add-on's data fields, the APNs keys and the collapse ID (a `RichPushData`) for a send function of your own.
+- **Changed:** the `fcm` and `apns` connectors send a rich push when `$message->push->rich` is set: an Android data message when every Android device of the person can draw it (else the plain alert), and an alert with the add-on's keys on an iPhone, with the push's group as the APNs collapse ID. A plain push is sent exactly as before.
+
 ## [2.7.0] - 2026-12-29
 
 ### Signing: delivery settings, ended messages and renewals

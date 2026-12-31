@@ -2,6 +2,10 @@
 
 All notable changes to this package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+
+- **Added:** rich push from your own server, from `clikgate/clikgate-php` (see its changelog): a send function for `push` gets `$message->push->rich`, and `Clikgate\Messages\RichPush::data($message)` gives what the push carries for the app's rich push add-on. The `fcm` and `apns` connectors in `config/clikgate.php` send a rich push by themselves; no config change is needed.
+
 ## [2.7.0] - 2026-12-29
 
 - **Changed:** needs `clikgate/clikgate-php` 2.7.0, which signs delivery settings and withdrawal notices and renews an unchanged message without a second approval (see its changelog). The settings come from the same signing settings file, so no code or config change is needed in a Laravel application.

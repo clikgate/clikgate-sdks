@@ -48,6 +48,9 @@ final class SendRequest
         public readonly array $variables,
         #[\SensitiveParameter]
         public readonly array $content,
+        /** A push's `rich` as it was sent; null without one. */
+        #[\SensitiveParameter]
+        public readonly mixed $rich = null,
     ) {}
 
     /** @return array<string, mixed> */
@@ -118,7 +121,7 @@ final class SendRequest
         }
         $text = static fn(string $name): ?string => \is_string($given[$name] ?? null) ? $given[$name] : null;
 
-        return new self($id, $channel, $customerId, $livemode, $text('flow_id'), $text('step_id'), $text('purpose'), $expiresAt, $expiresMs, $style, $variables, $content);
+        return new self($id, $channel, $customerId, $livemode, $text('flow_id'), $text('step_id'), $text('purpose'), $expiresAt, $expiresMs, $style, $variables, $content, 'push' === $channel ? ($part['rich'] ?? null) : null);
     }
 
     /** An RFC 3339 time in milliseconds since 1970; null when it isn't one. */
@@ -180,7 +183,11 @@ final class SendRequest
             return new SmsContent($fill('text', 'text') ?? '');
         }
         if ('push' === $this->channel) {
-            return new PushContent($c['app_id'] ?? null, $fill('title', 'line') ?? '', $fill('body', 'text') ?? '', $c['image_url'] ?? null, $c['deep_link'] ?? null);
+            $title = $fill('title', 'line') ?? '';
+            $body = $fill('body', 'text') ?? '';
+            $rich = RichPush::read($this->rich, static fn(string $template): string => $filler->fill($template, 'line'));
+
+            return new PushContent($c['app_id'] ?? null, $title, $body, $c['image_url'] ?? null, $c['deep_link'] ?? null, $rich);
         }
         $subject = $fill('subject', 'line') ?? '';
         $fromName = $fill('from_name', 'line');
