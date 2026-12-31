@@ -165,6 +165,29 @@ type PushContent struct {
 	Body     string
 	ImageURL string
 	DeepLink string
+	// Rich is set when the push has a rich push design for the app's rich push add-on to draw; nil for a plain push.
+	// RichPushData gives what the push carries for it. Title and Body stay the plain push.
+	Rich *RichPush
+}
+
+// RichPush is the rich push design of a push (SPEC 42.1). Its Values are the person's own: don't log them.
+type RichPush struct {
+	// DesignID is the design's ID (iam_…).
+	DesignID string
+	// Version is the design's version, 1 or more.
+	Version int64
+	// Variant is the A/B version this person gets ("a" to "e"), "" without an A/B test.
+	Variant string
+	// Group is the push's identity for a later clean-up (pug_…): the notification tag and the APNs collapse ID.
+	Group string
+	// Template is the design's template: "big_image", "countdown", "progress" or "carousel".
+	Template string
+	// AndroidData is true when every Android device of the person can draw it: then Android gets a data message.
+	AndroidData bool
+	// Values are the values the design shows, filled and shaped: "ends_at" and "progress" are int64, the others string.
+	Values map[string]any
+	// ExpiresAt is when the phone no longer shows the design, in Unix seconds; 0 without one.
+	ExpiresAt int64
 }
 
 // FillVariable is a variable of Fill.
@@ -427,6 +450,21 @@ func (c SMSContent) MarshalJSON() ([]byte, error) { return json.Marshal(hiddenCo
 
 // LogValue is what log/slog shows: String.
 func (c SMSContent) LogValue() slog.Value { return slog.StringValue(hiddenContent) }
+
+// String shows nothing of the content.
+func (c RichPush) String() string { return hiddenContent }
+
+// GoString is String, for %#v.
+func (c RichPush) GoString() string { return hiddenContent }
+
+// Format makes every fmt verb print String.
+func (c RichPush) Format(state fmt.State, _ rune) { show(state, hiddenContent) }
+
+// MarshalJSON writes nothing of the content.
+func (c RichPush) MarshalJSON() ([]byte, error) { return json.Marshal(hiddenContent) }
+
+// LogValue is what log/slog shows: String.
+func (c RichPush) LogValue() slog.Value { return slog.StringValue(hiddenContent) }
 
 // String shows nothing of the content.
 func (c PushContent) String() string { return hiddenContent }

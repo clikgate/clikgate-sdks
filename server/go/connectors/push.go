@@ -130,6 +130,14 @@ func expiry(message *clikgate.Message) int64 {
 	return when.Unix()
 }
 
+// richExpiry is when a rich push is too late: the earlier of the message's end and the design's.
+func richExpiry(expires int64, rich *clikgate.RichPushPayload) int64 {
+	if rich.ExpiresAt > 0 {
+		return min(expires, rich.ExpiresAt)
+	}
+	return expires
+}
+
 // signer makes a JWT with one key: RS256 for Google, ES256 for Apple.
 type signer func(header, claims map[string]any) (string, error)
 

@@ -597,6 +597,27 @@ err = client.Messages.OnSend(clikgate.ChannelEmail, send)
 - Delivery news: point your provider's webhook at your own server and call `ReportDelivery`. SendGrid and SES return the message's ID as `clikgate_message_id`, Brevo as `X-Mailin-custom`, Infobip as `messageId`.
 - A connector is a plain `SendFunc`, so you can wrap it: call one for Nigerian numbers and another for the rest. Writing your own with `net/http`? Set `request.GetBody = nil` on a request with an `Idempotency-Key` header, or Go may send it again by itself on a new connection.
 
+**Rich push.** When a flow's push step uses a rich push design (a countdown, a big picture, a progress bar, a carousel, buttons), `message.Push.Rich` holds the design's IDs and the values your server filled for it; it is nil for a plain push. `FCM` and `APNs` send it as a rich push by themselves: Android gets a data message for the app's rich push add-on when every Android device of the person can draw it (else the plain alert), and an iPhone gets the alert with the add-on's keys. With a send function of your own, `clikgate.RichPushData(message)` gives what the push carries:
+
+```go
+err = client.Messages.OnSend(clikgate.ChannelPush, func(ctx context.Context, message *clikgate.Message) (clikgate.SendOutcome, error) {
+	data := map[string]string{"clikgate_message_id": message.ID}
+	if rich := clikgate.RichPushData(message); rich != nil { // nil for a plain push
+		for key, value := range rich.Data { // the add-on's fields; send Android a data message only when rich.DataOnly
+			data[key] = value
+		}
+		// APNs: add rich.APNsAps to "aps", put rich.APNsCG in "cg", apns-collapse-id rich.CollapseID
+	}
+	if err := myPushService.Send(ctx, message.Contact, message.Push.Title, message.Push.Body, data); err != nil {
+		return clikgate.SendOutcome{}, err
+	}
+	return clikgate.OutcomeAccepted(), nil
+})
+```
+
+`message.Push.Title` and `Body` stay the plain push, which every phone without the add-on shows. The values are the person's own: don't log them.
+
+
 **Serverless backends** use the webhook route instead. Add a webhook endpoint for `send_request.created` only, and put its secret in `CLIKGATE_WEBHOOK_SECRET` (or pass it: `Handler(secret)`, or two during a rotation). Call `client.Messages.Declare(ctx)` once per deployment. Clikgate waits 10 seconds for the answer. The handler reads the raw body itself, so mount it before anything that reads the body:
 
 ```go

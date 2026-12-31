@@ -329,9 +329,32 @@ func messageOf(wire object) *clikgate.Message {
 	case clikgate.ChannelSMS:
 		m.SMS = &clikgate.SMSContent{Text: text(content, "text")}
 	case clikgate.ChannelPush:
-		m.Push = &clikgate.PushContent{AppID: text(content, "app_id"), Title: text(content, "title"), Body: text(content, "body"), ImageURL: text(content, "image_url"), DeepLink: text(content, "deep_link")}
+		m.Push = &clikgate.PushContent{AppID: text(content, "app_id"), Title: text(content, "title"), Body: text(content, "body"), ImageURL: text(content, "image_url"), DeepLink: text(content, "deep_link"), Rich: richOf(content["rich"])}
 	}
 	return m
+}
+
+// richOf is the wire form of message.push.rich (SPEC 42.1) as the typed one.
+func richOf(value any) *clikgate.RichPush {
+	given, ok := value.(object)
+	if !ok {
+		return nil
+	}
+	number := func(v any) int64 { n, _ := v.(float64); return int64(n) }
+	text := func(name string) string { s, _ := given[name].(string); return s }
+	values := map[string]any{}
+	if wire, ok := given["values"].(object); ok {
+		for name, v := range wire {
+			if n, isNumber := v.(float64); isNumber {
+				values[name] = int64(n)
+			} else {
+				values[name] = v
+			}
+		}
+	}
+	data, _ := given["android_data"].(bool)
+	return &clikgate.RichPush{DesignID: text("design_id"), Version: number(given["version"]), Variant: text("variant"), Group: text("group"), Template: text("template"),
+		AndroidData: data, Values: values, ExpiresAt: number(given["expires_at"])}
 }
 
 // same compares a value with an expected one and its matchers.

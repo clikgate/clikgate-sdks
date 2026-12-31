@@ -146,6 +146,9 @@ func (f *fcm) forget(token string) {
 
 func (f *fcm) ask(device string, message *clikgate.Message, bearer string) *ask {
 	push, expires := message.Push, expiry(message)
+	if rich := clikgate.RichPushData(message); rich != nil {
+		return f.richAsk(device, message, rich, bearer)
+	}
 	ttl := min(max(expires-f.with.now().Unix(), 0), mostTTL)
 	notification := map[string]string{"title": push.Title, "body": push.Body}
 	aps := map[string]any{"sound": "default"}
@@ -166,6 +169,42 @@ func (f *fcm) ask(device string, message *clikgate.Message, bearer string) *ask 
 		"token": device, "notification": notification, "data": data, "apns": apple,
 		"android": map[string]any{"priority": "high", "ttl": seconds(ttl) + "s", "notification": map[string]string{"tag": message.ID}},
 	}})
+	return &ask{url: f.url, header: jsonHeader("Authorization", "Bearer "+bearer), body: body, timeout: f.timeout}
+}
+
+// richAsk is a rich push (SPEC 42.3): a data message on Android when every Android device can draw it, else the plain
+// alert there; on an iPhone always the alert with the add-on's keys.
+func (f *fcm) richAsk(device string, message *clikgate.Message, rich *clikgate.RichPushPayload, bearer string) *ask {
+	push, expires := message.Push, richExpiry(expiry(message), rich)
+	ttl := min(max(expires-f.with.now().Unix(), 0), mostTTL)
+	aps := map[string]any{"sound": "default"}
+	for key, value := range rich.APNsAps {
+		aps[key] = value
+	}
+	apple := map[string]any{
+		"headers": map[string]string{"apns-push-type": "alert", "apns-priority": "10", "apns-expiration": seconds(expires), "apns-collapse-id": rich.CollapseID},
+		"payload": map[string]any{"aps": aps, "cg": rich.APNsCG},
+	}
+	data := map[string]string{messageIDField: message.ID}
+	if push.DeepLink != "" {
+		data["deep_link"] = push.DeepLink
+	}
+	out := map[string]any{"token": device, "data": data, "apns": apple}
+	if rich.DataOnly {
+		for key, value := range rich.Data {
+			data[key] = value
+		}
+		aps["alert"] = map[string]string{"title": push.Title, "body": push.Body}
+		out["android"] = map[string]any{"priority": "high", "ttl": seconds(ttl) + "s"}
+	} else {
+		notification := map[string]string{"title": push.Title, "body": push.Body}
+		if push.ImageURL != "" {
+			notification["image"] = push.ImageURL
+		}
+		out["notification"] = notification
+		out["android"] = map[string]any{"priority": "high", "ttl": seconds(ttl) + "s", "notification": map[string]string{"tag": message.ID}}
+	}
+	body := encode(map[string]any{"message": out})
 	return &ask{url: f.url, header: jsonHeader("Authorization", "Bearer "+bearer), body: body, timeout: f.timeout}
 }
 

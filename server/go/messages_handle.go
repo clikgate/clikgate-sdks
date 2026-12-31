@@ -414,7 +414,19 @@ func newMessage(request *sendmsg.Request, filler *sendmsg.Filler) *Message {
 		m.SMS = &SMSContent{Text: fill("text", sendmsg.FormatText)}
 	case ChannelPush:
 		m.Push = &PushContent{AppID: request.Given("app_id"), Title: fill("title", sendmsg.FormatLine), Body: fill("body", sendmsg.FormatText),
-			ImageURL: request.Given("image_url"), DeepLink: request.Given("deep_link")}
+			ImageURL: request.Given("image_url"), DeepLink: request.Given("deep_link"), Rich: richPush(request, filler)}
 	}
 	return m
+}
+
+// richPush is the rich part of a push, its values filled; nil when the request has none or it can't be read (the plain
+// push is sent then, as by an SDK that doesn't know it).
+func richPush(request *sendmsg.Request, filler *sendmsg.Filler) *RichPush {
+	part := sendmsg.ReadRich(request.Rich)
+	if part == nil {
+		return nil
+	}
+	values := part.RichValues(func(template string) string { return filler.Fill(template, sendmsg.FormatLine) })
+	return &RichPush{DesignID: part.DesignID, Version: part.Version, Variant: part.Variant, Group: part.Group, Template: part.Template,
+		AndroidData: part.AndroidData, Values: values, ExpiresAt: part.ExpiresAt}
 }

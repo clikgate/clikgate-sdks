@@ -201,7 +201,7 @@ func messageWire(m *clikgate.Message) map[string]any {
 		out["sms"] = map[string]any{"text": m.SMS.Text}
 	case m.Push != nil:
 		p := m.Push
-		out["push"] = map[string]any{"app_id": orNull(p.AppID), "title": p.Title, "body": p.Body, "image_url": orNull(p.ImageURL), "deep_link": orNull(p.DeepLink)}
+		out["push"] = map[string]any{"app_id": orNull(p.AppID), "title": p.Title, "body": p.Body, "image_url": orNull(p.ImageURL), "deep_link": orNull(p.DeepLink), "rich": richWire(p.Rich)}
 	}
 	return out
 }
@@ -238,4 +238,17 @@ func (r *caseRun) messagesWebhook(a map[string]any) (any, error) {
 		result["body"] = json.RawMessage(recorder.Body.Bytes())
 	}
 	return result, nil
+}
+
+// richWire is message.push.rich as wire JSON (SPEC 42.1): null for a plain push.
+func richWire(r *clikgate.RichPush) any {
+	if r == nil {
+		return nil
+	}
+	var expires any
+	if r.ExpiresAt > 0 {
+		expires = r.ExpiresAt
+	}
+	return map[string]any{"design_id": r.DesignID, "version": r.Version, "variant": orNull(r.Variant), "group": r.Group, "template": r.Template,
+		"android_data": r.AndroidData, "values": r.Values, "expires_at": expires}
 }

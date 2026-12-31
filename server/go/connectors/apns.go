@@ -118,10 +118,18 @@ func (a *apns) send(ctx context.Context, device string, message *clikgate.Messag
 }
 
 func (a *apns) ask(device string, message *clikgate.Message, bearer string) *ask {
-	push := message.Push
+	push, rich := message.Push, clikgate.RichPushData(message)
 	aps := map[string]any{"alert": map[string]string{"title": push.Title, "body": push.Body}, "sound": "default"}
 	body := map[string]any{"aps": aps, messageIDField: message.ID}
-	if push.ImageURL != "" {
+	expires, collapse := expiry(message), message.ID
+	if rich != nil {
+		// A rich push (SPEC 42.4): the add-on's keys, the group as the collapse ID, no image
+		for key, value := range rich.APNsAps {
+			aps[key] = value
+		}
+		body["cg"] = rich.APNsCG
+		expires, collapse = richExpiry(expires, rich), rich.CollapseID
+	} else if push.ImageURL != "" {
 		aps["mutable-content"] = 1
 		body["image_url"] = push.ImageURL
 	}
@@ -133,8 +141,8 @@ func (a *apns) ask(device string, message *clikgate.Message, bearer string) *ask
 		"apns-push-type":   "alert",
 		"apns-topic":       a.topic,
 		"apns-priority":    "10",
-		"apns-expiration":  seconds(expiry(message)),
-		"apns-collapse-id": message.ID,
+		"apns-expiration":  seconds(expires),
+		"apns-collapse-id": collapse,
 		"apns-id":          uuidOf(message.ID + "\n" + device),
 	}}
 }

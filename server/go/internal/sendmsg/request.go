@@ -33,7 +33,9 @@ type Request struct {
 	Expires                 time.Time
 	Style                   string
 	Variables               []Variable
-	fields                  map[string]*string
+	// Rich is the push's `rich` as it was sent (decoded, numbers as json.Number); nil without one. ReadRich reads it.
+	Rich   any
+	fields map[string]*string
 }
 
 // field is one field of a channel's content.
@@ -96,6 +98,9 @@ func ReadRequest(data json.RawMessage) *Request {
 	content, ok := given[r.Channel].(map[string]any)
 	if !known || !ok {
 		return nil
+	}
+	if r.Channel == Push {
+		r.Rich = content["rich"]
 	}
 	for _, f := range fields {
 		switch v := content[f.name].(type) {
