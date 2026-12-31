@@ -114,7 +114,19 @@ export type KnownErrorCode =
   | 'messages_no_sender'
   | 'invalid_channel'
   | 'invalid_code'
-  | 'flows_sending_off';
+  | 'flows_sending_off'
+  | 'custom_referral_codes_unavailable'
+  | 'code_or_generate'
+  | 'invalid_owner'
+  | 'invalid_validity'
+  | 'invalid_platforms'
+  | 'invalid_countries'
+  | 'invalid_update'
+  | 'owner_code_limit'
+  | 'code_locked'
+  | 'partner_in_other_program'
+  | 'program_code_read_only'
+  | 'daily_code_limit';
 
 /** Fields every Clikgate error carries. */
 export interface ClikgateErrorInit {

@@ -15,6 +15,7 @@ import { Payments } from './payments.js';
 import { KnownCustomers } from './known-customers.js';
 import { Clicks, Conversions, Links } from './resources.js';
 import { Referrals } from './referrals.js';
+import { ReferralCodes } from './referral-codes.js';
 import { Codes, Installs, People, Privacy } from './lookups.js';
 import { Customers, QuestionAnswers, Segments } from './customers.js';
 import { CustomerImports, DiscountCodeLists, Flows, WebsiteMessages } from './flows.js';
@@ -172,6 +173,8 @@ export class Clikgate {
   readonly knownCustomers: KnownCustomers;
   /** Referrals: referrers (`getOrCreateReferrer`, `findReferrer`), referrals, overrides, steps and imports. */
   readonly referrals: Referrals;
+  /** Custom referral codes: `create`, `list`, `listPage`, `get`, `update`, `disable`, `enable`, `check`, `suggest`. */
+  readonly referralCodes: ReferralCodes;
   /** Privacy requests: `createRequest`, `getRequest`. */
   readonly privacy: Privacy;
   /** People: `get`, `search`, `setLabel`. */
@@ -279,6 +282,7 @@ export class Clikgate {
     this.clicks = new Clicks(this.core);
     this.knownCustomers = new KnownCustomers(this.core);
     this.referrals = new Referrals(this.core);
+    this.referralCodes = new ReferralCodes(this.core);
     this.privacy = new Privacy(this.core);
     this.people = new People(this.core);
     this.installs = new Installs(this.core);

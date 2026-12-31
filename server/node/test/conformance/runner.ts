@@ -7,7 +7,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
-import { Clikgate, ClikgateError, EventType, formatValue, type DeliveryReport, type FillFormat, type FillVariable, type Message, type MessageChannel, type RichPush, type MessageValues, type MessageVariable, type MessagesOptions, type SendOutcome, type VariableStyle, type ReferrerLookup, type ReferralListParams, type CustomerListParams, type CustomerFilters, type SegmentKind, type ImportRow, type FlowListParams, type PeriodParams, type FlowReportParams, type WebsiteMessageCreateParams, type WebsiteMessageUpdateParams, hashForAds, installationFromRequest, installations, type ReportPushResultParams, type ClikgatePushChoice, parseInstallationHeader, type Installation, type ClikgateOptions, type ErrorContext, type GoalOptions, type PaymentConfirmParams, type PaymentHelperOptions } from '../../src/index.js';
+import { Clikgate, ClikgateError, EventType, formatValue, type DeliveryReport, type FillFormat, type FillVariable, type Message, type MessageChannel, type RichPush, type MessageValues, type MessageVariable, type MessagesOptions, type SendOutcome, type VariableStyle, type ReferrerLookup, type ReferralListParams, type ReferralCodeOwner, type ReferralCodeListParams, type ReferralCodeCreateParams, type ReferralCodeUpdateParams, type CustomerListParams, type CustomerFilters, type SegmentKind, type ImportRow, type FlowListParams, type PeriodParams, type FlowReportParams, type WebsiteMessageCreateParams, type WebsiteMessageUpdateParams, hashForAds, installationFromRequest, installations, type ReportPushResultParams, type ClikgatePushChoice, parseInstallationHeader, type Installation, type ClikgateOptions, type ErrorContext, type GoalOptions, type PaymentConfirmParams, type PaymentHelperOptions } from '../../src/index.js';
 
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 interface RunnerCase {
@@ -85,6 +85,43 @@ function referralParams(p: unknown): ReferralListParams {
     to: q.to as Date | string | undefined,
     limit: q.limit as number | undefined,
   };
+}
+
+const REFERRAL_CODE_KEYS: Record<string, string> = {
+  program_id: 'programId',
+  owner: 'owner',
+  code: 'code',
+  generate: 'generate',
+  valid_from: 'validFrom',
+  valid_until: 'validUntil',
+  max_uses: 'maxUses',
+  platforms: 'platforms',
+  countries: 'countries',
+  label: 'label',
+  origin: 'origin',
+  status: 'status',
+  owner_type: 'ownerType',
+  referrer_id: 'referrerId',
+  partner_id: 'partnerId',
+  q: 'q',
+  limit: 'limit',
+  starting_after: 'startingAfter',
+  ending_before: 'endingBefore',
+};
+const REFERRAL_CODE_OWNER_KEYS: Record<string, string> = { type: 'type', customer_id: 'customerId', display_name: 'displayName', referrer_id: 'referrerId', partner_id: 'partnerId', name: 'name' };
+
+/** Case params (canonical keys) → the camelCase option object; only the keys present, `null` kept. */
+function referralCodeParams(p: unknown): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries((p ?? {}) as Record<string, unknown>)) {
+    const key = REFERRAL_CODE_KEYS[k] ?? k;
+    out[key] = k === 'owner' && v && typeof v === 'object' ? referralCodeOwner(v as Record<string, unknown>) : v;
+  }
+  return out;
+}
+
+function referralCodeOwner(o: Record<string, unknown>): ReferralCodeOwner {
+  return Object.fromEntries(Object.entries(o).map(([k, v]) => [REFERRAL_CODE_OWNER_KEYS[k] ?? k, v])) as ReferralCodeOwner;
 }
 
 const CAMEL: Record<string, string> = { click_id: 'clickId', is_first: 'isFirst', occurred_at: 'occurredAt', kept_by: 'keptBy', browser_engine: 'browserEngine', hashed_email: 'hashedEmail', hashed_phone_e164: 'hashedPhoneE164', hashed_phone_digits: 'hashedPhoneDigits' };
@@ -687,6 +724,33 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
           break;
         case 'website_messages.ab_breakdown':
           result = await client.websiteMessages.abBreakdown(a.message_id as string, a.category as string, periodParams(a.params), reqOpts);
+          break;
+        case 'referral_codes.create':
+          result = await client.referralCodes.create(referralCodeParams(a.params) as unknown as ReferralCodeCreateParams, reqOpts);
+          break;
+        case 'referral_codes.list':
+          result = { items: await client.referralCodes.list(referralCodeParams(a.params) as ReferralCodeListParams, reqOpts).toArray((a.max_items as number | undefined) ?? undefined) };
+          break;
+        case 'referral_codes.list_page':
+          result = await client.referralCodes.listPage(referralCodeParams(a.params) as ReferralCodeListParams, reqOpts);
+          break;
+        case 'referral_codes.get':
+          result = await client.referralCodes.get(a.code_id as string, reqOpts);
+          break;
+        case 'referral_codes.update':
+          result = await client.referralCodes.update(a.code_id as string, referralCodeParams(a.params) as ReferralCodeUpdateParams, reqOpts);
+          break;
+        case 'referral_codes.disable':
+          result = await client.referralCodes.disable(a.code_id as string, reqOpts);
+          break;
+        case 'referral_codes.enable':
+          result = await client.referralCodes.enable(a.code_id as string, reqOpts);
+          break;
+        case 'referral_codes.check':
+          result = await client.referralCodes.check(a.code as string, reqOpts);
+          break;
+        case 'referral_codes.suggest':
+          result = await client.referralCodes.suggest(reqOpts);
           break;
         case 'discount_code_lists.list':
           result = await client.discountCodeLists.list(reqOpts);
