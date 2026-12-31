@@ -193238,7 +193238,7 @@
             },
             "type": "object",
             "title": "Dismissals By Reason",
-            "description": "Dismissals by how the person closed the message, as the phone reports it: close, outside, swipe or back (`other` when an app sent none). A tooltip, spotlight or coach marks: close_button, tap_outside, back, skip, done or auto (anything else is `other`)."
+            "description": "Dismissals by how the person closed the message, as the phone reports it: close, outside, swipe or back (`other` when an app sent none). A tooltip, spotlight or coach marks: close_button, tap_outside, back, skip, done, auto or swipe (anything else is `other`)."
           },
           "render_skipped": {
             "type": "integer",
@@ -198000,7 +198000,7 @@
               }
             ],
             "title": "Reason",
-            "description": "For inapp_render_skipped, one of the shared skip reasons; anything else is counted as `other`. Layout refusals are named as the layout rulebook names them: image_size, text_too_long, too_many_lines, frame_too_tall or box_out_of_bounds (older SDKs send invalid_layout or limit_exceeded, which still count). A Question or a Reveal block the renderer doesn't draw is block_not_drawn, with `detail` the block's type. For inapp_dismiss of a tooltip, spotlight or coach marks: close_button, tap_outside, back, skip, done or auto (older names are mapped; anything else is counted as `other`)."
+            "description": "For inapp_render_skipped, one of the shared skip reasons; anything else is counted as `other`. Layout refusals are named as the layout rulebook names them: image_size, text_too_long, too_many_lines, frame_too_tall or box_out_of_bounds (older SDKs send invalid_layout or limit_exceeded, which still count). A Question or a Reveal block the renderer doesn't draw is block_not_drawn, with `detail` the block's type. For inapp_dismiss of a tooltip, spotlight or coach marks: close_button, tap_outside, back, skip, done, auto or swipe (older names are mapped; anything else is counted as `other`)."
           },
           "language": {
             "anyOf": [
@@ -218067,7 +218067,7 @@
             },
             "type": "object",
             "title": "Closes By Reason",
-            "description": "How visitors closed it, by the reason the script sent (none sent is `other`). For a tooltip, spotlight or coach marks one of `close_button`, `tap_outside`, `back`, `skip`, `done`, `auto`, `other`."
+            "description": "How visitors closed it, by the reason the script sent (none sent is `other`). For a tooltip, spotlight or coach marks one of `close_button`, `tap_outside`, `back`, `skip`, `done`, `auto`, `swipe`, `other`."
           },
           "livemode": {
             "type": "boolean",
