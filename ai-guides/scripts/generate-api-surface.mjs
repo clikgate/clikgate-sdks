@@ -509,16 +509,25 @@ function nodeFunctions(dts, serviceNames) {
   const constants = [];
   const errors = [];
   for (const m of index.matchAll(/export \{([^}]*)\} from '\.\/([^']+)\.js';/g)) {
-    const src = dts(`${m[2]}.d.ts`);
+    const base = `${m[2]}.d.ts`;
     for (const item of m[1].split(',').map((s) => s.trim()).filter((s) => s && !s.startsWith('type '))) {
       const [, name, alias] = /^(\w+)(?: as (\w+))?$/.exec(item) ?? [];
       const as = alias ?? name;
       if (shown.has(as) || enums.has(as)) continue;
+      // Follow a re-export (`export { name } from './other.js'`) in that file to where the name is declared.
+      let file = base;
+      let src = dts(file);
+      for (let hop = 0; hop < 3; hop += 1) {
+        const re = new RegExp(`^export \\{[^}]*\\b${name}\\b[^}]*\\} from '\\./([^']+)\\.js';`, 'm').exec(src);
+        if (!re || new RegExp(`^export declare \\w+ ${name}\\b`, 'm').test(src)) break;
+        file = path.posix.join(path.posix.dirname(file), `${re[1]}.d.ts`);
+        src = dts(file);
+      }
       const declares = (kind) => new RegExp(`^export declare ${kind} ${name}\\b`, 'm').test(src);
       if (declares('function')) functions.push(...[...src.matchAll(new RegExp(`^export declare function ${name}\\b`, 'gm'))].map((f) => splitTop(src.slice(f.index))[0]).map((s) => tidy(s).replace('export declare ', '').replace(`function ${name}`, `function ${as}`) + ';'));
       else if (declares('class')) errors.push(as);
       else if (declares('const')) constants.push(as);
-      else throw new Error(`server/node: the index exports ${as}, but ${m[2]}.d.ts doesn't declare it: update generate-api-surface.mjs`);
+      else throw new Error(`server/node: the index exports ${as}, but ${file} doesn't declare it: update generate-api-surface.mjs`);
     }
   }
   const notErrors = errors.filter((e) => !/Error$/.test(e));

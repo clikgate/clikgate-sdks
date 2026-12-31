@@ -837,6 +837,7 @@ function customerIdWarning(customerId: string, options?: {allow11DigitIds?: bool
 function createIdentityToken(customerId: string, options?: IdentityTokenOptions): string;
 function formatValue(value: MoneyInput, warn?: InexactWarn): string;
 function hashForAds(input: HashForAdsInput): HashedIdentifiers;
+function richPushData(message: Message): RichPushData | null;
 function currencyExponent(currency: string): number;
 function minorToAmount(amountMinor: number | bigint, currency: string): string;
 function buildFromPaystack(response: unknown, options?: PaymentHelperOptions): PaymentConfirmationBody | null;
@@ -1274,6 +1275,7 @@ func Time(t time.Time) DateTime
 func WithIdempotencyKey(key string) RequestOption
 func WithRequestTimeout(d time.Duration) RequestOption
 func WithRequestMaxRetries(n int) RequestOption
+func RichPushData(message *Message) *RichPushPayload
 func VerifyWebhook(body []byte, header, secret string) (*WebhookEvent, error)
 func VerifyWebhookWithOptions(body []byte, header string, secrets []string, opts VerifyOptions) (*WebhookEvent, error)
 
