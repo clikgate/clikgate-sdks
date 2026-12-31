@@ -5,6 +5,8 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [2.9.0] - 2027-01-01
+
 ### Rich push from your own server
 
 - **Added:** `message.push.rich` (`RichPush`): the rich push design of a push your server sends, with the values your server filled for it; `null` for a plain push. `richPushData(message)` gives the add-on's data fields, the APNs keys and the collapse ID for a send function of your own.

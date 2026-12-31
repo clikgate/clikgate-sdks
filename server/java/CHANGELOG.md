@@ -5,6 +5,10 @@ All notable changes to these artifacts, which are released together. The format 
 
 ## [Unreleased]
 
+## [2.8.0] - 2027-01-01
+
+2.7.0 was not published to Maven Central: 2.8.0 is the first release with its changes (listed under 2.7.0 below) and adds rich push from your own server.
+
 ### Rich push from your own server
 
 - **Added:** `message.getPush().getRich()` (`RichPush`): the rich push design of a push your server sends, with the values your server filled for it; `null` for a plain push. `RichPush.data(message)` gives the add-on's data fields, the APNs keys and the collapse ID (a `RichPushData`) for your send function. A plain push is unchanged.

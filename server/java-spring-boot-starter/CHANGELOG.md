@@ -2,6 +2,10 @@
 
 All notable changes to these artifacts, which are released together. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the artifacts use [semantic versioning](https://semver.org/). Deprecations are announced at least 6 months ahead, and Java versions are dropped only after their end of life.
 
+## [2.8.0] - 2027-01-01
+
+- **Changed:** needs `com.clikgate:clikgate-java` 2.8.0, which adds rich push from your own server (see its changelog). 2.7.0 was not published to Maven Central: 2.8.0 is the first release with its changes, listed under 2.7.0 below.
+
 ## [2.7.0] - 2026-12-29
 
 ### Signing: delivery settings, ended messages and renewals

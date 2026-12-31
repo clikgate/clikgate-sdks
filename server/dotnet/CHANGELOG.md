@@ -5,6 +5,8 @@ All notable changes to these packages, which are released together. The format f
 
 ## [Unreleased]
 
+## [2.8.0] - 2027-01-01
+
 ### Rich push from your own server
 
 - **Added:** `message.Push.Rich` (`RichPush`): the rich push design of a push your server sends, with the values your server filled for it; null for a plain push. `RichPush.Data(message)` gives the add-on's data fields, the APNs keys and the collapse ID (a `RichPushData`) for your send function. A plain push is unchanged.
