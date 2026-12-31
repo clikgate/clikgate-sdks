@@ -370,6 +370,54 @@ internal static class Program
         EndingBefore = Arg(a, p, "ending_before"),
     };
 
+    /// <summary>The owner shape of a referral code case, through the typed factories.</summary>
+    private static ReferralCodeOwner CodeOwner(Dictionary<string, object?> o) => (Str(o, "type"), o.ContainsKey("customer_id"), Str(o, "referrer_id"), Str(o, "partner_id"), Str(o, "name")) switch
+    {
+        ("person", true, _, _, _) => ReferralCodeOwner.Customer(Str(o, "customer_id")!, Str(o, "display_name")),
+        ("person", false, string r, _, _) => ReferralCodeOwner.Referrer(r),
+        ("partner", _, _, string pt, _) => ReferralCodeOwner.Partner(pt),
+        ("campaign", _, string r, _, _) => ReferralCodeOwner.CampaignReferrer(r),
+        ("campaign", _, _, _, string n) => ReferralCodeOwner.Campaign(n),
+        _ => throw new InvalidOperationException("runner: unknown referral code owner"),
+    };
+
+    private static ListReferralCodesParams CodeList(Dictionary<string, object?> p) => new()
+    {
+        ProgramId = Str(p, "program_id"),
+        Origin = Str(p, "origin"),
+        Status = Str(p, "status"),
+        OwnerType = Str(p, "owner_type"),
+        ReferrerId = Str(p, "referrer_id"),
+        PartnerId = Str(p, "partner_id"),
+        Q = Str(p, "q"),
+        Limit = IntOf(p, "limit"),
+        StartingAfter = Str(p, "starting_after"),
+        EndingBefore = Str(p, "ending_before"),
+    };
+
+    /// <summary>The update with only the keys present; a null value is set to null, so it is sent as null.</summary>
+    private static UpdateReferralCodeParams CodeUpdate(Dictionary<string, object?> p)
+    {
+        var u = new UpdateReferralCodeParams();
+        foreach (var (k, v) in p)
+        {
+            u = k switch
+            {
+                "owner" => u with { Owner = v is Dictionary<string, object?> o ? CodeOwner(o) : null },
+                "valid_from" => u with { ValidFrom = v },
+                "valid_until" => u with { ValidUntil = v },
+                "max_uses" => u with { MaxUses = v is long l ? (int)l : null },
+                "platforms" => u with { Platforms = Strings(p, k) },
+                "countries" => u with { Countries = Strings(p, k) },
+                "label" => u with { Label = v as string },
+                "code" => u with { Code = v as string },
+                "program_id" => u with { ProgramId = v as string },
+                _ => throw new InvalidOperationException("runner: unknown referral code update key " + k),
+            };
+        }
+        return u;
+    }
+
     private static List<string>? Strings(Dictionary<string, object?> f, string key) => f.TryGetValue(key, out var v) && v is List<object?> l ? l.Select(x => Convert.ToString(x, CultureInfo.InvariantCulture)!).ToList() : null;
 
     private static long? Long(Dictionary<string, object?> f, string key) => f.TryGetValue(key, out var v) && v is long l ? l : null;
@@ -716,6 +764,36 @@ internal static class Program
                     Attributes = Raw(a, p, "attributes") as Dictionary<string, object?>,
                     ClearAttributes = Has(a, p, "attributes") && Raw(a, p, "attributes") is null,
                 }, ro).ConfigureAwait(false);
+            case "referral_codes.create":
+                return await client.ReferralCodes.CreateAsync(new CreateReferralCodeParams
+                {
+                    ProgramId = Str(p, "program_id") ?? string.Empty,
+                    Owner = p.TryGetValue("owner", out var co) && co is Dictionary<string, object?> com ? CodeOwner(com) : null,
+                    Code = Str(p, "code"),
+                    Generate = p.TryGetValue("generate", out var cg) ? cg as bool? : null,
+                    ValidFrom = p.TryGetValue("valid_from", out var cvf) ? cvf : null,
+                    ValidUntil = p.TryGetValue("valid_until", out var cvu) ? cvu : null,
+                    MaxUses = IntOf(p, "max_uses"),
+                    Platforms = Strings(p, "platforms"),
+                    Countries = Strings(p, "countries"),
+                    Label = Str(p, "label"),
+                }, ro).ConfigureAwait(false);
+            case "referral_codes.list":
+                return await ItemsAsync(client.ReferralCodes.ListAsync(CodeList(p)), MaxItems(a)).ConfigureAwait(false);
+            case "referral_codes.list_page":
+                return await client.ReferralCodes.ListPageAsync(CodeList(p)).ConfigureAwait(false);
+            case "referral_codes.get":
+                return await client.ReferralCodes.GetAsync(Str(a, "code_id")!).ConfigureAwait(false);
+            case "referral_codes.update":
+                return await client.ReferralCodes.UpdateAsync(Str(a, "code_id")!, CodeUpdate(p), ro).ConfigureAwait(false);
+            case "referral_codes.disable":
+                return await client.ReferralCodes.DisableAsync(Str(a, "code_id")!, ro).ConfigureAwait(false);
+            case "referral_codes.enable":
+                return await client.ReferralCodes.EnableAsync(Str(a, "code_id")!, ro).ConfigureAwait(false);
+            case "referral_codes.check":
+                return await client.ReferralCodes.CheckAsync(Str(a, "code")!, ro).ConfigureAwait(false);
+            case "referral_codes.suggest":
+                return await client.ReferralCodes.SuggestAsync(ro).ConfigureAwait(false);
             case "privacy.create_request":
                 return await client.Privacy.CreateRequestAsync(new CreatePrivacyRequestParams
                 {

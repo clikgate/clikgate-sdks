@@ -72,6 +72,9 @@ public interface IClikgateClient : IAsyncDisposable, IDisposable
     /// <summary>Imports of your existing customers and their past payments.</summary>
     CustomerImports CustomerImports { get; }
 
+    /// <summary>Custom referral codes: codes you make by hand for a person, a partner or a campaign.</summary>
+    ReferralCodes ReferralCodes { get; }
+
     /// <summary>Uninstalls reported by your server (push results and uninstall check requests).</summary>
     Installations Installations { get; }
 
@@ -236,6 +239,7 @@ public sealed class ClikgateClient : IClikgateClient
         Clicks = new Clicks(_core);
         KnownCustomers = new KnownCustomers(_core);
         Referrals = new Referrals(_core);
+        ReferralCodes = new ReferralCodes(_core);
         Privacy = new Privacy(_core);
         People = new People(_core);
         Installs = new Installs(_core);
@@ -293,6 +297,9 @@ public sealed class ClikgateClient : IClikgateClient
 
     /// <inheritdoc/>
     public Referrals Referrals { get; }
+
+    /// <inheritdoc/>
+    public ReferralCodes ReferralCodes { get; }
 
     /// <inheritdoc/>
     public Privacy Privacy { get; }
