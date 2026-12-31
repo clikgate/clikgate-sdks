@@ -72,20 +72,20 @@ func readConfig(env func(string) (string, bool)) (config, error) {
 		}
 	}
 	if c.listen != "" && !listenShape.MatchString(c.listen) {
-		return c, errors.New("CLIKGATE_SIGNING_LISTEN must be a host and port, for example 127.0.0.1:8080.")
+		return c, errors.New("CLIKGATE_SIGNING_LISTEN must be a host and port, for example 127.0.0.1:8080")
 	}
 	switch open := strings.ToLower(value(env, "CLIKGATE_SIGNING_LISTEN_OPEN")); open {
 	case "", "false", "0", "no":
 	case "true", "1", "yes":
 		c.listenOpen = true
 	default:
-		return c, errors.New("CLIKGATE_SIGNING_LISTEN_OPEN must be true or false.")
+		return c, errors.New("CLIKGATE_SIGNING_LISTEN_OPEN must be true or false")
 	}
 	if c.listen != "" && !c.listenOpen && !loopback(c.listen) {
-		return c, errors.New("CLIKGATE_SIGNING_LISTEN is not a loopback address (127.0.0.1, [::1] or localhost), so other machines could reach the health check and the approval review page. Use 127.0.0.1:<port>, or set CLIKGATE_SIGNING_LISTEN_OPEN=true when your own sign-in proxy or network policy is in front of it.")
+		return c, errors.New("CLIKGATE_SIGNING_LISTEN is not a loopback address (127.0.0.1, [::1] or localhost), so other machines could reach the health check and the approval review page. Use 127.0.0.1:<port>, or set CLIKGATE_SIGNING_LISTEN_OPEN=true when your own sign-in proxy or network policy is in front of it")
 	}
 	if c.logFormat != "" && c.logFormat != "text" && c.logFormat != "json" {
-		return c, errors.New("CLIKGATE_LOG_FORMAT must be text or json.")
+		return c, errors.New("CLIKGATE_LOG_FORMAT must be text or json")
 	}
 	return c, nil
 }
