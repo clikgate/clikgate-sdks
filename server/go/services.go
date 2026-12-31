@@ -73,5 +73,8 @@ type PushService struct{ c *Client }
 
 // (MessagesService, client.Messages, is in messages.go.)
 
+// ReferralCodesService manages custom referral codes (client.ReferralCodes).
+type ReferralCodesService struct{ c *Client }
+
 // WebhooksService verifies webhooks with the client's clock (client.Webhooks).
 type WebhooksService struct{ c *Client }

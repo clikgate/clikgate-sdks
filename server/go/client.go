@@ -63,6 +63,8 @@ type Client struct {
 	DiscountCodeLists *DiscountCodeListsService
 	// CustomerImports imports your existing customers and their past payments.
 	CustomerImports *CustomerImportsService
+	// ReferralCodes manages custom referral codes: codes you make by hand for a person, a partner or a campaign.
+	ReferralCodes *ReferralCodesService
 	// Installations reports what your own pushes say about app installations (uninstalls, still installed) and
 	// reads uninstall check requests.
 	Installations *InstallationsService
@@ -272,6 +274,7 @@ func New(opts ...Option) (*Client, error) {
 	c.WebsiteMessages = &WebsiteMessagesService{c: c}
 	c.DiscountCodeLists = &DiscountCodeListsService{c: c}
 	c.CustomerImports = &CustomerImportsService{c: c}
+	c.ReferralCodes = &ReferralCodesService{c: c}
 	c.Installations = &InstallationsService{c: c}
 	c.Carts = &CartsService{c: c}
 	c.Push = &PushService{c: c}

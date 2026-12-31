@@ -2,7 +2,7 @@ package main
 
 // The resource calls: links, clicks, payments, referrals, privacy, people, installs, codes, customers and
 // segments (flows, website messages, discount code lists and customer imports are in flows.go; installations and
-// carts in uninstalls.go; push sent by Clikgate in push.go).
+// carts in uninstalls.go; push sent by Clikgate in push.go; custom referral codes in referral_codes.go).
 
 import (
 	"context"
@@ -46,6 +46,9 @@ func (r *caseRun) resourceStep(ctx context.Context, call string, a map[string]an
 		return result, err, true
 	}
 	if result, err, handled = r.flowStep(ctx, call, a); handled {
+		return result, err, true
+	}
+	if result, err, handled = r.referralCodeStep(ctx, call, a); handled {
 		return result, err, true
 	}
 	if result, err, handled = r.uninstallStep(ctx, call, a); handled {
