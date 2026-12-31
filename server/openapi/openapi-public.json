@@ -123369,6 +123369,1380 @@
         "x-audience": "sdk"
       }
     },
+    "/v1/referral-codes": {
+      "post": {
+        "tags": [
+          "Referral Codes"
+        ],
+        "summary": "Create Referral Code",
+        "description": "Make a custom referral code (typed, or generated with `generate: true`) for a person, a partner or a campaign in one referral program. It follows that program's rules, works in every place the program's own codes work, and gets its own referral link and QR code.",
+        "operationId": "Create_Referral_Code_v1_referral_codes_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddReferralCodeSchema"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralCodeInfoResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "links:write"
+          ]
+        }
+      },
+      "get": {
+        "tags": [
+          "Referral Codes"
+        ],
+        "summary": "List Referral Codes",
+        "operationId": "List_Referral_Codes_v1_referral_codes_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "starting_after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Starting After"
+            }
+          },
+          {
+            "name": "ending_before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ending Before"
+            }
+          },
+          {
+            "name": "program_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Program Id"
+            }
+          },
+          {
+            "name": "origin",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "owner_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner Type"
+            }
+          },
+          {
+            "name": "referrer_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Referrer Id"
+            }
+          },
+          {
+            "name": "partner_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Partner Id"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListResponse_ReferralCodeInfoResponse_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "links:read"
+          ]
+        }
+      }
+    },
+    "/v1/referral-codes/export": {
+      "get": {
+        "tags": [
+          "Referral Codes"
+        ],
+        "summary": "Export Referral Codes",
+        "operationId": "Export_Referral_Codes_v1_referral_codes_export_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "program_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Program Id"
+            }
+          },
+          {
+            "name": "origin",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "owner_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner Type"
+            }
+          },
+          {
+            "name": "referrer_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Referrer Id"
+            }
+          },
+          {
+            "name": "partner_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Partner Id"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV",
+            "content": {
+              "text/csv": {}
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "links:read"
+          ]
+        }
+      }
+    },
+    "/v1/referral-codes/check": {
+      "post": {
+        "tags": [
+          "Referral Codes"
+        ],
+        "summary": "Check Referral Code",
+        "description": "Whether a typed code is free, with three generated suggestions when it isn't.",
+        "operationId": "Check_Referral_Code_v1_referral_codes_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckReferralCodeSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralCodeCheckResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "links:write"
+          ]
+        }
+      }
+    },
+    "/v1/referral-codes/generate": {
+      "post": {
+        "tags": [
+          "Referral Codes"
+        ],
+        "summary": "Generate Referral Code",
+        "description": "A free 8-character code without easily confused characters (0, O, 1, I, L). Nothing is saved.",
+        "operationId": "Generate_Referral_Code_v1_referral_codes_generate_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralCodeSuggestionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "links:write"
+          ]
+        }
+      }
+    },
+    "/v1/referral-codes/{code_id}": {
+      "get": {
+        "tags": [
+          "Referral Codes"
+        ],
+        "summary": "Fetch Referral Code",
+        "operationId": "Fetch_Referral_Code_v1_referral_codes__code_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "code_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralCodeInfoResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "links:read"
+          ]
+        }
+      },
+      "patch": {
+        "tags": [
+          "Referral Codes"
+        ],
+        "summary": "Update Referral Code",
+        "description": "Change the owner, limits, dates or label. The code text and program can change only before first use.",
+        "operationId": "Update_Referral_Code_v1_referral_codes__code_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "code_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateReferralCodeSchema"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralCodeInfoResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "links:write"
+          ]
+        }
+      }
+    },
+    "/v1/referral-codes/{code_id}/disable": {
+      "post": {
+        "tags": [
+          "Referral Codes"
+        ],
+        "summary": "Disable Referral Code",
+        "description": "Stops the code at once (new uses get the answer an unknown code gets). It keeps its history, is never given to anyone else, and can be re-enabled.",
+        "operationId": "Disable_Referral_Code_v1_referral_codes__code_id__disable_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "code_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralCodeInfoResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "links:write"
+          ]
+        }
+      }
+    },
+    "/v1/referral-codes/{code_id}/enable": {
+      "post": {
+        "tags": [
+          "Referral Codes"
+        ],
+        "summary": "Enable Referral Code",
+        "operationId": "Enable_Referral_Code_v1_referral_codes__code_id__enable_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "code_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralCodeInfoResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "links:write"
+          ]
+        }
+      }
+    },
     "/v1/analytics/website-to-app-banners": {
       "get": {
         "tags": [
@@ -132606,6 +133980,152 @@
           "name": "Brand"
         }
       },
+      "AddReferralCodeSchema": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "generate": {
+            "type": "boolean",
+            "title": "Generate",
+            "default": false
+          },
+          "program_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Program Id"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonOwnerSchema"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerOwnerSchema"
+              },
+              {
+                "$ref": "#/components/schemas/CampaignOwnerSchema"
+              }
+            ],
+            "title": "Owner",
+            "discriminator": {
+              "propertyName": "type",
+              "mapping": {
+                "campaign": "#/components/schemas/CampaignOwnerSchema",
+                "partner": "#/components/schemas/PartnerOwnerSchema",
+                "person": "#/components/schemas/PersonOwnerSchema"
+              }
+            }
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          },
+          "max_uses": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Uses"
+          },
+          "platforms": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "ios",
+                "android",
+                "web"
+              ]
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Platforms"
+          },
+          "countries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 250,
+            "title": "Countries"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "program_id",
+          "owner"
+        ],
+        "title": "AddReferralCodeSchema",
+        "description": "POST /v1/referral-codes: a typed `code`, or `generate: true` for an 8-character one.",
+        "example": {
+          "code": "LAGOSFAIR",
+          "countries": [
+            "NG"
+          ],
+          "label": "Lagos trade fair",
+          "max_uses": 500,
+          "owner": {
+            "name": "Lagos trade fair",
+            "type": "campaign"
+          },
+          "platforms": [
+            "ios",
+            "android"
+          ],
+          "program_id": "rpg_01JC0000000000000000000000",
+          "valid_until": "2027-02-01T00:00:00Z"
+        }
+      },
       "AddReferralProgramSchema": {
         "properties": {
           "name": {
@@ -140902,6 +142422,47 @@
         ],
         "title": "CampaignMappingListResponse"
       },
+      "CampaignOwnerSchema": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "campaign",
+            "title": "Type"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "referrer_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referrer Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "title": "CampaignOwnerSchema",
+        "description": "A campaign, with no person (radio, events, posters): a new campaign owner by name, or an existing one."
+      },
       "CampaignPerformanceResponse": {
         "properties": {
           "object": {
@@ -142461,6 +144022,25 @@
         "title": "CheckDestinationSchema",
         "example": {
           "destination_url": "https://brand.com/p/dress"
+        }
+      },
+      "CheckReferralCodeSchema": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "CheckReferralCodeSchema",
+        "example": {
+          "code": "LAGOSFAIR"
         }
       },
       "ChecklistItemSchema": {
@@ -173352,6 +174932,45 @@
         ],
         "title": "ListResponse[QuestionInfoResponse]"
       },
+      "ListResponse_ReferralCodeInfoResponse_": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "list",
+            "title": "Object",
+            "default": "list"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ReferralCodeInfoResponse"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "has_more",
+          "next_cursor"
+        ],
+        "title": "ListResponse[ReferralCodeInfoResponse]"
+      },
       "ListResponse_ReferralInfoResponse_": {
         "properties": {
           "object": {
@@ -179924,6 +181543,29 @@
         "type": "object",
         "title": "PartnerMetrics"
       },
+      "PartnerOwnerSchema": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "partner",
+            "title": "Type"
+          },
+          "partner_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Partner Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "partner_id"
+        ],
+        "title": "PartnerOwnerSchema",
+        "description": "A creator, agent or partner (credited in the partner portal)."
+      },
       "PartnerProgramInfoResponse": {
         "properties": {
           "id": {
@@ -182417,6 +184059,59 @@
           "ended_at"
         ],
         "title": "PersonLinkResponse"
+      },
+      "PersonOwnerSchema": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "person",
+            "title": "Type"
+          },
+          "referrer_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referrer Id"
+          },
+          "customer_user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer User Id"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "title": "PersonOwnerSchema",
+        "description": "A person: an existing referrer of the programme, or a new one by the business's own customer ID."
       },
       "PersonRef": {
         "properties": {
@@ -190521,6 +192216,445 @@
           "program_id"
         ],
         "title": "RedemptionCodeInfo"
+      },
+      "ReferralCodeCheckResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "referral_code_check",
+            "title": "Object",
+            "default": "referral_code_check"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "taken",
+                  "invalid"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "suggestions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Suggestions"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "available",
+          "livemode"
+        ],
+        "title": "ReferralCodeCheckResponse"
+      },
+      "ReferralCodeCreatorInfo": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id"
+        ],
+        "title": "ReferralCodeCreatorInfo"
+      },
+      "ReferralCodeInfoResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "referral_code",
+            "title": "Object",
+            "default": "referral_code"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "program",
+              "custom"
+            ],
+            "title": "Origin"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "disabled"
+            ],
+            "title": "Status"
+          },
+          "program_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Program Id"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/ReferralCodeOwnerInfo"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          },
+          "max_uses": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Uses"
+          },
+          "platforms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Platforms"
+          },
+          "countries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Countries"
+          },
+          "uses": {
+            "type": "integer",
+            "title": "Uses"
+          },
+          "first_used_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Used At"
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked"
+          },
+          "link_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link Id"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "code_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Url"
+          },
+          "qr_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qr Path"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferralCodeCreatorInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "stats": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferralCodeStats"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "origin",
+          "status",
+          "program_id",
+          "owner",
+          "label",
+          "valid_from",
+          "valid_until",
+          "max_uses",
+          "platforms",
+          "countries",
+          "uses",
+          "first_used_at",
+          "locked",
+          "link_id",
+          "url",
+          "code_url",
+          "qr_path",
+          "created_by",
+          "created_at",
+          "updated_at",
+          "livemode"
+        ],
+        "title": "ReferralCodeInfoResponse"
+      },
+      "ReferralCodeOwnerInfo": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "person",
+              "partner",
+              "campaign"
+            ],
+            "title": "Type"
+          },
+          "referrer_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referrer Id"
+          },
+          "partner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partner Id"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "referrer_id"
+        ],
+        "title": "ReferralCodeOwnerInfo"
+      },
+      "ReferralCodeRevenue": {
+        "properties": {
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "amount_minor": {
+            "type": "integer",
+            "title": "Amount Minor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "currency",
+          "amount_minor"
+        ],
+        "title": "ReferralCodeRevenue"
+      },
+      "ReferralCodeStats": {
+        "properties": {
+          "uses": {
+            "type": "integer",
+            "title": "Uses",
+            "default": 0
+          },
+          "sign_ups": {
+            "type": "integer",
+            "title": "Sign Ups",
+            "default": 0
+          },
+          "goals": {
+            "type": "integer",
+            "title": "Goals",
+            "default": 0
+          },
+          "new_paying_customers": {
+            "type": "integer",
+            "title": "New Paying Customers",
+            "default": 0
+          },
+          "confirmed_revenue": {
+            "items": {
+              "$ref": "#/components/schemas/ReferralCodeRevenue"
+            },
+            "type": "array",
+            "title": "Confirmed Revenue"
+          }
+        },
+        "type": "object",
+        "title": "ReferralCodeStats",
+        "description": "Results of the code (confirmed payments only)."
+      },
+      "ReferralCodeSuggestionResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "referral_code_suggestion",
+            "title": "Object",
+            "default": "referral_code_suggestion"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "livemode"
+        ],
+        "title": "ReferralCodeSuggestionResponse"
       },
       "ReferralErrorInfo": {
         "properties": {
@@ -213441,6 +215575,157 @@
         "title": "UpdateQrStyleSchema",
         "example": {
           "is_default": true
+        }
+      },
+      "UpdateReferralCodeSchema": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "program_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Program Id"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PersonOwnerSchema"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PartnerOwnerSchema"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CampaignOwnerSchema"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "type",
+                  "mapping": {
+                    "campaign": "#/components/schemas/CampaignOwnerSchema",
+                    "partner": "#/components/schemas/PartnerOwnerSchema",
+                    "person": "#/components/schemas/PersonOwnerSchema"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          },
+          "max_uses": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Uses"
+          },
+          "platforms": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "ios",
+                    "android",
+                    "web"
+                  ]
+                },
+                "type": "array",
+                "maxItems": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Platforms"
+          },
+          "countries": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 250
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Countries"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "UpdateReferralCodeSchema",
+        "description": "PATCH /v1/referral-codes/{id}: only what is sent changes. `code` and `program_id` only before first use.",
+        "example": {
+          "label": "Lagos trade fair, day 2",
+          "max_uses": 1000
         }
       },
       "UpdateReferralProgramSchema": {
@@ -240948,6 +243233,9 @@
       "name": "Customer imports"
     },
     {
+      "name": "Referral Codes"
+    },
+    {
       "name": "SDK protocol: Snippet",
       "description": "> **Use the Clikgate SDK instead.** These endpoints are documented for platforms we don't have an SDK for yet. The SDKs handle install IDs, retries, offline queues, consent, deep link timing and fraud checks for you; calling these endpoints yourself can count installs wrongly, miss attribution, or get your app's traffic flagged as suspicious. Use an `cg_sdk_test_*` key until your integration passes \"See it live\".\n>\n> [See the SDKs](/docs/sdks) \u00b7 [Request an SDK](/docs/sdks#request-an-sdk)",
       "x-sdk-protocol": true
@@ -241082,7 +243370,8 @@
         "Cart Signals",
         "Sending messages",
         "Discount code lists",
-        "Customer imports"
+        "Customer imports",
+        "Referral Codes"
       ]
     },
     {
