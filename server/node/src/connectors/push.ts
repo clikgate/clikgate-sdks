@@ -1,7 +1,8 @@
 // Push through Firebase Cloud Messaging and the Apple Push Notification service.
 import { createPrivateKey, sign, type KeyObject } from 'node:crypto';
 import { outcome, type SendOutcome } from '../messages/outcomes.js';
-import type { PushMessage } from '../messages/types.js';
+import { richPushData } from '../messages/rich.js';
+import type { PushMessage, RichPushData } from '../messages/types.js';
 import { at, bodyOf, byStatus, call, result, retryAfter, told, type Result } from './answers.js';
 import { deviceTokens } from './contact.js';
 import type { Seams } from './email.js';
@@ -91,6 +92,8 @@ function pushConnector(connector: string, token: RegExp, onInvalidToken: PushOpt
 
 const GONE = (status: number, code: unknown): Sent => ({ ...result(outcome.skipped('no_contact'), status, code), gone: true });
 const secondsOf = (time: string): number => Math.floor(Date.parse(time) / 1000);
+/** When a rich push is too late: the earlier of the message's end and the design's. */
+const richEnd = (expires: number, rich: RichPushData): number => (rich.expiresAt ? Math.min(expires, rich.expiresAt) : expires);
 
 /** The fields of Google's service account file that are used. */
 export interface ServiceAccount {
@@ -156,6 +159,8 @@ export function makeFcm(given: FcmOptions, seams: Seams): PushSender {
   };
 
   const ask = (device: string, message: PushMessage, bearer: string): Ask => {
+    const rich = richPushData(message);
+    if (rich !== null) return richAsk(device, message, rich, bearer);
     const { title, body, imageUrl: image, deepLink } = message.push;
     const expires = secondsOf(message.expiresAt);
     const ttl = Math.min(2_419_200, Math.max(0, Math.floor(expires - seams.now() / 1000)));
@@ -178,6 +183,23 @@ export function makeFcm(given: FcmOptions, seams: Seams): PushSender {
       }),
       timeoutMs,
     };
+  };
+
+  // A rich push (SPEC 42.3): a data message on Android when every Android device can draw it, else the plain alert
+  // there; on an iPhone always the alert with the add-on's keys
+  const richAsk = (device: string, message: PushMessage, rich: RichPushData, bearer: string): Ask => {
+    const { title, body, imageUrl: image, deepLink } = message.push;
+    const expires = richEnd(secondsOf(message.expiresAt), rich);
+    const ttl = `${Math.min(2_419_200, Math.max(0, Math.floor(expires - seams.now() / 1000)))}s`;
+    const data = { clikgate_message_id: message.id, ...(deepLink ? { deep_link: deepLink } : {}) };
+    const apns = {
+      headers: { 'apns-push-type': 'alert', 'apns-priority': '10', 'apns-expiration': String(expires), 'apns-collapse-id': rich.collapseId },
+      payload: { aps: { ...(rich.dataOnly ? { alert: { title, body } } : {}), sound: 'default', ...rich.apns.aps }, cg: rich.apns.cg },
+    };
+    const sent = rich.dataOnly
+      ? { token: device, data: { ...data, ...rich.data }, android: { priority: 'high', ttl }, apns }
+      : { token: device, notification: { title, body, ...(image ? { image } : {}) }, data, android: { priority: 'high', ttl, notification: { tag: message.id } }, apns };
+    return { method: 'POST', url, headers: { 'content-type': 'application/json', authorization: `Bearer ${bearer}` }, body: JSON.stringify({ message: sent }), timeoutMs };
   };
 
   const read = (answer: Answer, used: string): Sent => {
@@ -248,7 +270,11 @@ export function makeApns(given: ApnsOptions, seams: Seams): PushSender {
   };
 
   const send = async (device: string, message: PushMessage): Promise<Sent> => {
-    const { title, body, imageUrl, deepLink } = message.push;
+    const { title, body, deepLink } = message.push;
+    const rich = richPushData(message);
+    // A rich push (SPEC 42.4): the add-on's keys, the group as the collapse ID, no image
+    const imageUrl = rich === null ? message.push.imageUrl : null;
+    const expires = rich === null ? secondsOf(message.expiresAt) : richEnd(secondsOf(message.expiresAt), rich);
     const ask = (): Ask => ({
       method: 'POST',
       url: `https://${host}/3/device/${device}`,
@@ -257,12 +283,13 @@ export function makeApns(given: ApnsOptions, seams: Seams): PushSender {
         'apns-push-type': 'alert',
         'apns-topic': topic,
         'apns-priority': '10',
-        'apns-expiration': String(secondsOf(message.expiresAt)),
-        'apns-collapse-id': message.id,
+        'apns-expiration': String(expires),
+        'apns-collapse-id': rich === null ? message.id : rich.collapseId,
         'apns-id': uuidOf(`${message.id}\n${device}`),
       },
       body: JSON.stringify({
-        aps: { alert: { title, body }, sound: 'default', ...(imageUrl ? { 'mutable-content': 1 } : {}) },
+        aps: { alert: { title, body }, sound: 'default', ...(imageUrl ? { 'mutable-content': 1 } : {}), ...(rich === null ? {} : rich.apns.aps) },
+        ...(rich === null ? {} : { cg: rich.apns.cg }),
         clikgate_message_id: message.id,
         ...(deepLink ? { deep_link: deepLink } : {}),
         ...(imageUrl ? { image_url: imageUrl } : {}),

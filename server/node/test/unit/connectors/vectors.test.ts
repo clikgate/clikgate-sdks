@@ -84,6 +84,8 @@ function optionsOf(given: Json): Json {
 function messageOf(wire: Json): unknown {
   const channel = wire.channel as string;
   const content = Object.fromEntries(Object.entries(wire[channel] as Json).map(([name, value]) => [camel(name), value]));
+  // message.push.rich (SPEC 42.1): its fields in camelCase, its values as they are
+  if (content.rich) content.rich = Object.fromEntries(Object.entries(content.rich as Json).map(([name, value]) => [camel(name), value]));
   return { id: wire.id, customerId: wire.customer_id, livemode: wire.livemode, flowId: wire.flow_id, stepId: wire.step_id, purpose: wire.purpose, expiresAt: wire.expires_at, contact: wire.contact, channel, [channel]: content };
 }
 

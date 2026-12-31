@@ -532,4 +532,5 @@ function optOutWire(item: OptOutItem, now: number): Record<string, unknown> {
 
 export { outcome, type FailedCode, type RetryCode, type SendOutcome, type SkippedCode } from './outcomes.js';
 export type { MessagesHandler } from './route.js';
+export { richPushData } from './rich.js';
 export type * from './types.js';

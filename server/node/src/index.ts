@@ -90,6 +90,7 @@ export {
 } from './signing/index.js';
 export {
   outcome,
+  richPushData,
   type Messages,
   type MessagesOptions,
   type MessagesHandler,
@@ -110,6 +111,8 @@ export {
   type EmailContent,
   type SmsContent,
   type PushContent,
+  type RichPush,
+  type RichPushData,
   type SendOutcome,
   type SkippedCode,
   type FailedCode,

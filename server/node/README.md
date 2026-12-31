@@ -449,6 +449,23 @@ clikgate.messages.onSend('push', fcm({ serviceAccount: process.env.FIREBASE_SERV
 - Delivery news: point your provider's webhook at your own server and call `reportDelivery`. SendGrid and SES return the message's ID as `clikgate_message_id`, Brevo as `X-Mailin-custom`, Infobip as `messageId`.
 - A connector is a plain function, so you can wrap it: `onSend('sms', (message) => (message.contact.startsWith('+234') ? nigeria(message) : others(message)))`.
 
+**Rich push.** When a flow's push step uses a rich push design (a countdown, a big picture, a progress bar, a carousel, buttons), `message.push.rich` holds the design's IDs and the values your server filled for it; it is `null` for a plain push. `fcm` and `apns` send it as a rich push by themselves: Android gets a data message for the app's rich push add-on when every Android device of the person can draw it (else the plain alert), and an iPhone gets the alert with the add-on's keys. With a send function of your own, `richPushData(message)` gives what the push carries:
+
+```ts
+import { richPushData } from '@clikgate/node';
+
+clikgate.messages.onSend('push', async (message) => {
+  const data: Record<string, string> = { clikgate_message_id: message.id };
+  const rich = richPushData(message); // null for a plain push
+  if (rich) Object.assign(data, rich.data); // the add-on's fields; send Android a data message only when rich.dataOnly
+  // APNs: add rich.apns.aps to "aps", put rich.apns.cg in "cg", apns-collapse-id rich.collapseId
+  await myPushService.send(message.contact, { title: message.push.title, body: message.push.body, data });
+});
+```
+
+`message.push.title` and `body` stay the plain push, which every phone without the add-on shows. The values are the person's own: don't log them.
+
+
 **Serverless backends** use the webhook route instead. Add a webhook endpoint for `send_request.created` only, and put its secret in `CLIKGATE_WEBHOOK_SECRET` (or pass `handler({ secret })`). Call `await clikgate.messages.declare()` once per deployment. Clikgate waits 10 seconds for the answer.
 
 ```ts

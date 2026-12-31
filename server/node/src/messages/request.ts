@@ -3,6 +3,7 @@ import { inspect } from 'node:util';
 import { isUnicodeJson } from '../signing/core/request.js';
 import { isStyle, type Filler } from './fill.js';
 import type { ContentParts } from './content.js';
+import { readRich } from './rich.js';
 import type { EmailContent, Message, MessageChannel, PushContent, SmsContent, VariableStyle } from './types.js';
 
 /** @internal The channels, in the order they are named to Clikgate. */
@@ -33,6 +34,8 @@ export interface SendRequest {
   style: VariableStyle;
   variables: RequestVariable[];
   content: Record<string, string | null>;
+  /** A push's `rich` as it was sent; null without one. */
+  rich: unknown;
 }
 
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -102,6 +105,7 @@ export function readRequest(value: unknown): SendRequest | null {
     style: given.variable_style,
     variables,
     content,
+    rich: given.channel === 'push' ? (part.rich ?? null) : null,
   };
 }
 
@@ -120,7 +124,14 @@ export function filledContent(request: SendRequest, filler: Filler): EmailConten
   const one = (name: string, format: 'html' | 'text' | 'line'): string | null => (typeof c[name] === 'string' ? filler.fill(c[name] as string, format) : null);
   if (request.channel === 'sms') return { text: one('text', 'text') as string };
   if (request.channel === 'push') {
-    return { appId: c.app_id ?? null, title: one('title', 'line') as string, body: one('body', 'text') as string, imageUrl: c.image_url ?? null, deepLink: c.deep_link ?? null };
+    return {
+      appId: c.app_id ?? null,
+      title: one('title', 'line') as string,
+      body: one('body', 'text') as string,
+      imageUrl: c.image_url ?? null,
+      deepLink: c.deep_link ?? null,
+      rich: readRich(request.rich, (template) => filler.fill(template, 'line')),
+    };
   }
   const subject = one('subject', 'line') as string;
   const fromName = one('from_name', 'line');

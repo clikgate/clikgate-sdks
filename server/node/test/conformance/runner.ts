@@ -7,7 +7,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
-import { Clikgate, ClikgateError, EventType, formatValue, type DeliveryReport, type FillFormat, type FillVariable, type Message, type MessageChannel, type MessageValues, type MessageVariable, type MessagesOptions, type SendOutcome, type VariableStyle, type ReferrerLookup, type ReferralListParams, type CustomerListParams, type CustomerFilters, type SegmentKind, type ImportRow, type FlowListParams, type PeriodParams, type FlowReportParams, type WebsiteMessageCreateParams, type WebsiteMessageUpdateParams, hashForAds, installationFromRequest, installations, type ReportPushResultParams, type ClikgatePushChoice, parseInstallationHeader, type Installation, type ClikgateOptions, type ErrorContext, type GoalOptions, type PaymentConfirmParams, type PaymentHelperOptions } from '../../src/index.js';
+import { Clikgate, ClikgateError, EventType, formatValue, type DeliveryReport, type FillFormat, type FillVariable, type Message, type MessageChannel, type RichPush, type MessageValues, type MessageVariable, type MessagesOptions, type SendOutcome, type VariableStyle, type ReferrerLookup, type ReferralListParams, type CustomerListParams, type CustomerFilters, type SegmentKind, type ImportRow, type FlowListParams, type PeriodParams, type FlowReportParams, type WebsiteMessageCreateParams, type WebsiteMessageUpdateParams, hashForAds, installationFromRequest, installations, type ReportPushResultParams, type ClikgatePushChoice, parseInstallationHeader, type Installation, type ClikgateOptions, type ErrorContext, type GoalOptions, type PaymentConfirmParams, type PaymentHelperOptions } from '../../src/index.js';
 
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 interface RunnerCase {
@@ -181,13 +181,19 @@ function messagesApp(client: Clikgate, a: Record<string, unknown>): { sent: unkn
   return { sent, values_calls: calls };
 }
 
+/** message.push.rich as wire JSON (SPEC 42.1): null for a plain push. */
+function richWire(r: RichPush | null): Record<string, unknown> | null {
+  if (r === null) return null;
+  return { design_id: r.designId, version: r.version, variant: r.variant, group: r.group, template: r.template, android_data: r.androidData, values: r.values, expires_at: r.expiresAt };
+}
+
 function messageWire(m: Message): Record<string, unknown> {
   const content =
     m.channel === 'email'
       ? { subject: m.email.subject, from_name: m.email.fromName, html: m.email.html, text: m.email.text, provider_template_id: m.email.providerTemplateId, template_data: m.email.templateData, headers: m.email.headers }
       : m.channel === 'sms'
         ? m.sms
-        : { app_id: m.push.appId, title: m.push.title, body: m.push.body, image_url: m.push.imageUrl, deep_link: m.push.deepLink };
+        : { app_id: m.push.appId, title: m.push.title, body: m.push.body, image_url: m.push.imageUrl, deep_link: m.push.deepLink, rich: richWire(m.push.rich) };
   return { id: m.id, channel: m.channel, customer_id: m.customerId, livemode: m.livemode, flow_id: m.flowId, step_id: m.stepId, purpose: m.purpose, expires_at: m.expiresAt, contact: m.contact, [m.channel]: content };
 }
 

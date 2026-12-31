@@ -82,6 +82,42 @@ export interface PushContent {
   readonly body: string;
   readonly imageUrl: string | null;
   readonly deepLink: string | null;
+  /** The rich push design, for the app's rich push add-on; null for a plain push. `title` and `body` stay the plain push. */
+  readonly rich: RichPush | null;
+}
+
+/** The rich push design of a push. Its `values` are the person's own: don't log them. `richPushData(message)` gives what the push carries for it. */
+export interface RichPush {
+  /** The design's ID (`iam_…`). */
+  readonly designId: string;
+  /** The design's version, 1 or more. */
+  readonly version: number;
+  /** The A/B version this person gets (`a` to `e`), null without an A/B test. */
+  readonly variant: string | null;
+  /** The push's identity for a later clean-up (`pug_…`): the notification tag and the APNs collapse ID. */
+  readonly group: string;
+  /** `big_image`, `countdown`, `progress` or `carousel`. */
+  readonly template: string;
+  /** True when every Android device of the person can draw it: then Android gets a data message. */
+  readonly androidData: boolean;
+  /** The values the design shows, filled and shaped: `ends_at` and `progress` are numbers, the others texts. */
+  readonly values: Readonly<Record<string, number | string>>;
+  /** When the phone no longer shows the design, in Unix seconds; null without one. */
+  readonly expiresAt: number | null;
+}
+
+/** What a push carries for the app's rich push add-on: the result of `richPushData(message)`. */
+export interface RichPushData {
+  /** The add-on's data fields, every value a text: the FCM data of the push (Android's too). */
+  readonly data: Readonly<Record<string, string>>;
+  /** True: Android gets a data message (every Android device of the person can draw it). False: the plain alert. */
+  readonly dataOnly: boolean;
+  /** The keys to add to an APNs payload's `aps` (`mutable-content`, `category`, `thread-id`), and its `cg` object. */
+  readonly apns: { readonly aps: Readonly<Record<string, unknown>>; readonly cg: Readonly<Record<string, unknown>> };
+  /** The APNs collapse ID (`apns-collapse-id`): the push's group. */
+  readonly collapseId: string;
+  /** When the phone no longer shows the design, in Unix seconds; null without one. */
+  readonly expiresAt: number | null;
 }
 
 export interface EmailMessage extends MessageBase {
