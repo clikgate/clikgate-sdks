@@ -370,6 +370,24 @@ messages.connect();                                            // asks Clikgate 
 
 **Your provider.** This SDK has no ready-made provider connectors: write your own send function, as above, with your provider's client or HTTP API. It must answer `failed` when it can't tell whether the provider took the message.
 
+**Rich push.** When a flow's push step uses a rich push design (a countdown, a big picture, a progress bar, a carousel, buttons), `message.getPush().getRich()` (a `RichPush`) holds the design's IDs and the values your server filled for it; it is `null` for a plain push. `RichPush.data(message)` gives what the push carries for the app's rich push add-on:
+
+```java
+messages.onSend(MessageChannel.PUSH, message -> {
+  PushContent push = message.getPush();
+  Map<String, String> data = new HashMap<>();
+  data.put("clikgate_message_id", message.getId());
+  RichPushData rich = RichPush.data(message);                  // null for a plain push
+  if (rich != null) data.putAll(rich.getData());               // the add-on's fields; send Android a data message only when rich.isDataOnly()
+  // APNs: add rich.getAps() to "aps", put rich.getCg() in "cg", apns-collapse-id rich.getCollapseId()
+  myPushService.send(message.getContactText(), push.getTitle(), push.getBody(), data);
+  return SendOutcome.accepted();
+});
+```
+
+- **Android:** when `rich.isDataOnly()`, send a data message (no `notification`) with `rich.getData()`, so it reaches the add-on in the background; otherwise some Android device of the person can't draw it, so send the plain alert. **iPhone:** always the alert (`push.getTitle()`, `push.getBody()`), with `rich.getAps()` added to `aps` and `rich.getCg()` as `cg`. The push's end is the earlier of `message.getExpiresAt()` and `rich.getExpiresAt()` (Unix seconds, `null` without one).
+- `push.getTitle()` and `getBody()` stay the plain push, which every phone without the add-on shows. The values are your customer's own: don't log them (`toString()` of `RichPush` and `RichPushData` shows nothing).
+
 **Serverless backends** use the webhook route instead. Add a webhook endpoint for `send_request.created` only, and put its secret in `CLIKGATE_WEBHOOK_SECRET` (or give it to `handler(secret)`). Call `messages.declare()` once per deployment. Clikgate waits 10 seconds for the answer.
 
 ```java

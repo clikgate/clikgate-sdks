@@ -3,6 +3,12 @@
 All notable changes to these artifacts, which are released together. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the artifacts use [semantic versioning](https://semver.org/). Deprecations are announced at least 6 months ahead, and Java versions are dropped only after their end of life.
 
 
+## [Unreleased]
+
+### Rich push from your own server
+
+- **Added:** `message.getPush().getRich()` (`RichPush`): the rich push design of a push your server sends, with the values your server filled for it; `null` for a plain push. `RichPush.data(message)` gives the add-on's data fields, the APNs keys and the collapse ID (a `RichPushData`) for your send function. A plain push is unchanged.
+
 ## [2.7.0] - 2026-12-29
 
 ### Signing: delivery settings, ended messages and renewals

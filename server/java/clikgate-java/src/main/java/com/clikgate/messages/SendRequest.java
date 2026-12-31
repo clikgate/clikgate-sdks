@@ -34,8 +34,10 @@ final class SendRequest {
   final VariableStyle style;
   final List<FillVariable> variables;
   private final Map<String, @Nullable String> content;
+  /** A push's {@code rich} as it was sent; null without one. */
+  private final @Nullable Object rich;
 
-  private SendRequest(String id, MessageChannel<?> channel, VariableStyle style, Map<?, ?> given, long expiresMillis, List<FillVariable> variables, Map<String, @Nullable String> content) {
+  private SendRequest(String id, MessageChannel<?> channel, VariableStyle style, Map<?, ?> given, long expiresMillis, List<FillVariable> variables, Map<String, @Nullable String> content, @Nullable Object rich) {
     this.id = id;
     this.channel = channel;
     this.customerId = (String) given.get("customer_id");
@@ -48,6 +50,7 @@ final class SendRequest {
     this.style = style;
     this.variables = variables;
     this.content = content;
+    this.rich = rich;
   }
 
   private static Map<MessageChannel<?>, Map<String, Boolean>> fields() {
@@ -139,7 +142,7 @@ final class SendRequest {
       if (text == null ? field.getValue() : !(text instanceof String)) return null;
       content.put(field.getKey(), (String) text);
     }
-    return new SendRequest(id, channel, style, given, expires, variables, content);
+    return new SendRequest(id, channel, style, given, expires, variables, content, channel == MessageChannel.PUSH ? ((Map<?, ?>) part).get("rich") : null);
   }
 
   /** What the text rules read as texts. */
@@ -190,7 +193,9 @@ final class SendRequest {
     if (channel == MessageChannel.SMS) return new SmsContent(needed(filler, "text", FillFormat.TEXT));
     if (channel == MessageChannel.PUSH) {
       String title = needed(filler, "title", FillFormat.LINE);
-      return new PushContent(content.get("app_id"), title, needed(filler, "body", FillFormat.TEXT), content.get("image_url"), content.get("deep_link"));
+      String body = needed(filler, "body", FillFormat.TEXT);
+      RichPush filledRich = RichPush.read(rich, template -> filler.fill(template, FillFormat.LINE));
+      return new PushContent(content.get("app_id"), title, body, content.get("image_url"), content.get("deep_link"), filledRich);
     }
     String subject = needed(filler, "subject", FillFormat.LINE);
     String fromName = one(filler, "from_name", FillFormat.LINE);
