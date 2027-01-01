@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Facade;
  * @method static \Clikgate\Clicks clicks()
  * @method static \Clikgate\KnownCustomers knownCustomers()
  * @method static \Clikgate\Referrals referrals()
+ * @method static \Clikgate\ReferralCodes referralCodes()
  * @method static \Clikgate\Privacy privacy()
  * @method static \Clikgate\People people()
  * @method static \Clikgate\Installs installs()

@@ -4,6 +4,8 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+- **Added:** `Clikgate::referralCodes()`: custom referral codes from `clikgate/clikgate-php` (see its changelog): `create()`, `list()`, `listPage()`, `get()`, `update()`, `disable()`, `enable()`, `check()` and `suggest()`. Nothing changes in the configuration.
+
 ## [2.8.0] - 2027-01-01
 
 - **Added:** rich push from your own server, from `clikgate/clikgate-php` (see its changelog): a send function for `push` gets `$message->push->rich`, and `Clikgate\Messages\RichPush::data($message)` gives what the push carries for the app's rich push add-on. The `fcm` and `apns` connectors in `config/clikgate.php` send a rich push by themselves; no config change is needed.
