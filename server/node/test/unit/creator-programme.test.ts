@@ -143,9 +143,41 @@ test('typed reward events: asCreatorReward, asCreatorCommission, asCreator, asCr
   assert.equal(linked.asCreatorUserLink()?.external_user_id, USER_ID);
   assert.equal(linked.asCreator(), null);
   assert.equal(verify(EventType.PartnerApproved, { object: 'partner', id: PARTNER }).asCreatorUserLink(), null);
-  const milestone = verify(EventType.PartnerMilestoneReached, { object: 'partner_milestone', milestone_id: 'pml_1', program_id: PROGRAM, partner_id: PARTNER, trigger: 'goal', goal_key: null, count: 10, earning_id: 'pen_m1', livemode: true }).asCreatorMilestone();
+  const milestone = verify(EventType.PartnerMilestoneReached, { object: 'partner_milestone_award', id: 'pma_1', milestone_id: 'pml_1', program_id: PROGRAM, partner_id: PARTNER, trigger: 'goal', goal_key: null, count: 10, earning_id: 'pen_m1', reached_at: '2027-01-02T09:00:00Z', livemode: true }).asCreatorMilestone();
   assert.equal(milestone?.count, 10);
+  assert.equal(milestone?.id, 'pma_1');
   assert.equal(milestone?.milestone_id, 'pml_1');
+  assert.equal(milestone?.reached_at, '2027-01-02T09:00:00Z');
   assert.equal(EventType.PartnerRewardDeliveryOverdue, 'partner_reward.delivery_overdue');
   assert.equal(EventType.PartnerEarningHoldExtended, 'partner_earning.hold_extended');
+});
+
+test('creatorProgramme settings, milestones, linked user and statement adjustments: paths, methods and bodies', async () => {
+  const settings = { object: 'partner_decision_settings', program_id: PROGRAM, decision_mode: 'business', decision_timeout_days: 14, decision_timeout_action: 'reject', delivery_overdue_hours: 72, livemode: true };
+  const list = { object: 'list', data: [] };
+  const { calls, fetchLike } = capture([
+    { status: 200, json: settings }, { status: 200, json: settings }, { status: 200, json: list }, { status: 200, json: list },
+    { status: 200, json: { object: 'partner_user_link', partner_id: PARTNER, program_id: PROGRAM, linked: false, external_user_id: null, linked_at: null, livemode: true } },
+    { status: 200, json: list },
+  ]);
+  const c = client(fetchLike);
+  assert.equal((await c.creatorProgramme.getDecisionSettings(PROGRAM)).decision_mode, 'business');
+  await c.creatorProgramme.updateDecisionSettings(PROGRAM, { decisionMode: 'business', decisionTimeoutDays: 14 });
+  await c.creatorProgramme.getMilestones(PROGRAM);
+  await c.creatorProgramme.updateMilestones(PROGRAM, [{ trigger: 'paid_order', count: 10, amount_minor: 1000000 }]);
+  assert.equal((await c.creatorProgramme.getLinkedUser(PROGRAM, PARTNER)).linked, false);
+  await c.creatorProgramme.listStatementAdjustments(PROGRAM, PARTNER, '2026-12');
+  assert.deepEqual(calls.map((x) => `${x.method} ${new URL(x.url).pathname}`), [
+    `GET /v1/partner-programs/${PROGRAM}/decision-settings`,
+    `PUT /v1/partner-programs/${PROGRAM}/decision-settings`,
+    `GET /v1/partner-programs/${PROGRAM}/milestones`,
+    `PUT /v1/partner-programs/${PROGRAM}/milestones`,
+    `GET /v1/partner-programs/${PROGRAM}/partners/${PARTNER}/external-user`,
+    `GET /v1/partner-programs/${PROGRAM}/statements/2026-12/partners/${PARTNER}/adjustments`,
+  ]);
+  assert.deepEqual(JSON.parse(calls[1]!.body), { decision_mode: 'business', decision_timeout_days: 14 });
+  assert.deepEqual(JSON.parse(calls[3]!.body), { milestones: [{ trigger: 'paid_order', count: 10, amount_minor: 1000000 }] });
+  await assert.rejects(c.creatorProgramme.updateMilestones(PROGRAM, undefined as never), (e: unknown) => e instanceof InvalidRequestError && e.param === 'milestones');
+  await assert.rejects(c.creatorProgramme.listStatementAdjustments(PROGRAM, PARTNER, ''), (e: unknown) => e instanceof InvalidRequestError && e.param === 'month');
+  assert.equal(calls.length, 6);
 });

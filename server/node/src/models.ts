@@ -1784,6 +1784,8 @@ export interface CreatorEarning {
   id: string;
   program_id: string;
   partner_id: string;
+  /** The creator's name. */
+  partner_display_name?: string | null;
   /** `rule`, `bonus`, `deduction`, `clawback`, `milestone`, … */
   kind: string;
   status: string;
@@ -1875,6 +1877,65 @@ export interface CreatorStatementAdjustment {
   currency: string | null;
   created_at: string;
   livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** A creator's statement adjustments for one month (`object: "list"`, not paged). */
+export interface CreatorStatementAdjustmentList {
+  object: 'list';
+  data: CreatorStatementAdjustment[];
+  [key: string]: unknown;
+}
+
+/** A programme's decision settings (`object: "partner_decision_settings"`). */
+export interface CreatorDecisionSettings {
+  object: 'partner_decision_settings';
+  program_id: string;
+  /** `manual`, `automatic` or `business`. */
+  decision_mode: string;
+  decision_timeout_days: number;
+  /** `keep_waiting`, `approve` or `reject`. */
+  decision_timeout_action: string;
+  delivery_overdue_hours: number;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** A milestone's reward beyond cash. */
+export interface CreatorMilestoneReward {
+  /** `in_app` or `gift`. */
+  type: string;
+  label: string;
+  reward_key?: string | null;
+  quantity?: number | null;
+  value_minor?: number | null;
+  /** `server` or `manual`. */
+  delivery?: string | null;
+  [key: string]: unknown;
+}
+
+/** A milestone setting (`object: "partner_milestone"`): after `count` approved actions, give its reward once. */
+export interface CreatorMilestoneSetting {
+  object: 'partner_milestone';
+  /** `pml_…` */
+  id: string;
+  program_id: string;
+  trigger: string;
+  goal_key: string | null;
+  count: number;
+  /** Money, else null. */
+  amount_minor: number | null;
+  /** A reward beyond cash, else null. */
+  reward: CreatorMilestoneReward | null;
+  created_at: string;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** A programme's milestones (`object: "list"`). */
+export interface CreatorMilestoneList {
+  object: 'list';
+  data: CreatorMilestoneSetting[];
   [key: string]: unknown;
 }
 
@@ -1997,9 +2058,11 @@ export interface CreatorCommission extends CreatorDecisionFields {
   approved_at?: string | null;
 }
 
-/** A milestone a creator reached (`partner_milestone.reached`, `object: "partner_milestone"`). */
+/** A milestone award (`partner_milestone.reached`, `object: "partner_milestone_award"`). */
 export interface CreatorMilestone {
-  object: 'partner_milestone';
+  object: 'partner_milestone_award';
+  /** The award, `pma_…` */
+  id: string;
   /** `pml_…` */
   milestone_id: string;
   program_id: string;
@@ -2010,6 +2073,7 @@ export interface CreatorMilestone {
   count: number;
   /** The milestone reward's earning. */
   earning_id: string | null;
+  reached_at: string;
   livemode: boolean;
   [key: string]: unknown;
 }
