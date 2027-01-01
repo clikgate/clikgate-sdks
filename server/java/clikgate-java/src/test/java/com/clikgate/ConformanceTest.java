@@ -720,6 +720,8 @@ class ConformanceTest {
         return ev.asCreator();
       case "creator_milestone":
         return ev.asCreatorMilestone();
+      case "creator_user_link":
+        return ev.asCreatorUserLink();
       default:
         throw new IllegalStateException("runner: unknown accessor " + as);
     }

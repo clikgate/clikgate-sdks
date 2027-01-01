@@ -407,7 +407,7 @@ public sealed class ServerSdkConfig(JsonObject? raw) : WireObject(raw)
 
 /// <summary>
 /// A webhook event. Read <c>data.object</c> typed with <see cref="AsReferral"/>, <see cref="AsReferrer"/>,
-/// <see cref="AsGoalEvent"/>, <see cref="AsInstall"/>, <see cref="AsPayment"/>, <see cref="AsConversion"/>, <see cref="AsDeviceChange"/>, <see cref="AsAlreadyReferred"/>, <see cref="AsCustomerStatusChange"/>, <see cref="AsSegmentMembership"/>, <see cref="AsFlowEntry"/>, <see cref="AsFlowConversion"/>, <see cref="AsFlowStepFailure"/>, <see cref="AsFlowAction"/>, <see cref="AsUninstallCheckRequest"/>, <see cref="AsPushCredential"/>, <see cref="AsSendRequestFailure"/>, <see cref="AsCreatorReward"/>, <see cref="AsCreatorCommission"/>, <see cref="AsCreator"/> or <see cref="AsCreatorMilestone"/>: each returns
+/// <see cref="AsGoalEvent"/>, <see cref="AsInstall"/>, <see cref="AsPayment"/>, <see cref="AsConversion"/>, <see cref="AsDeviceChange"/>, <see cref="AsAlreadyReferred"/>, <see cref="AsCustomerStatusChange"/>, <see cref="AsSegmentMembership"/>, <see cref="AsFlowEntry"/>, <see cref="AsFlowConversion"/>, <see cref="AsFlowStepFailure"/>, <see cref="AsFlowAction"/>, <see cref="AsUninstallCheckRequest"/>, <see cref="AsPushCredential"/>, <see cref="AsSendRequestFailure"/>, <see cref="AsCreatorReward"/>, <see cref="AsCreatorCommission"/>, <see cref="AsCreator"/>, <see cref="AsCreatorUserLink"/> or <see cref="AsCreatorMilestone"/>: each returns
 /// null when the event's type belongs to another family (or <c>data.object</c> isn't an object), like the <c>as</c> operator.
 /// </summary>
 /// <example><code>
@@ -510,8 +510,13 @@ public sealed class WebhookEvent(JsonObject? raw) : WireObject(raw)
     /// <summary>The earning of a <c>partner_earning.*</c> event (<c>decision_needed</c>, <c>hold_extended</c>, <c>rejected</c>, …). Null for any other event type.</summary>
     public CreatorCommission? AsCreatorCommission() => Typed("partner_earning.", o => new CreatorCommission(o));
 
-    /// <summary>The creator of a <c>partner.*</c> event (<c>user_linked</c>, <c>user_unlinked</c>, …), with the fields the event carries. Never matches <c>partner_reward.*</c> or <c>partner_earning.*</c>. Null for any other event type.</summary>
-    public Creator? AsCreator() => Typed("partner.", o => new Creator(o));
+    /// <summary>The creator of a <c>partner.*</c> event (<c>approved</c>, …), with the fields the event carries. Never matches <c>partner_reward.*</c>, <c>partner_earning.*</c> or the user link events (use <see cref="AsCreatorUserLink"/>). Null for any other event type.</summary>
+    public Creator? AsCreator() => IsUserLink ? null : Typed("partner.", o => new Creator(o));
+
+    /// <summary>The creator's link to the business's own user, for <c>partner.user_linked</c> and <c>partner.user_unlinked</c> exactly (<c>external_user_id</c> is null on unlink). Null for any other event type.</summary>
+    public CreatorUserLink? AsCreatorUserLink() => IsUserLink ? Typed("partner.", o => new CreatorUserLink(o)) : null;
+
+    private bool IsUserLink => Type is "partner.user_linked" or "partner.user_unlinked";
 
     /// <summary>The milestone award of a <c>partner_milestone.*</c> event (<c>reached</c>). Null for any other event type.</summary>
     public CreatorMilestone? AsCreatorMilestone() => Typed("partner_milestone.", o => new CreatorMilestone(o));

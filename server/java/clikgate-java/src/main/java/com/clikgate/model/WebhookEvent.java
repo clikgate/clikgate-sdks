@@ -12,8 +12,9 @@ import org.jspecify.annotations.Nullable;
  * {@link #asCustomerStatusChange()}, {@link #asSegmentMembership()}, {@link #asFlowEntry()}, {@link #asFlowConversion()}
  * {@link #asFlowStepFailure()}, {@link #asFlowAction()}, {@link #asUninstallCheckRequest()},
  * {@link #asPushCredential()}, {@link #asSendRequestFailure()}, {@link #asCreatorReward()},
- * {@link #asCreatorCommission()}, {@link #asCreator()} or {@link #asCreatorMilestone()}. Each one returns null when the event's
- * type belongs to another family (or {@code data.object} isn't an object), never a wrong object.
+ * {@link #asCreatorCommission()}, {@link #asCreator()}, {@link #asCreatorUserLink()} or
+ * {@link #asCreatorMilestone()}. Each one returns null when the event's type belongs to another family (or
+ * {@code data.object} isn't an object), never a wrong object.
  *
  * <pre>{@code
  * WebhookEvent event = Webhooks.verify(body, signature, secret);
@@ -245,11 +246,28 @@ public final class WebhookEvent extends WireObject {
   }
 
   /**
-   * The creator of a {@code partner.*} event ({@code user_linked}, {@code user_unlinked}, …), with the fields the
-   * event carries. Never matches {@code partner_reward.*} or {@code partner_earning.*}. Null for any other event type.
+   * The creator of a {@code partner.*} event ({@code approved}, …), with the fields the event carries. Never matches
+   * {@code partner_reward.*}, {@code partner_earning.*} or the user link events (use {@link #asCreatorUserLink()}).
+   * Null for any other event type.
    */
   public @Nullable Creator asCreator() {
+    if (isUserLink()) {
+      return null;
+    }
     return typed("partner.", Creator::new);
+  }
+
+  /**
+   * The creator's link to the business's own user, for {@code partner.user_linked} and {@code partner.user_unlinked}
+   * exactly ({@code external_user_id} is null on unlink). Null for any other event type.
+   */
+  public @Nullable CreatorUserLink asCreatorUserLink() {
+    return isUserLink() ? typed("partner.", CreatorUserLink::new) : null;
+  }
+
+  private boolean isUserLink() {
+    String type = getType();
+    return "partner.user_linked".equals(type) || "partner.user_unlinked".equals(type);
   }
 
   /** The milestone award of a {@code partner_milestone.*} event ({@code reached}). Null for any other event type. */

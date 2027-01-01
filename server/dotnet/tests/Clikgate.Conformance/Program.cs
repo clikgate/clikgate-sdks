@@ -500,6 +500,7 @@ internal static class Program
         "creator_commission" => ev.AsCreatorCommission(),
         "creator" => ev.AsCreator(),
         "creator_milestone" => ev.AsCreatorMilestone(),
+        "creator_user_link" => ev.AsCreatorUserLink(),
         _ => throw new InvalidOperationException("runner: unknown accessor " + accessor),
     };
 

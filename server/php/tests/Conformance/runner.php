@@ -823,6 +823,7 @@ function runCase(string $base, array $c): array
                         'creator_commission' => $event->asCreatorCommission(),
                         'creator' => $event->asCreator(),
                         'creator_milestone' => $event->asCreatorMilestone(),
+                        'creator_user_link' => $event->asCreatorUserLink(),
                     };
                 })(),
                 'webhooks.event_types' => (static function (): array {
