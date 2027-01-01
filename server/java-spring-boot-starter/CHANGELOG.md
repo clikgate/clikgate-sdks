@@ -4,6 +4,8 @@ All notable changes to these artifacts, which are released together. The format 
 
 ## [Unreleased]
 
+- **Added:** `creatorProgramme()` on the `Clikgate` bean.
+
 ## [2.8.0] - 2027-01-01
 
 - Add `referralCodes()` to the `Clikgate` bean for custom referral codes. Customer IDs and display names are never logged.

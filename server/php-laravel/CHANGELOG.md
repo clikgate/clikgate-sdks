@@ -4,6 +4,8 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+- **Added:** `Clikgate::creatorProgramme()`. No config change.
+
 ## [2.8.0] - 2027-01-01
 
 - Add `Clikgate::referralCodes()` for custom referral codes (see the `clikgate/clikgate-php` changelog).

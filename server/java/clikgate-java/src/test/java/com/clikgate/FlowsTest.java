@@ -290,7 +290,7 @@ class FlowsTest {
     assertEquals("no_contact", unsent.getCode());
     assertNull(unsent.getCustomerId());
     assertNull(event(EventType.SEND_REQUEST_CREATED, "{\"object\":\"send_request\"}").asSendRequestFailure());
-    assertEquals(112, EventType.ALL.size());
+    assertEquals(121, EventType.ALL.size());
     assertTrue(EventType.ALL.containsAll(Arrays.asList("flow.action", "flow.converted", "flow.entered", "flow.exited", "flow.step_failed")));
   }
 

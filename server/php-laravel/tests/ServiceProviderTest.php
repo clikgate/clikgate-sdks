@@ -313,6 +313,7 @@ final class ServiceProviderTest extends TestCase
     {
         self::assertInstanceOf(\Clikgate\Referrals::class, Clikgate::referrals());
         self::assertInstanceOf(\Clikgate\ReferralCodes::class, Clikgate::referralCodes());
+        self::assertInstanceOf(\Clikgate\CreatorProgramme::class, Clikgate::creatorProgramme());
         self::assertInstanceOf(\Clikgate\Privacy::class, Clikgate::privacy());
         self::assertInstanceOf(\Clikgate\People::class, Clikgate::people());
         self::assertInstanceOf(\Clikgate\Installs::class, Clikgate::installs());

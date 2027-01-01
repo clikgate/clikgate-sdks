@@ -66,6 +66,7 @@ public final class Clikgate implements AutoCloseable {
   private final KnownCustomers knownCustomers;
   private final Referrals referrals;
   private final ReferralCodes referralCodes;
+  private final CreatorProgramme creatorProgramme;
   private final Privacy privacy;
   private final People people;
   private final Customers customers;
@@ -188,6 +189,7 @@ public final class Clikgate implements AutoCloseable {
     this.knownCustomers = new KnownCustomers(core);
     this.referrals = new Referrals(core);
     this.referralCodes = new ReferralCodes(core);
+    this.creatorProgramme = new CreatorProgramme(core);
     this.privacy = new Privacy(core);
     this.people = new People(core);
     this.customers = new Customers(core);
@@ -290,6 +292,16 @@ public final class Clikgate implements AutoCloseable {
    */
   public ReferralCodes referralCodes() {
     return referralCodes;
+  }
+
+  /**
+   * Your creator programme: {@code listEarnings}, {@code listCreators}, {@code getCreator}, {@code addCreator},
+   * {@code approve}, {@code reject}, {@code hold}, {@code reverse}, reward delivery ({@code markDelivered},
+   * {@code markDeliveryFailed}, {@code retryDelivery}, {@code markGiven}), {@code linkUser}, {@code unlinkUser},
+   * {@code addStatementAdjustment} and {@code createTestReward}.
+   */
+  public CreatorProgramme creatorProgramme() {
+    return creatorProgramme;
   }
 
   /** Privacy requests: {@code createRequest} and {@code getRequest}. */

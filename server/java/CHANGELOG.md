@@ -5,6 +5,12 @@ All notable changes to these artifacts, which are released together. The format 
 
 ## [Unreleased]
 
+### Creator programme
+
+- **Added:** `clikgate.creatorProgramme()` to approve, reject, hold and reverse creator earnings, confirm in-app rewards, link creators to your app's users and add statement notes. Also lists earnings and creators.
+- **Added:** `RejectReason` and `DeliveryFailReason` constants, the parameter builders and the `Creator…` models.
+- **Added:** `asCreatorReward()`, `asCreatorCommission()`, `asCreator()` and `asCreatorMilestone()` on webhook events, plus nine new `EventType` constants.
+
 ## [2.8.0] - 2027-01-01
 
 ### Added

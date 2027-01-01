@@ -352,6 +352,33 @@ public final class EventType {
   /** {@code partner_payout.paid} */
   public static final String PARTNER_PAYOUT_PAID = "partner_payout.paid";
 
+  /** {@code partner.user_linked} */
+  public static final String PARTNER_USER_LINKED = "partner.user_linked";
+
+  /** {@code partner.user_unlinked} */
+  public static final String PARTNER_USER_UNLINKED = "partner.user_unlinked";
+
+  /** {@code partner_earning.decision_needed} */
+  public static final String PARTNER_EARNING_DECISION_NEEDED = "partner_earning.decision_needed";
+
+  /** {@code partner_earning.hold_extended} */
+  public static final String PARTNER_EARNING_HOLD_EXTENDED = "partner_earning.hold_extended";
+
+  /** {@code partner_earning.rejected} */
+  public static final String PARTNER_EARNING_REJECTED = "partner_earning.rejected";
+
+  /** {@code partner_milestone.reached} */
+  public static final String PARTNER_MILESTONE_REACHED = "partner_milestone.reached";
+
+  /** {@code partner_reward.delivery_requested} */
+  public static final String PARTNER_REWARD_DELIVERY_REQUESTED = "partner_reward.delivery_requested";
+
+  /** {@code partner_reward.delivery_failed} */
+  public static final String PARTNER_REWARD_DELIVERY_FAILED = "partner_reward.delivery_failed";
+
+  /** {@code partner_reward.delivery_overdue} */
+  public static final String PARTNER_REWARD_DELIVERY_OVERDUE = "partner_reward.delivery_overdue";
+
   /** {@code ab_test.likely_winner} */
   public static final String AB_TEST_LIKELY_WINNER = "ab_test.likely_winner";
 
@@ -475,6 +502,15 @@ public final class EventType {
                   PARTNER_APPROVED,
                   PARTNER_EARNING_APPROVED,
                   PARTNER_PAYOUT_PAID,
+                  PARTNER_USER_LINKED,
+                  PARTNER_USER_UNLINKED,
+                  PARTNER_EARNING_DECISION_NEEDED,
+                  PARTNER_EARNING_HOLD_EXTENDED,
+                  PARTNER_EARNING_REJECTED,
+                  PARTNER_MILESTONE_REACHED,
+                  PARTNER_REWARD_DELIVERY_REQUESTED,
+                  PARTNER_REWARD_DELIVERY_FAILED,
+                  PARTNER_REWARD_DELIVERY_OVERDUE,
                   AB_TEST_LIKELY_WINNER,
                   CLICK_CREATED,
                   FUNNEL_STUCK)));

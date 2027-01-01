@@ -290,7 +290,7 @@ final class FlowsTest extends TestCase
         self::assertSame('no_contact', $unsent->code);
         self::assertNull($unsent->customerId);
         self::assertNull($verify(EventType::SendRequestCreated, ['object' => 'send_request', 'id' => 'srq_1'])->asSendRequestFailure());
-        self::assertCount(112, EventType::all());
+        self::assertCount(121, EventType::all());
     }
 
     public function testFlowActionEventIsTyped(): void

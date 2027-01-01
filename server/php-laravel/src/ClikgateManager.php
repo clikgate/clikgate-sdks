@@ -10,6 +10,7 @@ use Clikgate\Clicks;
 use Clikgate\Clikgate as Client;
 use Clikgate\Codes;
 use Clikgate\Conversions;
+use Clikgate\CreatorProgramme;
 use Clikgate\CustomerImports;
 use Clikgate\Customers;
 use Clikgate\DiscountCodeLists;
@@ -151,6 +152,19 @@ final class ClikgateManager
     public function referralCodes(): ReferralCodes
     {
         return $this->client()->referralCodes;
+    }
+
+    /**
+     * Creator programme: earnings and creators, `approve()`, `reject()`, `hold()`, `reverse()`, reward delivery, user
+     * links and statement adjustments.
+     *
+     * ```php
+     * Clikgate::creatorProgramme()->reject($programId, $earningId, ['reasonCode' => 'not_eligible', 'note' => 'KYC not passed']);
+     * ```
+     */
+    public function creatorProgramme(): CreatorProgramme
+    {
+        return $this->client()->creatorProgramme;
     }
 
     /** Privacy requests: `createRequest()`, `getRequest()`. */

@@ -75,6 +75,8 @@ final class Clikgate
     public readonly Referrals $referrals;
     /** Custom referral codes: `create()`, `list()`, `listPage()`, `get()`, `update()`, `disable()`, `enable()`, `check()`, `suggest()`. */
     public readonly ReferralCodes $referralCodes;
+    /** Creator programme: earnings and creators, `approve()`, `reject()`, `hold()`, `reverse()`, reward delivery, user links and statement adjustments. */
+    public readonly CreatorProgramme $creatorProgramme;
     /** Privacy requests: `createRequest()`, `getRequest()`. */
     public readonly Privacy $privacy;
     /** People: `get()`, `search()`, `setLabel()`. */
@@ -202,6 +204,7 @@ final class Clikgate
         $this->knownCustomers = new KnownCustomers($this->core);
         $this->referrals = new Referrals($this->core);
         $this->referralCodes = new ReferralCodes($this->core);
+        $this->creatorProgramme = new CreatorProgramme($this->core);
         $this->privacy = new Privacy($this->core);
         $this->people = new People($this->core);
         $this->installs = new Installs($this->core);

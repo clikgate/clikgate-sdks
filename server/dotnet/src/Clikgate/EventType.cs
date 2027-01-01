@@ -330,6 +330,33 @@ public static class EventType
     /// <summary><c>partner_payout.paid</c></summary>
     public const string PARTNER_PAYOUT_PAID = "partner_payout.paid";
 
+    /// <summary><c>partner.user_linked</c></summary>
+    public const string PARTNER_USER_LINKED = "partner.user_linked";
+
+    /// <summary><c>partner.user_unlinked</c></summary>
+    public const string PARTNER_USER_UNLINKED = "partner.user_unlinked";
+
+    /// <summary><c>partner_earning.decision_needed</c></summary>
+    public const string PARTNER_EARNING_DECISION_NEEDED = "partner_earning.decision_needed";
+
+    /// <summary><c>partner_earning.hold_extended</c></summary>
+    public const string PARTNER_EARNING_HOLD_EXTENDED = "partner_earning.hold_extended";
+
+    /// <summary><c>partner_earning.rejected</c></summary>
+    public const string PARTNER_EARNING_REJECTED = "partner_earning.rejected";
+
+    /// <summary><c>partner_milestone.reached</c></summary>
+    public const string PARTNER_MILESTONE_REACHED = "partner_milestone.reached";
+
+    /// <summary><c>partner_reward.delivery_requested</c></summary>
+    public const string PARTNER_REWARD_DELIVERY_REQUESTED = "partner_reward.delivery_requested";
+
+    /// <summary><c>partner_reward.delivery_failed</c></summary>
+    public const string PARTNER_REWARD_DELIVERY_FAILED = "partner_reward.delivery_failed";
+
+    /// <summary><c>partner_reward.delivery_overdue</c></summary>
+    public const string PARTNER_REWARD_DELIVERY_OVERDUE = "partner_reward.delivery_overdue";
+
     /// <summary><c>ab_test.likely_winner</c></summary>
     public const string AB_TEST_LIKELY_WINNER = "ab_test.likely_winner";
 
@@ -461,6 +488,15 @@ public static class EventType
         PARTNER_APPROVED,
         PARTNER_EARNING_APPROVED,
         PARTNER_PAYOUT_PAID,
+        PARTNER_USER_LINKED,
+        PARTNER_USER_UNLINKED,
+        PARTNER_EARNING_DECISION_NEEDED,
+        PARTNER_EARNING_HOLD_EXTENDED,
+        PARTNER_EARNING_REJECTED,
+        PARTNER_MILESTONE_REACHED,
+        PARTNER_REWARD_DELIVERY_REQUESTED,
+        PARTNER_REWARD_DELIVERY_FAILED,
+        PARTNER_REWARD_DELIVERY_OVERDUE,
         AB_TEST_LIKELY_WINNER,
         CLICK_CREATED,
         FUNNEL_STUCK,
