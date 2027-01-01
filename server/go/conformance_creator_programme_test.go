@@ -16,6 +16,8 @@ func init() {
 		"creator_programme.mark_delivered", "creator_programme.mark_delivery_failed", "creator_programme.retry_delivery",
 		"creator_programme.mark_given", "creator_programme.link_user", "creator_programme.unlink_user",
 		"creator_programme.add_statement_adjustment", "creator_programme.create_test_reward", "creator_programme.reason_codes",
+		"creator_programme.get_linked_user", "creator_programme.list_statement_adjustments", "creator_programme.get_decision_settings",
+		"creator_programme.update_decision_settings", "creator_programme.get_milestones", "creator_programme.update_milestones",
 	} {
 		harnessCalls[call] = true
 	}
@@ -29,6 +31,29 @@ func harnessInt64(q map[string]any, k string) *int64 {
 	}
 	v, _ := n.Int64()
 	return &v
+}
+
+// harnessIntPtr reads an optional integer as *int (nil when absent or null).
+func harnessIntPtr(q map[string]any, k string) *int {
+	v := harnessInt64(q, k)
+	if v == nil {
+		return nil
+	}
+	n := int(*v)
+	return &n
+}
+
+// harnessMilestones decodes the case's milestones (wire form) into CreatorMilestoneInput values.
+func harnessMilestones(a map[string]any) ([]CreatorMilestoneInput, error) {
+	if a["milestones"] == nil {
+		return nil, nil
+	}
+	raw, err := json.Marshal(a["milestones"])
+	if err != nil {
+		return nil, err
+	}
+	out := []CreatorMilestoneInput{}
+	return out, json.Unmarshal(raw, &out)
 }
 
 // creatorProgrammeStep runs creator_programme.*.
@@ -91,6 +116,24 @@ func (r *run) creatorProgrammeStep(ctx context.Context, call string, a map[strin
 			AmountMinor: harnessInt64(q, "amount_minor")}, ro...))
 	case "creator_programme.create_test_reward":
 		result, err = nilIfEmpty(cp.CreateTestReward(ctx, pid, ro...))
+	case "creator_programme.get_linked_user":
+		result, err = nilIfEmpty(cp.GetLinkedUser(ctx, pid, prt, ro...))
+	case "creator_programme.list_statement_adjustments":
+		result, err = nilIfEmpty(cp.ListStatementAdjustments(ctx, pid, prt, str(a, "month"), ro...))
+	case "creator_programme.get_decision_settings":
+		result, err = nilIfEmpty(cp.GetDecisionSettings(ctx, pid, ro...))
+	case "creator_programme.update_decision_settings":
+		result, err = nilIfEmpty(cp.UpdateDecisionSettings(ctx, pid, CreatorDecisionSettingsParams{DecisionMode: str(q, "decision_mode"),
+			DecisionTimeoutDays: harnessIntPtr(q, "decision_timeout_days"), DecisionTimeoutAction: str(q, "decision_timeout_action"),
+			DeliveryOverdueHours: harnessIntPtr(q, "delivery_overdue_hours")}, ro...))
+	case "creator_programme.get_milestones":
+		result, err = nilIfEmpty(cp.GetMilestones(ctx, pid, ro...))
+	case "creator_programme.update_milestones":
+		ms, decodeErr := harnessMilestones(a)
+		if decodeErr != nil {
+			return nil, decodeErr, true
+		}
+		result, err = nilIfEmpty(cp.UpdateMilestones(ctx, pid, ms, ro...))
 	case "creator_programme.reason_codes":
 		result = map[string]any{"reject": stringsToAny(RejectReasons()), "delivery_failed": stringsToAny(DeliveryFailReasons())}
 	default:

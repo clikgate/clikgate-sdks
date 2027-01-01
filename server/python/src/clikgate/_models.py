@@ -152,7 +152,13 @@ __all__ = [
     "CreatorContact",
     "CreatorEarning",
     "CreatorEarningPage",
+    "CreatorDecisionSettings",
     "CreatorMilestone",
+    "CreatorMilestoneInput",
+    "CreatorMilestoneList",
+    "CreatorMilestoneReward",
+    "CreatorMilestoneSetting",
+    "CreatorStatementAdjustmentList",
     "CreatorDecisionFields",
     "CreatorPage",
     "CreatorReward",
@@ -2057,6 +2063,8 @@ class CreatorEarning(TypedDict, total=False):
     id: str
     program_id: str
     partner_id: str
+    #: The creator's name.
+    partner_display_name: Optional[str]
     #: ``rule``, ``bonus``, ``deduction``, ``clawback``, ``milestone``, …
     kind: str
     status: str
@@ -2268,9 +2276,11 @@ class CreatorCommission(CreatorDecisionFields, total=False):
 
 
 class CreatorMilestone(TypedDict, total=False):
-    """A milestone a creator reached (``partner_milestone.reached``, ``object: "partner_milestone"``)."""
+    """A milestone award (``partner_milestone.reached``, ``object: "partner_milestone_award"``)."""
 
-    object: Literal["partner_milestone"]
+    object: Literal["partner_milestone_award"]
+    #: The award, ``pma_…``.
+    id: str
     milestone_id: str
     program_id: str
     partner_id: str
@@ -2280,4 +2290,75 @@ class CreatorMilestone(TypedDict, total=False):
     count: int
     #: The milestone reward's earning.
     earning_id: Optional[str]
+    reached_at: str
     livemode: bool
+
+
+class CreatorStatementAdjustmentList(TypedDict, total=False):
+    """A creator's statement adjustments for one month (``object: "list"``, not paged)."""
+
+    object: Literal["list"]
+    data: List[CreatorStatementAdjustment]
+
+
+class CreatorDecisionSettings(TypedDict, total=False):
+    """A programme's decision settings (``object: "partner_decision_settings"``)."""
+
+    object: Literal["partner_decision_settings"]
+    program_id: str
+    #: ``manual``, ``automatic`` or ``business``.
+    decision_mode: str
+    decision_timeout_days: int
+    #: ``keep_waiting``, ``approve`` or ``reject``.
+    decision_timeout_action: str
+    delivery_overdue_hours: int
+    livemode: bool
+
+
+class CreatorMilestoneReward(TypedDict, total=False):
+    """A milestone's reward beyond cash (``type``: ``in_app`` or ``gift``); also the input form."""
+
+    type: str
+    label: str
+    reward_key: Optional[str]
+    quantity: Optional[int]
+    #: For your cost reports only.
+    value_minor: Optional[int]
+    #: ``server`` or ``manual``.
+    delivery: Optional[str]
+
+
+class CreatorMilestoneSetting(TypedDict, total=False):
+    """A milestone setting (``object: "partner_milestone"``): after ``count`` approved actions, give its reward once."""
+
+    object: Literal["partner_milestone"]
+    id: str
+    program_id: str
+    trigger: str
+    goal_key: Optional[str]
+    count: int
+    #: Money, else ``None``.
+    amount_minor: Optional[int]
+    #: A reward beyond cash, else ``None``.
+    reward: Optional[CreatorMilestoneReward]
+    created_at: str
+    livemode: bool
+
+
+class CreatorMilestoneList(TypedDict, total=False):
+    """A programme's milestones (``object: "list"``)."""
+
+    object: Literal["list"]
+    data: List[CreatorMilestoneSetting]
+
+
+class CreatorMilestoneInput(TypedDict, total=False):
+    """One milestone for ``update_milestones`` (wire form): ``trigger`` and ``count``, ``goal_key`` for a goal
+    trigger, and ``amount_minor`` (money) or ``reward``. ``id`` keeps an unchanged milestone."""
+
+    id: str
+    trigger: str
+    goal_key: str
+    count: int
+    amount_minor: int
+    reward: CreatorMilestoneReward

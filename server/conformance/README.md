@@ -250,6 +250,11 @@ The `messages.*` calls, and the application a `messages.poll` or `messages.webho
 | `creator_programme.mark_delivery_failed` | `program_id`, `earning_id`, `params` (`reason`, `note?`) | the earning |
 | `creator_programme.link_user` | `program_id`, `partner_id`, `params` (`external_user_id`, `person_id?`) | the link |
 | `creator_programme.add_statement_adjustment` | `program_id`, `partner_id`, `params` (`month` (in the path), `text`, `amount_minor?`) | the adjustment |
+| `creator_programme.get_linked_user` | `program_id`, `partner_id` | the link |
+| `creator_programme.list_statement_adjustments` | `program_id`, `partner_id`, `month` | `{"object": "list", "data": [...]}` |
+| `creator_programme.get_decision_settings`, `creator_programme.get_milestones` | `program_id` | the settings / `{"object": "list", "data": [...]}` |
+| `creator_programme.update_decision_settings` | `program_id`, `params` (`decision_mode?`, `decision_timeout_days?`, `decision_timeout_action?`, `delivery_overdue_hours?`; only the ones given are sent) | the settings |
+| `creator_programme.update_milestones` | `program_id`, `milestones` (a list in wire form, sent as given; `null` = not given) | `{"object": "list", "data": [...]}` |
 | `creator_programme.create_test_reward` | `program_id` (no body is sent) | the earning |
 | `creator_programme.reason_codes` | — | `{"reject": [RejectReason values], "delivery_failed": [DeliveryFailReason values]}` in SPEC 44.1 order |
 | `webhooks.event_types` | — | `{"value": [every EventType wire string, sorted]}` |

@@ -2,7 +2,17 @@ import type { Core } from './core.js';
 import { localError } from './errors.js';
 import { encodePathSegment, requireId, type RequestOptions } from './http.js';
 import { defined, paginate, type PageIterator } from './pager.js';
-import type { Creator, CreatorEarning, CreatorEarningPage, CreatorPage, CreatorStatementAdjustment, CreatorUserLink } from './models.js';
+import type {
+  Creator,
+  CreatorDecisionSettings,
+  CreatorEarning,
+  CreatorEarningPage,
+  CreatorMilestoneList,
+  CreatorPage,
+  CreatorStatementAdjustment,
+  CreatorStatementAdjustmentList,
+  CreatorUserLink,
+} from './models.js';
 
 /**
  * Reason codes for `reject`, `hold` and `reverse` (SPEC 44.1), as plain strings.
@@ -116,6 +126,47 @@ export interface CreatorAdjustmentParams {
   text: string;
   /** Signed, minor units of the programme currency; shown on the statement only. */
   amountMinor?: number;
+}
+
+/** Fields of `updateDecisionSettings`; only the ones given are sent. */
+export interface CreatorDecisionSettingsParams {
+  /** `manual`, `automatic` or `business` (Business decides). */
+  decisionMode?: 'manual' | 'automatic' | 'business' | (string & {});
+  /** Business decides: 1 to 90 days to decide. */
+  decisionTimeoutDays?: number;
+  /** Business decides, with no decision in time: `keep_waiting`, `approve` or `reject`. */
+  decisionTimeoutAction?: 'keep_waiting' | 'approve' | 'reject' | (string & {});
+  /** 1 to 720: an in-app reward your server hasn't confirmed by then shows as overdue. */
+  deliveryOverdueHours?: number;
+}
+
+/** A milestone's reward beyond cash, in wire form (SPEC 44.1). */
+export interface CreatorMilestoneRewardInput {
+  /** `in_app` or `gift` (an other reward). */
+  type: 'in_app' | 'gift' | (string & {});
+  /** The label creators see, up to 80 characters. */
+  label: string;
+  /** In-app: your machine name for it. */
+  reward_key?: string;
+  quantity?: number;
+  /** For your cost reports only. */
+  value_minor?: number;
+  /** `server` or `manual`. */
+  delivery?: 'server' | 'manual' | (string & {});
+}
+
+/**
+ * One milestone for `updateMilestones`, in wire form: after `count` approved actions of `trigger`, give
+ * `amount_minor` (money) or `reward`, once per creator. `id` keeps an unchanged milestone.
+ */
+export interface CreatorMilestoneInput {
+  id?: string;
+  /** `paid_order`, `new_paying_customer`, `goal` (with `goal_key`) or `install`. */
+  trigger: string;
+  goal_key?: string;
+  count: number;
+  amount_minor?: number;
+  reward?: CreatorMilestoneRewardInput;
 }
 
 function programPath(programId: string): string {
@@ -368,5 +419,70 @@ export class CreatorProgramme {
    */
   async createTestReward(programId: string, requestOptions: RequestOptions = {}): Promise<CreatorEarning> {
     return this.post<CreatorEarning>(`${programPath(programId)}/test-reward`, undefined, requestOptions);
+  }
+
+  /**
+   * The user of your app a creator is linked to (`linked: false` when none). Never log `external_user_id`.
+   *
+   * @example
+   * const link = await clikgate.creatorProgramme.getLinkedUser(programId, partnerId);
+   */
+  async getLinkedUser(programId: string, partnerId: string, requestOptions: RequestOptions = {}): Promise<CreatorUserLink> {
+    return this.get<CreatorUserLink>(`${partnerPath(programId, partnerId)}/external-user`, requestOptions);
+  }
+
+  /**
+   * The adjustment notes on a creator's statement for one month (`YYYY-MM`).
+   *
+   * @example
+   * const { data } = await clikgate.creatorProgramme.listStatementAdjustments(programId, partnerId, '2026-12');
+   */
+  async listStatementAdjustments(programId: string, partnerId: string, month: string, requestOptions: RequestOptions = {}): Promise<CreatorStatementAdjustmentList> {
+    const base = programPath(programId);
+    const partner = encodePathSegment(requireId(partnerId, 'partner_id'));
+    required(month, 'month');
+    return this.get<CreatorStatementAdjustmentList>(`${base}/statements/${encodePathSegment(month)}/partners/${partner}/adjustments`, requestOptions);
+  }
+
+  /** The programme's decision settings: the decision mode, the decision time and the overdue hours. */
+  async getDecisionSettings(programId: string, requestOptions: RequestOptions = {}): Promise<CreatorDecisionSettings> {
+    return this.get<CreatorDecisionSettings>(`${programPath(programId)}/decision-settings`, requestOptions);
+  }
+
+  /**
+   * Change the decision settings (live keys only); only the fields given are sent.
+   *
+   * @example
+   * await clikgate.creatorProgramme.updateDecisionSettings(programId, { decisionMode: 'business', decisionTimeoutDays: 14 });
+   */
+  async updateDecisionSettings(programId: string, params: CreatorDecisionSettingsParams, requestOptions: RequestOptions = {}): Promise<CreatorDecisionSettings> {
+    const path = `${programPath(programId)}/decision-settings`;
+    const p = params ?? {};
+    const body = defined({ decision_mode: p.decisionMode, decision_timeout_days: p.decisionTimeoutDays, decision_timeout_action: p.decisionTimeoutAction, delivery_overdue_hours: p.deliveryOverdueHours });
+    const { data } = await this.core.requester.request<CreatorDecisionSettings>({ method: 'PUT', path, body, ...requestOptions });
+    return data;
+  }
+
+  /** The programme's milestones. */
+  async getMilestones(programId: string, requestOptions: RequestOptions = {}): Promise<CreatorMilestoneList> {
+    return this.get<CreatorMilestoneList>(`${programPath(programId)}/milestones`, requestOptions);
+  }
+
+  /**
+   * Replace the programme's milestones (live keys only; up to 20; `[]` removes them all).
+   *
+   * @example
+   * await clikgate.creatorProgramme.updateMilestones(programId, [{ trigger: 'paid_order', count: 10, amount_minor: 1000000 }]);
+   */
+  async updateMilestones(programId: string, milestones: CreatorMilestoneInput[], requestOptions: RequestOptions = {}): Promise<CreatorMilestoneList> {
+    const path = `${programPath(programId)}/milestones`;
+    if (!Array.isArray(milestones)) throw localError('invalid_argument', 'milestones is required (a list; [] removes them all).', 'milestones');
+    const { data } = await this.core.requester.request<CreatorMilestoneList>({ method: 'PUT', path, body: { milestones }, ...requestOptions });
+    return data;
+  }
+
+  private async get<T>(path: string, requestOptions: RequestOptions): Promise<T> {
+    const { data } = await this.core.requester.request<T>({ method: 'GET', path, ...requestOptions });
+    return data;
   }
 }

@@ -631,6 +631,12 @@ class CreatorProgramme { // clikgate.creatorProgramme
   unlinkUser(programId: string, partnerId: string, requestOptions?: RequestOptions): Promise<CreatorUserLink>;
   addStatementAdjustment(programId: string, partnerId: string, params: CreatorAdjustmentParams, requestOptions?: RequestOptions): Promise<CreatorStatementAdjustment>;
   createTestReward(programId: string, requestOptions?: RequestOptions): Promise<CreatorEarning>;
+  getLinkedUser(programId: string, partnerId: string, requestOptions?: RequestOptions): Promise<CreatorUserLink>;
+  listStatementAdjustments(programId: string, partnerId: string, month: string, requestOptions?: RequestOptions): Promise<CreatorStatementAdjustmentList>;
+  getDecisionSettings(programId: string, requestOptions?: RequestOptions): Promise<CreatorDecisionSettings>;
+  updateDecisionSettings(programId: string, params: CreatorDecisionSettingsParams, requestOptions?: RequestOptions): Promise<CreatorDecisionSettings>;
+  getMilestones(programId: string, requestOptions?: RequestOptions): Promise<CreatorMilestoneList>;
+  updateMilestones(programId: string, milestones: CreatorMilestoneInput[], requestOptions?: RequestOptions): Promise<CreatorMilestoneList>;
 }
 
 class Privacy { // clikgate.privacy
@@ -1176,6 +1182,12 @@ func (*CreatorProgrammeService) LinkUser(ctx context.Context, programID, partner
 func (*CreatorProgrammeService) UnlinkUser(ctx context.Context, programID, partnerID string, reqOpts ...RequestOption) (*CreatorUserLink, error)
 func (*CreatorProgrammeService) AddStatementAdjustment(ctx context.Context, programID, partnerID string, params CreatorAdjustmentParams, reqOpts ...RequestOption) (*CreatorStatementAdjustment, error)
 func (*CreatorProgrammeService) CreateTestReward(ctx context.Context, programID string, reqOpts ...RequestOption) (*CreatorEarning, error)
+func (*CreatorProgrammeService) GetLinkedUser(ctx context.Context, programID, partnerID string, reqOpts ...RequestOption) (*CreatorUserLink, error)
+func (*CreatorProgrammeService) ListStatementAdjustments(ctx context.Context, programID, partnerID, month string, reqOpts ...RequestOption) (*CreatorStatementAdjustmentList, error)
+func (*CreatorProgrammeService) GetDecisionSettings(ctx context.Context, programID string, reqOpts ...RequestOption) (*CreatorDecisionSettings, error)
+func (*CreatorProgrammeService) UpdateDecisionSettings(ctx context.Context, programID string, params CreatorDecisionSettingsParams, reqOpts ...RequestOption) (*CreatorDecisionSettings, error)
+func (*CreatorProgrammeService) GetMilestones(ctx context.Context, programID string, reqOpts ...RequestOption) (*CreatorMilestoneList, error)
+func (*CreatorProgrammeService) UpdateMilestones(ctx context.Context, programID string, milestones []CreatorMilestoneInput, reqOpts ...RequestOption) (*CreatorMilestoneList, error)
 
 // client.Installations
 func (*InstallationsService) ReportUninstalled(ctx context.Context, installationID string, p ReportPushResultParams, reqOpts ...RequestOption) (*PushResultOutcome, error)

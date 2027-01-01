@@ -19,6 +19,29 @@ func optInt64(q map[string]any, k string) *int64 {
 	return &v
 }
 
+// optIntPtr reads an optional integer as *int (nil when absent or null).
+func optIntPtr(q map[string]any, k string) *int {
+	v := optInt64(q, k)
+	if v == nil {
+		return nil
+	}
+	n := int(*v)
+	return &n
+}
+
+// milestonesArg decodes the case's milestones (wire form) into CreatorMilestoneInput values.
+func milestonesArg(a map[string]any) ([]clikgate.CreatorMilestoneInput, error) {
+	if a["milestones"] == nil {
+		return nil, nil
+	}
+	raw, err := json.Marshal(a["milestones"])
+	if err != nil {
+		return nil, err
+	}
+	out := []clikgate.CreatorMilestoneInput{}
+	return out, json.Unmarshal(raw, &out)
+}
+
 // creatorProgrammeStep runs creator_programme.*.
 func (r *caseRun) creatorProgrammeStep(ctx context.Context, call string, a map[string]any) (result any, err error, handled bool) {
 	cp := r.client.CreatorProgramme
@@ -77,6 +100,24 @@ func (r *caseRun) creatorProgrammeStep(ctx context.Context, call string, a map[s
 			AmountMinor: optInt64(q, "amount_minor")}, ro...))
 	case "creator_programme.create_test_reward":
 		result, err = model(cp.CreateTestReward(ctx, pid, ro...))
+	case "creator_programme.get_linked_user":
+		result, err = model(cp.GetLinkedUser(ctx, pid, prt, ro...))
+	case "creator_programme.list_statement_adjustments":
+		result, err = model(cp.ListStatementAdjustments(ctx, pid, prt, str(a, "month"), ro...))
+	case "creator_programme.get_decision_settings":
+		result, err = model(cp.GetDecisionSettings(ctx, pid, ro...))
+	case "creator_programme.update_decision_settings":
+		result, err = model(cp.UpdateDecisionSettings(ctx, pid, clikgate.CreatorDecisionSettingsParams{DecisionMode: str(q, "decision_mode"),
+			DecisionTimeoutDays: optIntPtr(q, "decision_timeout_days"), DecisionTimeoutAction: str(q, "decision_timeout_action"),
+			DeliveryOverdueHours: optIntPtr(q, "delivery_overdue_hours")}, ro...))
+	case "creator_programme.get_milestones":
+		result, err = model(cp.GetMilestones(ctx, pid, ro...))
+	case "creator_programme.update_milestones":
+		ms, decodeErr := milestonesArg(a)
+		if decodeErr != nil {
+			return nil, decodeErr, true
+		}
+		result, err = model(cp.UpdateMilestones(ctx, pid, ms, ro...))
 	case "creator_programme.reason_codes":
 		result = map[string]any{"reject": clikgate.RejectReasons(), "delivery_failed": clikgate.DeliveryFailReasons()}
 	default:

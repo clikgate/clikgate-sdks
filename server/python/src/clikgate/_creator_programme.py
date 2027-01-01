@@ -9,12 +9,23 @@ notes or adjustment texts to a log line or to an error message of its own.
 from __future__ import annotations
 
 import enum
-from typing import Any, AsyncIterator, Dict, Iterator, Optional, Sequence, cast
+from typing import Any, AsyncIterator, Dict, Iterator, List, Mapping, Optional, Sequence, cast
 
 from ._core import AsyncCore, Core
 from ._errors import local_error
 from ._http import ApiRequest, RequestOptions, encode_path_segment, require_id
-from ._models import Creator, CreatorEarning, CreatorEarningPage, CreatorPage, CreatorStatementAdjustment, CreatorUserLink
+from ._models import (
+    Creator,
+    CreatorDecisionSettings,
+    CreatorEarning,
+    CreatorEarningPage,
+    CreatorMilestoneInput,
+    CreatorMilestoneList,
+    CreatorPage,
+    CreatorStatementAdjustment,
+    CreatorStatementAdjustmentList,
+    CreatorUserLink,
+)
 
 __all__ = ["AsyncCreatorProgramme", "CreatorProgramme", "DeliveryFailReason", "RejectReason"]
 
@@ -107,6 +118,37 @@ def _adjustment(program_id: str, partner_id: str, month: Any, text: Any, amount_
     _required(text, "text")
     path = f"{base}/statements/{encode_path_segment(month)}/partners/{partner}/adjustments"
     return ApiRequest("POST", path, body=_defined(text=text, amount_minor=amount_minor))
+
+
+def _adjustments_req(program_id: str, partner_id: str, month: Any) -> ApiRequest:
+    base = _program(program_id)
+    partner = encode_path_segment(require_id(partner_id, "partner_id"))
+    _required(month, "month")
+    return ApiRequest("GET", f"{base}/statements/{encode_path_segment(month)}/partners/{partner}/adjustments")
+
+
+def _settings_req(
+    program_id: str,
+    decision_mode: Any,
+    decision_timeout_days: Optional[int],
+    decision_timeout_action: Any,
+    delivery_overdue_hours: Optional[int],
+) -> ApiRequest:
+    body = _defined(
+        decision_mode=decision_mode,
+        decision_timeout_days=decision_timeout_days,
+        decision_timeout_action=decision_timeout_action,
+        delivery_overdue_hours=delivery_overdue_hours,
+    )
+    return ApiRequest("PUT", f"{_program(program_id)}/decision-settings", body=body)
+
+
+def _milestones_req(program_id: str, milestones: Any) -> ApiRequest:
+    path = f"{_program(program_id)}/milestones"
+    if isinstance(milestones, (str, bytes, Mapping)) or not isinstance(milestones, Sequence):
+        raise local_error("invalid_argument", "milestones is required (a list; [] removes them all).", "milestones")
+    body: Dict[str, List[Any]] = {"milestones": [dict(m) for m in milestones]}
+    return ApiRequest("PUT", path, body=body)
 
 
 def _earnings_req(
@@ -393,6 +435,45 @@ class CreatorProgramme:
         """Make a test in-app reward to approve and confirm (test keys only; never counted)."""
         return cast(CreatorEarning, self._send(ApiRequest("POST", f"{_program(program_id)}/test-reward"), request_options))
 
+    def get_linked_user(self, program_id: str, partner_id: str, *, request_options: Optional[RequestOptions] = None) -> CreatorUserLink:
+        """The user of your app a creator is linked to (``linked`` is ``False`` when none). Never log ``external_user_id``."""
+        return cast(CreatorUserLink, self._send(ApiRequest("GET", _partner(program_id, partner_id, "/external-user")), request_options))
+
+    def list_statement_adjustments(
+        self, program_id: str, partner_id: str, month: str, *, request_options: Optional[RequestOptions] = None
+    ) -> CreatorStatementAdjustmentList:
+        """The adjustment notes on a creator's statement for one month (``YYYY-MM``)."""
+        return cast(CreatorStatementAdjustmentList, self._send(_adjustments_req(program_id, partner_id, month), request_options))
+
+    def get_decision_settings(self, program_id: str, *, request_options: Optional[RequestOptions] = None) -> CreatorDecisionSettings:
+        """The programme's decision settings."""
+        return cast(CreatorDecisionSettings, self._send(ApiRequest("GET", f"{_program(program_id)}/decision-settings"), request_options))
+
+    def update_decision_settings(
+        self,
+        program_id: str,
+        *,
+        decision_mode: Optional[str] = None,
+        decision_timeout_days: Optional[int] = None,
+        decision_timeout_action: Optional[str] = None,
+        delivery_overdue_hours: Optional[int] = None,
+        request_options: Optional[RequestOptions] = None,
+    ) -> CreatorDecisionSettings:
+        """Change the decision settings (live keys only); only the fields given are sent."""
+        req = _settings_req(program_id, decision_mode, decision_timeout_days, decision_timeout_action, delivery_overdue_hours)
+        return cast(CreatorDecisionSettings, self._send(req, request_options))
+
+    def get_milestones(self, program_id: str, *, request_options: Optional[RequestOptions] = None) -> CreatorMilestoneList:
+        """The programme's milestones."""
+        return cast(CreatorMilestoneList, self._send(ApiRequest("GET", f"{_program(program_id)}/milestones"), request_options))
+
+    def update_milestones(
+        self, program_id: str, milestones: Sequence[CreatorMilestoneInput], *, request_options: Optional[RequestOptions] = None
+    ) -> CreatorMilestoneList:
+        """Replace the programme's milestones (live keys only; up to 20; ``[]`` removes them all). Each milestone is a
+        dict in wire form: ``trigger``, ``count``, ``goal_key`` (goal trigger), and ``amount_minor`` or ``reward``."""
+        return cast(CreatorMilestoneList, self._send(_milestones_req(program_id, milestones), request_options))
+
 
 class AsyncCreatorProgramme:
     """The creator programme (async). See :class:`CreatorProgramme`."""
@@ -619,3 +700,48 @@ class AsyncCreatorProgramme:
     async def create_test_reward(self, program_id: str, *, request_options: Optional[RequestOptions] = None) -> CreatorEarning:
         """Make a test in-app reward (test keys only)."""
         return cast(CreatorEarning, await self._send(ApiRequest("POST", f"{_program(program_id)}/test-reward"), request_options))
+
+    async def get_linked_user(
+        self, program_id: str, partner_id: str, *, request_options: Optional[RequestOptions] = None
+    ) -> CreatorUserLink:
+        """The user of your app a creator is linked to (``linked`` is ``False`` when none). Never log ``external_user_id``."""
+        return cast(
+            CreatorUserLink, await self._send(ApiRequest("GET", _partner(program_id, partner_id, "/external-user")), request_options)
+        )
+
+    async def list_statement_adjustments(
+        self, program_id: str, partner_id: str, month: str, *, request_options: Optional[RequestOptions] = None
+    ) -> CreatorStatementAdjustmentList:
+        """The adjustment notes on a creator's statement for one month (``YYYY-MM``)."""
+        return cast(CreatorStatementAdjustmentList, await self._send(_adjustments_req(program_id, partner_id, month), request_options))
+
+    async def get_decision_settings(self, program_id: str, *, request_options: Optional[RequestOptions] = None) -> CreatorDecisionSettings:
+        """The programme's decision settings."""
+        return cast(
+            CreatorDecisionSettings, await self._send(ApiRequest("GET", f"{_program(program_id)}/decision-settings"), request_options)
+        )
+
+    async def update_decision_settings(
+        self,
+        program_id: str,
+        *,
+        decision_mode: Optional[str] = None,
+        decision_timeout_days: Optional[int] = None,
+        decision_timeout_action: Optional[str] = None,
+        delivery_overdue_hours: Optional[int] = None,
+        request_options: Optional[RequestOptions] = None,
+    ) -> CreatorDecisionSettings:
+        """Change the decision settings (live keys only); only the fields given are sent."""
+        req = _settings_req(program_id, decision_mode, decision_timeout_days, decision_timeout_action, delivery_overdue_hours)
+        return cast(CreatorDecisionSettings, await self._send(req, request_options))
+
+    async def get_milestones(self, program_id: str, *, request_options: Optional[RequestOptions] = None) -> CreatorMilestoneList:
+        """The programme's milestones."""
+        return cast(CreatorMilestoneList, await self._send(ApiRequest("GET", f"{_program(program_id)}/milestones"), request_options))
+
+    async def update_milestones(
+        self, program_id: str, milestones: Sequence[CreatorMilestoneInput], *, request_options: Optional[RequestOptions] = None
+    ) -> CreatorMilestoneList:
+        """Replace the programme's milestones (live keys only; up to 20; ``[]`` removes them all). Each milestone is a
+        dict in wire form: ``trigger``, ``count``, ``goal_key`` (goal trigger), and ``amount_minor`` or ``reward``."""
+        return cast(CreatorMilestoneList, await self._send(_milestones_req(program_id, milestones), request_options))

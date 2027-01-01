@@ -128,6 +128,7 @@ const CREATOR_KEYS: Record<string, string> = {
   status: 'status', partner_id: 'partnerId', reward_type: 'rewardType', limit: 'limit', starting_after: 'startingAfter', ending_before: 'endingBefore',
   search: 'search', group_id: 'groupId', display_name: 'displayName', email: 'email', handles: 'handles', code: 'code', send_invitation: 'sendInvitation',
   external_user_id: 'externalUserId', person_id: 'personId', reason_code: 'reasonCode', note: 'note', days: 'days', reference: 'reference', reason: 'reason',
+  decision_mode: 'decisionMode', decision_timeout_days: 'decisionTimeoutDays', decision_timeout_action: 'decisionTimeoutAction', delivery_overdue_hours: 'deliveryOverdueHours',
   month: 'month', text: 'text', amount_minor: 'amountMinor',
 };
 /** Case params (canonical keys) → the camelCase option object; only the keys present. */
@@ -792,6 +793,24 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
           break;
         case 'creator_programme.add_statement_adjustment':
           result = await client.creatorProgramme.addStatementAdjustment(a.program_id as string, a.partner_id as string, creatorParams(a.params), reqOpts);
+          break;
+        case 'creator_programme.get_linked_user':
+          result = await client.creatorProgramme.getLinkedUser(a.program_id as string, a.partner_id as string, reqOpts);
+          break;
+        case 'creator_programme.list_statement_adjustments':
+          result = await client.creatorProgramme.listStatementAdjustments(a.program_id as string, a.partner_id as string, a.month as string, reqOpts);
+          break;
+        case 'creator_programme.get_decision_settings':
+          result = await client.creatorProgramme.getDecisionSettings(a.program_id as string, reqOpts);
+          break;
+        case 'creator_programme.update_decision_settings':
+          result = await client.creatorProgramme.updateDecisionSettings(a.program_id as string, creatorParams(a.params), reqOpts);
+          break;
+        case 'creator_programme.get_milestones':
+          result = await client.creatorProgramme.getMilestones(a.program_id as string, reqOpts);
+          break;
+        case 'creator_programme.update_milestones':
+          result = await client.creatorProgramme.updateMilestones(a.program_id as string, (a.milestones ?? undefined) as never, reqOpts);
           break;
         case 'creator_programme.create_test_reward':
           result = await client.creatorProgramme.createTestReward(a.program_id as string, reqOpts);

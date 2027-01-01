@@ -121,6 +121,46 @@ def test_links_adjustments_and_reads(recorder: Recorder) -> None:
     assert "idempotency-key" not in recorder.requests[1].headers
 
 
+def test_settings_milestones_linked_user_and_adjustment_list(recorder: Recorder) -> None:
+    settings = {"object": "partner_decision_settings", "program_id": PROGRAM, "decision_mode": "business", "decision_timeout_days": 14}
+    answers(
+        recorder,
+        [
+            {"status": 200, "json": settings},
+            {"status": 200, "json": settings},
+            {"status": 200, "json": {"object": "list", "data": []}},
+            {"status": 200, "json": {"object": "list", "data": []}},
+            {"status": 200, "json": {"object": "partner_user_link", "partner_id": PARTNER, "linked": False, "external_user_id": None}},
+            {"status": 200, "json": {"object": "list", "data": [{"object": "partner_statement_adjustment", "id": "psa_1"}]}},
+        ],
+    )
+    cp = sync_client(recorder).creator_programme
+    assert cp.get_decision_settings(PROGRAM)["decision_mode"] == "business"
+    cp.update_decision_settings(PROGRAM, decision_mode="business", decision_timeout_days=14)
+    cp.get_milestones(PROGRAM)
+    cp.update_milestones(PROGRAM, [{"trigger": "paid_order", "count": 10, "amount_minor": 1000000}])
+    assert cp.get_linked_user(PROGRAM, PARTNER)["linked"] is False
+    assert cp.list_statement_adjustments(PROGRAM, PARTNER, "2026-12")["data"][0]["id"] == "psa_1"
+    reqs = sent(recorder)
+    assert [(r[0], r[1]) for r in reqs] == [
+        ("GET", f"{BASE}/decision-settings"),
+        ("PUT", f"{BASE}/decision-settings"),
+        ("GET", f"{BASE}/milestones"),
+        ("PUT", f"{BASE}/milestones"),
+        ("GET", f"{BASE}/partners/{PARTNER}/external-user"),
+        ("GET", f"{BASE}/statements/2026-12/partners/{PARTNER}/adjustments"),
+    ]
+    assert reqs[1][2] == {"decision_mode": "business", "decision_timeout_days": 14}
+    assert reqs[3][2] == {"milestones": [{"trigger": "paid_order", "count": 10, "amount_minor": 1000000}]}
+    with pytest.raises(InvalidRequestError) as e:
+        cp.update_milestones(PROGRAM, None)  # type: ignore[arg-type]
+    assert e.value.param == "milestones"
+    with pytest.raises(InvalidRequestError) as e:
+        cp.list_statement_adjustments(PROGRAM, PARTNER, "")
+    assert e.value.param == "month"
+    assert len(recorder.requests) == 6
+
+
 def test_local_checks_send_nothing(recorder: Recorder) -> None:
     cp = sync_client(recorder).creator_programme
     checks = [
@@ -242,11 +282,22 @@ def test_typed_reward_events() -> None:
     assert verify("partner.approved", {"object": "partner", "id": PARTNER}).as_creator_user_link() is None
     milestone = verify(
         "partner_milestone.reached",
-        {"object": "partner_milestone", "milestone_id": "pml_1", "trigger": "goal", "goal_key": None, "count": 10, "earning_id": "pen_m1"},
+        {
+            "object": "partner_milestone_award",
+            "id": "pma_1",
+            "milestone_id": "pml_1",
+            "trigger": "goal",
+            "goal_key": None,
+            "count": 10,
+            "earning_id": "pen_m1",
+            "reached_at": "2027-01-02T09:00:00Z",
+        },
     ).as_creator_milestone()
     assert milestone is not None
     assert milestone["count"] == 10
+    assert milestone["id"] == "pma_1"
     assert milestone["milestone_id"] == "pml_1"
+    assert milestone["reached_at"] == "2027-01-02T09:00:00Z"
     assert EventType.PARTNER_EARNING_HOLD_EXTENDED == "partner_earning.hold_extended"
     assert RejectReason.NOT_ELIGIBLE == "not_eligible"
     assert str(DeliveryFailReason.USER_NOT_FOUND) == "user_not_found"
