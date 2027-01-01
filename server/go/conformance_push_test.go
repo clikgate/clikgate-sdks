@@ -40,7 +40,7 @@ func (r *run) pushStep(ctx context.Context, call string, a map[string]any, ro []
 	case "flows.push_results":
 		result, err = nilIfEmpty(r.client.Flows.PushResults(ctx, str(a, "flow_id"), FlowPushResultsParams{StepID: str(a, "step_id")}, ro...))
 	default:
-		handled = false
+		return r.referralCodeStep(ctx, call, a, ro)
 	}
 	return result, err, handled
 }

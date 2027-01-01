@@ -7,6 +7,13 @@ All notable changes to this module. The format follows [Keep a Changelog](https:
 
 ## [1.7.0] - 2027-01-01
 
+### Custom referral codes
+
+- **Added:** `client.ReferralCodes`: `Create` (`ReferralCodeCreateParams`), `List` and `ListPage` (`ReferralCodeListParams`, `*ReferralCodePage`), `Get`, `Update` (`ReferralCodeUpdateParams`, with `ClearValidFrom`, `ClearValidUntil`, `ClearMaxUses` and `ClearLabel` to send JSON null), `Disable`, `Enable`, `Check` and `Suggest`: codes you make by hand for a person, a partner or a campaign, each with its own short link and QR code.
+- **Added:** the owner constructors `ReferralCodeOwnerCustomer` (your customer ID, sent as `customer_user_id`), `ReferralCodeOwnerReferrer`, `ReferralCodeOwnerPartner`, `ReferralCodeOwnerCampaign` and `ReferralCodeOwnerCampaignReferrer`. An owner prints without its customer ID or display name, and neither is ever logged.
+- **Added:** the typed models `ReferralCode`, `ReferralCodeOwnerInfo`, `ReferralCodeCreator`, `ReferralCodeStats`, `ReferralCodeRevenue` (minor units), `ReferralCodeCheck` and `ReferralCodeSuggestion`.
+- **Added:** error code sentinels `ErrCustomReferralCodesUnavailable`, `ErrCodeTaken`, `ErrCodeOrGenerate`, `ErrInvalidOwner`, `ErrInvalidValidity`, `ErrInvalidPlatforms`, `ErrInvalidCountries`, `ErrInvalidUpdate`, `ErrOwnerCodeLimit`, `ErrCodeLocked`, `ErrPartnerInOtherProgram`, `ErrProgramCodeReadOnly` and `ErrDailyCodeLimit`.
+
 ### Rich push from your own server
 
 - **Added:** `Message.Push.Rich` (`*RichPush`): the rich push design of a push your server sends, with the values your server filled for it; nil for a plain push. `RichPushData(message)` gives the add-on's data fields, the APNs keys and the collapse ID for a send function of your own.
