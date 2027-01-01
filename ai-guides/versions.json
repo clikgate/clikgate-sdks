@@ -1,6 +1,6 @@
 {
   "$comment": "Current Clikgate SDK versions. The release workflow fills these in; scripts/build.mjs replaces {{versions.<key>}} in the guides with them.",
-  "setup": "2.3.0",
+  "setup": "2.4.0",
   "flutter": "2.3.0",
   "react_native": "2.3.0",
   "android": "2.3.0",
