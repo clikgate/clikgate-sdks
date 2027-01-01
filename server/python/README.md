@@ -489,6 +489,10 @@ for e in clikgate.creator_programme.list_earnings(program_id, status="awaiting_d
 - **Delivery:** `mark_delivered` (idempotent), `mark_delivery_failed` (`DeliveryFailReason`), `retry_delivery` (the
   same `idempotency_key` again) and `mark_given` for a reward given by hand. Without a linked user the reward event
   carries the creator's `partner` (`id`, `code`, `display_name`, `email`) for your server to match.
+- **Settings:** `get_decision_settings` / `update_decision_settings` (`decision_mode` `manual`, `automatic` or
+  `business`, `decision_timeout_days`, `decision_timeout_action`, `delivery_overdue_hours`), `get_milestones` /
+  `update_milestones` (replaces the list; `[]` removes them all). Also `get_linked_user` and
+  `list_statement_adjustments(program_id, partner_id, "2026-12")`.
 - **Events:** `as_creator_reward()` (`partner_reward.*`), `as_creator_commission()` (`partner_earning.*`),
   `as_creator_user_link()` (`partner.user_linked` / `partner.user_unlinked`), `as_creator()` (other `partner.*`)
   and `as_creator_milestone()` (`partner_milestone.reached`).
