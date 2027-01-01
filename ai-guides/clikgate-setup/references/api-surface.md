@@ -298,7 +298,7 @@ object EngageCodes { // ClikgateEngage.codes
 }
 ```
 
-### iOS: pod `Clikgate` / Swift package `clikgate-ios-sdk` 2.3.0
+### iOS: pod `Clikgate` / Swift package `clikgate-ios-sdk` 2.4.0
 
 `import Clikgate`. `configure` is static; everything else is on `Clikgate.shared`.
 
@@ -441,6 +441,7 @@ class Clikgate {
   readonly clicks: Clicks;
   readonly knownCustomers: KnownCustomers;
   readonly referrals: Referrals;
+  readonly referralCodes: ReferralCodes;
   readonly privacy: Privacy;
   readonly people: People;
   readonly installs: Installs;
@@ -595,6 +596,18 @@ class Referrals { // clikgate.referrals
   archiveProgram(programId: string, requestOptions?: RequestOptions): Promise<ReferralProgram>;
   restoreProgram(programId: string, requestOptions?: RequestOptions): Promise<ReferralProgram>;
   makeDefaultProgram(programId: string, params?: {appId?: string;}, requestOptions?: RequestOptions): Promise<ReferralProgram>;
+}
+
+class ReferralCodes { // clikgate.referralCodes
+  create(params: ReferralCodeCreateParams, requestOptions?: RequestOptions): Promise<ReferralCode>;
+  listPage(params?: ReferralCodeListParams, requestOptions?: RequestOptions): Promise<ReferralCodePage>;
+  list(params?: ReferralCodeListParams, requestOptions?: RequestOptions): PageIterator<ReferralCode>;
+  get(codeId: string, requestOptions?: RequestOptions): Promise<ReferralCode>;
+  update(codeId: string, params: ReferralCodeUpdateParams, requestOptions?: RequestOptions): Promise<ReferralCode>;
+  disable(codeId: string, requestOptions?: RequestOptions): Promise<ReferralCode>;
+  enable(codeId: string, requestOptions?: RequestOptions): Promise<ReferralCode>;
+  check(code: string, requestOptions?: RequestOptions): Promise<ReferralCodeCheck>;
+  suggest(requestOptions?: RequestOptions): Promise<ReferralCodeSuggestion>;
 }
 
 class Privacy { // clikgate.privacy
@@ -851,7 +864,7 @@ function buildFromStripe(object: unknown, options?: PaymentHelperOptions): Payme
 
 Parameter and result types are exported too (for example `FlowReportParams`, `FlowResults`); your editor shows their fields. Lists (`list(…)`, `members(…)`) return a `PageIterator`: use `for await`, or `.toArray(max?)`.
 
-Every other API-key operation is a generated method, `clikgate.api.<group>.<operation>(…)`. Prefer the services above when they have what you need. Groups: `aBTests`, `adConnections`, `adCreatives`, `adFraud`, `adSpend`, `alerts`, `analytics`, `analyticsDestinations`, `appActions`, `appBanners`, `appHooks`, `apps`, `campaigns`, `cartSignals`, `challenges`, `chartNotes`, `clickIDHealth`, `clicks`, `codes`, `consent`, `conversionSending`, `conversions`, `customerImports`, `customerTrail`, `dashboards`, `discountCodeLists`, `domainGroups`, `domains`, `events`, `exports`, `flows`, `funnels`, `goalGroups`, `goals`, `googleSheets`, `identity`, `inAppMessages`, `inbound`, `installs`, `jobs`, `knownCustomers`, `leaderboards`, `links`, `messageSigning`, `migration`, `openInApp`, `organization`, `partnerProgrammes`, `payments`, `people`, `postLinks`, `privacy`, `privateMode`, `pushCredentials`, `pushSending`, `qRDesigner`, `qRPlacements`, `questionAnswers`, `referrals`, `reports`, `skan`, `sales`, `segments`, `sendingMessages`, `serverSDKs`, `shares`, `targets`, `uninstallTracking`, `webhooks`, `websiteMessages`, `whatsApp`.
+Every other API-key operation is a generated method, `clikgate.api.<group>.<operation>(…)`. Prefer the services above when they have what you need. Groups: `aBTests`, `adConnections`, `adCreatives`, `adFraud`, `adSpend`, `alerts`, `analytics`, `analyticsDestinations`, `appActions`, `appBanners`, `appHooks`, `apps`, `campaigns`, `cartSignals`, `challenges`, `chartNotes`, `clickIDHealth`, `clicks`, `codes`, `consent`, `conversionSending`, `conversions`, `customerImports`, `customerTrail`, `dashboards`, `discountCodeLists`, `domainGroups`, `domains`, `events`, `exports`, `flows`, `funnels`, `goalGroups`, `goals`, `googleSheets`, `identity`, `inAppMessages`, `inbound`, `installs`, `jobs`, `knownCustomers`, `leaderboards`, `links`, `messageSigning`, `migration`, `openInApp`, `organization`, `partnerProgrammes`, `payments`, `people`, `postLinks`, `privacy`, `privateMode`, `pushCredentials`, `pushSending`, `qRDesigner`, `qRPlacements`, `questionAnswers`, `referralCodes`, `referrals`, `reports`, `skan`, `sales`, `segments`, `sendingMessages`, `serverSDKs`, `shares`, `targets`, `uninstallTracking`, `webhooks`, `websiteMessages`, `whatsApp`.
 
 Provider connectors, ready-made send functions for `messages.onSend` (the options are in the SDK's README):
 
@@ -896,6 +909,7 @@ type Client struct {
   WebsiteMessages *WebsiteMessagesService
   DiscountCodeLists *DiscountCodeListsService
   CustomerImports *CustomerImportsService
+  ReferralCodes *ReferralCodesService
   Installations *InstallationsService
   Carts *CartsService
   Push *PushService
@@ -1103,6 +1117,17 @@ func (*CustomerImportsService) ImportRows(ctx context.Context, rows []ImportRow,
 func (*CustomerImportsService) List(ctx context.Context, reqOpts ...RequestOption) (*CustomerImportList, error)
 func (*CustomerImportsService) Get(ctx context.Context, importID string, reqOpts ...RequestOption) (*CustomerImport, error)
 
+// client.ReferralCodes
+func (*ReferralCodesService) Create(ctx context.Context, params ReferralCodeCreateParams, reqOpts ...RequestOption) (*ReferralCode, error)
+func (*ReferralCodesService) ListPage(ctx context.Context, params ReferralCodeListParams, reqOpts ...RequestOption) (*ReferralCodePage, error)
+func (*ReferralCodesService) List(params ReferralCodeListParams, reqOpts ...RequestOption) *Iter[*ReferralCode]
+func (*ReferralCodesService) Get(ctx context.Context, codeID string, reqOpts ...RequestOption) (*ReferralCode, error)
+func (*ReferralCodesService) Update(ctx context.Context, codeID string, params ReferralCodeUpdateParams, reqOpts ...RequestOption) (*ReferralCode, error)
+func (*ReferralCodesService) Disable(ctx context.Context, codeID string, reqOpts ...RequestOption) (*ReferralCode, error)
+func (*ReferralCodesService) Enable(ctx context.Context, codeID string, reqOpts ...RequestOption) (*ReferralCode, error)
+func (*ReferralCodesService) Check(ctx context.Context, code string, reqOpts ...RequestOption) (*ReferralCodeCheck, error)
+func (*ReferralCodesService) Suggest(ctx context.Context, reqOpts ...RequestOption) (*ReferralCodeSuggestion, error)
+
 // client.Installations
 func (*InstallationsService) ReportUninstalled(ctx context.Context, installationID string, p ReportPushResultParams, reqOpts ...RequestOption) (*PushResultOutcome, error)
 func (*InstallationsService) ReportStillInstalled(ctx context.Context, installationID string, p ReportPushResultParams, reqOpts ...RequestOption) (*PushResultOutcome, error)
@@ -1271,6 +1296,11 @@ func WithIdentitySecret(secret string) Option
 func WithIdentitySecrets(byApp map[string]string) Option
 func WithSigning(opts signing.Options) Option
 func WithMessages(opts MessagesOptions) Option
+func ReferralCodeOwnerCustomer(customerID, displayName string) *ReferralCodeOwner
+func ReferralCodeOwnerReferrer(referrerID string) *ReferralCodeOwner
+func ReferralCodeOwnerPartner(partnerID string) *ReferralCodeOwner
+func ReferralCodeOwnerCampaign(name string) *ReferralCodeOwner
+func ReferralCodeOwnerCampaignReferrer(referrerID string) *ReferralCodeOwner
 func Time(t time.Time) DateTime
 func WithIdempotencyKey(key string) RequestOption
 func WithRequestTimeout(d time.Duration) RequestOption
@@ -1299,6 +1329,6 @@ func SMTP(options SMTPOptions) (clikgate.SendFunc, error)
 
 Enums (string types with constants): `GoalStatus` (`clikgate.GoalStatusCounted`, `clikgate.GoalStatusWaiting`, `clikgate.GoalStatusRefused`, `clikgate.GoalStatusReceived`); `GoalKind` (`clikgate.GoalKindStandard`, `clikgate.GoalKindPayment`); `Provider` (`clikgate.ProviderPaystack`, `clikgate.ProviderFlutterwave`, `clikgate.ProviderMonnify`, …, `clikgate.ProviderCustom`). `clikgate.Providers()` lists every gateway; a provider key string works too.
 
-Every other API-key operation is a generated method, `client.API.<Group>.<Operation>(ctx, …)`. Prefer the services above when they have what you need. Groups: `ABTests`, `AdConnections`, `AdCreatives`, `AdFraud`, `AdSpend`, `Alerts`, `Analytics`, `AnalyticsDestinations`, `AppActions`, `AppBanners`, `AppHooks`, `Apps`, `Campaigns`, `CartSignals`, `Challenges`, `ChartNotes`, `ClickIDHealth`, `Clicks`, `Codes`, `Consent`, `Conversions`, `ConversionSending`, `CustomerImports`, `CustomerTrail`, `Dashboards`, `DiscountCodeLists`, `DomainGroups`, `Domains`, `Events`, `Exports`, `Flows`, `Funnels`, `GoalGroups`, `Goals`, `GoogleSheets`, `Identity`, `InAppMessages`, `Inbound`, `Installs`, `Jobs`, `KnownCustomers`, `Leaderboards`, `Links`, `MessageSigning`, `Migration`, `OpenInApp`, `Organization`, `PartnerProgrammes`, `Payments`, `People`, `PostLinks`, `Privacy`, `PrivateMode`, `PushCredentials`, `PushSending`, `QRDesigner`, `QRPlacements`, `QuestionAnswers`, `Referrals`, `Reports`, `Sales`, `Segments`, `SendingMessages`, `ServerSDKs`, `Shares`, `Skan`, `Targets`, `UninstallTracking`, `Webhooks`, `WebsiteMessages`, `WhatsApp`.
+Every other API-key operation is a generated method, `client.API.<Group>.<Operation>(ctx, …)`. Prefer the services above when they have what you need. Groups: `ABTests`, `AdConnections`, `AdCreatives`, `AdFraud`, `AdSpend`, `Alerts`, `Analytics`, `AnalyticsDestinations`, `AppActions`, `AppBanners`, `AppHooks`, `Apps`, `Campaigns`, `CartSignals`, `Challenges`, `ChartNotes`, `ClickIDHealth`, `Clicks`, `Codes`, `Consent`, `Conversions`, `ConversionSending`, `CustomerImports`, `CustomerTrail`, `Dashboards`, `DiscountCodeLists`, `DomainGroups`, `Domains`, `Events`, `Exports`, `Flows`, `Funnels`, `GoalGroups`, `Goals`, `GoogleSheets`, `Identity`, `InAppMessages`, `Inbound`, `Installs`, `Jobs`, `KnownCustomers`, `Leaderboards`, `Links`, `MessageSigning`, `Migration`, `OpenInApp`, `Organization`, `PartnerProgrammes`, `Payments`, `People`, `PostLinks`, `Privacy`, `PrivateMode`, `PushCredentials`, `PushSending`, `QRDesigner`, `QRPlacements`, `QuestionAnswers`, `ReferralCodes`, `Referrals`, `Reports`, `Sales`, `Segments`, `SendingMessages`, `ServerSDKs`, `Shares`, `Skan`, `Targets`, `UninstallTracking`, `Webhooks`, `WebsiteMessages`, `WhatsApp`.
 
 Python (`clikgate`), PHP (`clikgate/clikgate-php`, `clikgate/clikgate-laravel`), Java (`com.clikgate:clikgate-java`) and .NET (`Clikgate`) are available too, with the same methods in each language's own naming. Their install lines and links to each SDK's README are in [server-sdks.md](server-sdks.md).
