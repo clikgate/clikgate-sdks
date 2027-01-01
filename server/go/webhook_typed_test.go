@@ -17,17 +17,17 @@ func TestEventTypesMatchSpecAndOpenAPI(t *testing.T) {
 	if !sort.StringsAreSorted(got) {
 		t.Errorf("EventTypes must be sorted")
 	}
-	if len(got) != 112 {
-		t.Errorf("expected 112 event types, got %d", len(got))
+	if len(got) != 121 {
+		t.Errorf("expected 121 event types, got %d", len(got))
 	}
 
-	// SPEC 29.1 lists every type in one paragraph that starts "The list (112 types".
+	// SPEC 29.1 lists every type in one paragraph that starts "The list (121 types".
 	spec, err := os.ReadFile(filepath.Join("..", "SPEC.md"))
 	if err != nil {
 		t.Fatal("SPEC.md not found")
 	}
 	text := string(spec)
-	start := strings.Index(text, "The list (112 types")
+	start := strings.Index(text, "The list (121 types")
 	if start < 0 {
 		t.Fatal("SPEC 29.1 list not found")
 	}
@@ -60,8 +60,29 @@ func TestEventTypesMatchSpecAndOpenAPI(t *testing.T) {
 		fromAPI = append(fromAPI, k)
 	}
 	sort.Strings(fromAPI)
-	if strings.Join(fromAPI, ",") != strings.Join(got, ",") {
+	// The creator rewards automation types (SPEC 44.3) are sent only while that is on for the organisation and
+	// aren't published in the public OpenAPI yet: every other type must match it exactly.
+	switched := map[string]bool{
+		EventTypePartnerUserLinked: true, EventTypePartnerUserUnlinked: true, EventTypePartnerEarningDecisionNeeded: true,
+		EventTypePartnerEarningHoldExtended: true, EventTypePartnerEarningRejected: true, EventTypePartnerMilestoneReached: true,
+		EventTypePartnerRewardDeliveryFailed: true, EventTypePartnerRewardDeliveryOverdue: true, EventTypePartnerRewardDeliveryRequested: true,
+	}
+	var published []string
+	for _, e := range got {
+		if !switched[e] {
+			published = append(published, e)
+		}
+	}
+	if strings.Join(fromAPI, ",") != strings.Join(published, ",") {
 		t.Errorf("EventTypes differs from the OpenAPI webhooks")
+	}
+	for _, e := range fromAPI {
+		if switched[e] {
+			t.Errorf("%s is published now: drop it from the switched list", e)
+		}
+	}
+	if len(switched) != 9 {
+		t.Errorf("expected 9 switched types")
 	}
 
 	// The returned slice is a copy.

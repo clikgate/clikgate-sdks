@@ -1031,7 +1031,7 @@
     },
     {
       "id": "creator_programme.approve.flagged",
-      "description": "An earning Clikgate flagged can't be approved here: a ConflictError (invalid_status)",
+      "description": "An earning Clikgate's own checks flagged can't be approved here: a ConflictError (clikgate_checks_flagged)",
       "client": {
         "max_retries": 0
       },
@@ -1044,8 +1044,8 @@
           "json": {
             "error": {
               "type": "conflict",
-              "code": "invalid_status",
-              "message": "Clikgate is checking this earning. Decide on it in the dashboard.",
+              "code": "clikgate_checks_flagged",
+              "message": "Clikgate's checks flagged this. Review it in the dashboard, or reject it.",
               "param": null,
               "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
             }
@@ -1062,7 +1062,7 @@
           "expect": {
             "error": {
               "class": "ConflictError",
-              "code": "invalid_status",
+              "code": "clikgate_checks_flagged",
               "http_status": 409
             }
           }
@@ -1073,6 +1073,110 @@
           {
             "method": "POST",
             "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings/pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE/approve"
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.approve.not_decidable",
+      "description": "A rejected or reversed earning can't be approved: a ConflictError (earning_not_decidable)",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 409,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "conflict",
+              "code": "earning_not_decidable",
+              "message": "This was rejected or reversed and can't be approved.",
+              "param": null,
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.approve",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE"
+          },
+          "expect": {
+            "error": {
+              "class": "ConflictError",
+              "code": "earning_not_decidable",
+              "http_status": 409
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings/pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE/approve"
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.reject.approved",
+      "description": "An approved earning is reversed, not rejected: a ConflictError (earning_approved_use_reverse)",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 409,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "conflict",
+              "code": "earning_approved_use_reverse",
+              "message": "This is approved already. Reverse it instead.",
+              "param": null,
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.reject",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "params": {
+              "reason_code": "other"
+            }
+          },
+          "expect": {
+            "error": {
+              "class": "ConflictError",
+              "code": "earning_approved_use_reverse",
+              "http_status": 409
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings/pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE/reject",
+            "json": {
+              "reason_code": "other"
+            }
           }
         ]
       },
@@ -1480,21 +1584,21 @@
     },
     {
       "id": "creator_programme.hold.limit",
-      "description": "More than 90 extra days in all is a ConflictError (hold_limit_reached)",
+      "description": "More than 90 extra days in all is an InvalidRequestError (hold_extension_limit)",
       "client": {
         "max_retries": 0
       },
       "responses": [
         {
-          "status": 409,
+          "status": 422,
           "headers": {
             "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
           },
           "json": {
             "error": {
-              "type": "conflict",
-              "code": "hold_limit_reached",
-              "message": "This earning has already been held 90 extra days.",
+              "type": "invalid_request",
+              "code": "hold_extension_limit",
+              "message": "A commission or reward can be held at most 90 extra days in total.",
               "param": "days",
               "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
             }
@@ -1514,10 +1618,10 @@
           },
           "expect": {
             "error": {
-              "class": "ConflictError",
-              "code": "hold_limit_reached",
+              "class": "InvalidRequestError",
+              "code": "hold_extension_limit",
               "param": "days",
-              "http_status": 409
+              "http_status": 422
             }
           }
         }
@@ -2793,21 +2897,21 @@
     },
     {
       "id": "creator_programme.create_test_reward.live_key",
-      "description": "The test reward call with a live key is refused by the API: a PermissionError (live_mode_required)",
+      "description": "The test reward call with a live key is refused by the API: an InvalidRequestError (test_mode_required)",
       "client": {
         "max_retries": 0
       },
       "responses": [
         {
-          "status": 403,
+          "status": 422,
           "headers": {
             "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
           },
           "json": {
             "error": {
-              "type": "permission",
-              "code": "live_mode_required",
-              "message": "Use a test key to make a test reward.",
+              "type": "invalid_request",
+              "code": "test_mode_required",
+              "message": "Sample rewards are made in Test mode only. Use a test key.",
               "param": null,
               "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
             }
@@ -2822,9 +2926,9 @@
           },
           "expect": {
             "error": {
-              "class": "PermissionError",
-              "code": "live_mode_required",
-              "http_status": 403
+              "class": "InvalidRequestError",
+              "code": "test_mode_required",
+              "http_status": 422
             }
           }
         }
@@ -2835,6 +2939,64 @@
             "method": "POST",
             "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/test-reward"
           }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.link_user.test_key",
+      "description": "Links are live only: a test key is refused with a PermissionError (live_mode_required)",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 403,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "permission",
+              "code": "live_mode_required",
+              "message": "Creator programmes are live only. Use a live key, or switch the dashboard to Live.",
+              "param": null,
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.link_user",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "params": {
+              "external_user_id": "app-user-7781"
+            }
+          },
+          "expect": {
+            "error": {
+              "class": "PermissionError",
+              "code": "live_mode_required",
+              "http_status": 403
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "PUT",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/partners/prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR/external-user",
+            "json": {
+              "external_user_id": "app-user-7781"
+            }
+          }
+        ],
+        "logs_exclude": [
+          "app-user-7781"
         ]
       },
       "now_ms": 1793016000000

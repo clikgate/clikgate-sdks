@@ -313,6 +313,16 @@ func typedEvent(event *clikgate.WebhookEvent, as string) (any, error) {
 		return model(event.AsPushCredential(), nil)
 	case "send_request_failure":
 		return model(event.AsSendRequestFailure(), nil)
+	case "creator_reward":
+		return model(event.AsCreatorReward(), nil)
+	case "creator_commission":
+		return model(event.AsCreatorCommission(), nil)
+	case "creator":
+		return model(event.AsCreator(), nil)
+	case "creator_milestone":
+		return model(event.AsCreatorMilestone(), nil)
+	case "creator_user_link":
+		return model(event.AsCreatorUserLink(), nil)
 	}
 	return nil, fmt.Errorf("runner: unknown typed accessor %q", as)
 }

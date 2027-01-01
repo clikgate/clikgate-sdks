@@ -23,6 +23,7 @@ from ._carts import AsyncCarts, Carts
 from ._click_ids import ClickIds
 from ._config import AsyncConfigCache, ConfigCache, LoggerLike
 from ._core import AsyncCore, Core, ErrorContext, OnError, PrivateMode, _CoreBase
+from ._creator_programme import AsyncCreatorProgramme, CreatorProgramme
 from ._customers import AsyncCustomers, AsyncQuestionAnswers, AsyncSegments, Customers, QuestionAnswers, Segments
 from ._enums import Provider
 from ._errors import ConfigurationError, as_clikgate_error, local_error
@@ -533,6 +534,8 @@ class Clikgate:
         #: Custom referral codes: ``create``, ``list``, ``list_page``, ``get``, ``update``, ``disable``, ``enable``,
         #: ``check``, ``suggest``.
         self.referral_codes = ReferralCodes(self._core)
+        #: The creator programme: earnings and creators, decisions, reward delivery, user links and statement adjustments.
+        self.creator_programme = CreatorProgramme(self._core)
         #: Privacy requests: ``create_request``, ``get_request``.
         self.privacy = Privacy(self._core)
         #: People: ``get``, ``search``, ``set_label``.
@@ -910,6 +913,8 @@ class AsyncClikgate:
         self.referrals = AsyncReferrals(self._core)
         #: Custom referral codes (async). See :class:`Clikgate`.
         self.referral_codes = AsyncReferralCodes(self._core)
+        #: The creator programme (async). See :class:`Clikgate`.
+        self.creator_programme = AsyncCreatorProgramme(self._core)
         self.privacy = AsyncPrivacy(self._core)
         self.people = AsyncPeople(self._core)
         self.installs = AsyncInstalls(self._core)

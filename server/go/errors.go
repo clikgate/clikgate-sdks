@@ -204,6 +204,36 @@ var (
 	ErrDailyCodeLimit error = codeSentinel("daily_code_limit")
 )
 
+// Codes the API answers for the creator programme (client.CreatorProgramme). Each matches any *Error with that
+// code: errors.Is(err, ErrSettledUseAdjustment).
+var (
+	// ErrCreatorRewardsAutomationUnavailable: creator rewards automation isn't turned on for your organisation (a
+	// PermissionError).
+	ErrCreatorRewardsAutomationUnavailable error = codeSentinel("creator_rewards_automation_unavailable")
+	// ErrLiveModeRequired: a test key on a live-only creator programme call, such as a user link or a statement
+	// adjustment (a PermissionError).
+	ErrLiveModeRequired error = codeSentinel("live_mode_required")
+	// ErrHoldExtensionLimit: more than 90 extra hold days in all (an InvalidRequestError, param days).
+	ErrHoldExtensionLimit error = codeSentinel("hold_extension_limit")
+	// ErrTestModeRequired: a test reward made with a live key (an InvalidRequestError).
+	ErrTestModeRequired error = codeSentinel("test_mode_required")
+	// ErrClikgateChecksFlagged: Clikgate's own checks flagged or are holding the earning; review it in the dashboard
+	// (a ConflictError).
+	ErrClikgateChecksFlagged error = codeSentinel("clikgate_checks_flagged")
+	// ErrEarningNotDecidable: the earning was rejected or reversed already (a ConflictError).
+	ErrEarningNotDecidable error = codeSentinel("earning_not_decidable")
+	// ErrEarningApprovedUseReverse: the earning is approved; reverse it instead of rejecting it (a ConflictError).
+	ErrEarningApprovedUseReverse error = codeSentinel("earning_approved_use_reverse")
+	// ErrEarningNotApprovedUseReject: the earning isn't approved yet; reject it instead of reversing it (a
+	// ConflictError).
+	ErrEarningNotApprovedUseReject error = codeSentinel("earning_not_approved_use_reject")
+	// ErrEarningNotApproved: a delivery call on an earning that isn't approved (a ConflictError).
+	ErrEarningNotApproved error = codeSentinel("earning_not_approved")
+	// ErrSettledUseAdjustment: reversing after the earning was paid or its reward given; add a statement
+	// adjustment instead (a ConflictError).
+	ErrSettledUseAdjustment error = codeSentinel("settled_use_adjustment")
+)
+
 // Codes of client.Messages. Each matches any *Error with that code.
 var (
 	// ErrNoSender: Connect before any OnSend (a ConfigurationError).

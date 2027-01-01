@@ -145,6 +145,19 @@ __all__ = [
     "ReferralCodeRevenue",
     "ReferralCodeStats",
     "ReferralCodeSuggestion",
+    "Creator",
+    "CreatorAction",
+    "CreatorChecks",
+    "CreatorCommission",
+    "CreatorContact",
+    "CreatorEarning",
+    "CreatorEarningPage",
+    "CreatorMilestone",
+    "CreatorDecisionFields",
+    "CreatorPage",
+    "CreatorReward",
+    "CreatorStatementAdjustment",
+    "CreatorUserLink",
 ]
 
 #: A person: one customer across clicks, installs and your customer ID (``people.get``).
@@ -2034,4 +2047,237 @@ class ReferralCodeSuggestion(TypedDict, total=False):
 
     object: Literal["referral_code_suggestion"]
     code: str
+    livemode: bool
+
+
+class CreatorEarning(TypedDict, total=False):
+    """An earning in a creator programme (``object: "partner_earning"``, SPEC 44.2). Other fields are kept."""
+
+    object: Literal["partner_earning"]
+    id: str
+    program_id: str
+    partner_id: str
+    #: ``rule``, ``bonus``, ``deduction``, ``clawback``, ``milestone``, …
+    kind: str
+    status: str
+    #: ``money``, ``credit``, ``gift`` or ``in_app``.
+    reward_type: str
+    amount_minor: int
+    currency: str
+    reward_label: Optional[str]
+    reward_key: Optional[str]
+    quantity: Optional[int]
+    #: The value the business entered, for reports only.
+    value_minor: Optional[int]
+    gift_name: Optional[str]
+    goal_key: Optional[str]
+    goal_event_id: Optional[str]
+    link_id: Optional[str]
+    reason_code: Optional[str]
+    #: Business only: creators never see it. Never log it.
+    decision_note: Optional[str]
+    hold_until: Optional[str]
+    hold_extended_days: Optional[int]
+    decision_due_at: Optional[str]
+    #: ``server`` or ``manual``.
+    delivery: Optional[str]
+    #: ``requested``, ``delivered``, ``failed`` or ``overdue``; ``None`` for money and gifts.
+    delivery_status: Optional[str]
+    delivery_requested_at: Optional[str]
+    delivery_reference: Optional[str]
+    delivery_fail_reason: Optional[str]
+    delivery_overdue_at: Optional[str]
+    milestone_id: Optional[str]
+    counted_at: Optional[str]
+    approved_at: Optional[str]
+    paid_at: Optional[str]
+    applied_at: Optional[str]
+    created_at: str
+    livemode: bool
+
+
+class Creator(TypedDict, total=False):
+    """A creator (``object: "partner"``, SPEC 44.2). Webhook events carry some of these fields."""
+
+    object: Literal["partner"]
+    id: str
+    program_id: str
+    group_id: Optional[str]
+    status: str
+    display_name: str
+    email: Optional[str]
+    handle: Optional[str]
+    #: Your accounting reference for the creator (not the linked user).
+    external_ref: Optional[str]
+    code: Optional[str]
+    link_url: Optional[str]
+    #: The linked user of your app, or ``None``. Never log it.
+    external_user_id: Optional[str]
+    joined_at: Optional[str]
+    created_at: str
+    livemode: bool
+
+
+class CreatorUserLink(TypedDict, total=False):
+    """A creator's link to a user of your app (``object: "partner_user_link"``). The ``partner.user_linked`` /
+    ``partner.user_unlinked`` events carry ``partner_id``, ``program_id``, ``external_user_id``, ``linked_at`` and
+    ``livemode``."""
+
+    object: Literal["partner_user_link"]
+    partner_id: str
+    program_id: str
+    linked: bool
+    external_user_id: Optional[str]
+    person_id: Optional[str]
+    linked_at: Optional[str]
+    linked_by: Optional[str]
+    livemode: bool
+
+
+class CreatorStatementAdjustment(TypedDict, total=False):
+    """An adjustment note on a creator's statement (``object: "partner_statement_adjustment"``)."""
+
+    object: Literal["partner_statement_adjustment"]
+    id: str
+    program_id: str
+    partner_id: str
+    #: ``YYYY-MM``
+    month: str
+    text: str
+    amount_minor: Optional[int]
+    currency: Optional[str]
+    created_at: str
+    livemode: bool
+
+
+class CreatorEarningPage(TypedDict, total=False):
+    """One page of earnings."""
+
+    object: Literal["list"]
+    data: List[CreatorEarning]
+    has_more: bool
+    next_cursor: Optional[str]
+
+
+class CreatorPage(TypedDict, total=False):
+    """One page of creators."""
+
+    object: Literal["list"]
+    data: List[Creator]
+    has_more: bool
+    next_cursor: Optional[str]
+
+
+class CreatorContact(TypedDict, total=False):
+    """The creator to match when no user is linked (only on your own webhook endpoints)."""
+
+    id: str
+    code: Optional[str]
+    display_name: Optional[str]
+    email: Optional[str]
+
+
+class CreatorAction(TypedDict, total=False):
+    """What the creator's customer did, or the milestone behind a milestone reward (``kind``: ``order``, ``goal``,
+    ``install`` or ``milestone``)."""
+
+    kind: str
+    order_id: Optional[str]
+    amount_minor: Optional[int]
+    goal_key: Optional[str]
+    goal_event_id: Optional[str]
+    install_id: Optional[str]
+    milestone_id: Optional[str]
+
+
+class CreatorChecks(TypedDict, total=False):
+    """Clikgate's own checks (``result``: ``passed`` or ``flagged``)."""
+
+    result: str
+    category: Optional[str]
+
+
+class CreatorDecisionFields(TypedDict, total=False):
+    """The fields of a commission or reward your server decides on or delivers (SPEC 44.3). Never log
+    ``external_user_id``, ``partner``, ``customer_id`` or ``decision_note``."""
+
+    earning_id: str
+    #: Give an in-app reward once per key.
+    idempotency_key: str
+    program_id: str
+    partner_id: str
+    partner_reference: Optional[str]
+    #: ``money``, ``in_app``, ``gift`` or ``credit``.
+    reward_type: str
+    #: Money only; ``None`` otherwise.
+    amount_minor: Optional[int]
+    reward_label: Optional[str]
+    reward_key: Optional[str]
+    #: ``None`` for money.
+    quantity: Optional[int]
+    #: The value you entered, for your cost reports only.
+    value_minor: Optional[int]
+    currency: Optional[str]
+    status: str
+    trigger: Optional[str]
+    #: The linked user of your app, or ``None``.
+    external_user_id: Optional[str]
+    #: Only when no user is linked.
+    partner: Optional[CreatorContact]
+    action: Optional[CreatorAction]
+    #: Your customer ID when you sent one.
+    customer_id: Optional[str]
+    checks: Optional[CreatorChecks]
+    reason_code: Optional[str]
+    #: Your own note (only ever sent to you).
+    decision_note: Optional[str]
+    counted_at: Optional[str]
+    hold_until: Optional[str]
+    decision_due_at: Optional[str]
+    delivery_status: Optional[str]
+    delivery_fail_reason: Optional[str]
+    livemode: bool
+
+
+class CreatorReward(CreatorDecisionFields, total=False):
+    """A reward event's object (``partner_reward.*``, SPEC 44.3). Give an in-app reward once per ``idempotency_key``.
+    The earlier ``partner_reward.*`` events carry the gift fields and ``reward_batch_id``."""
+
+    object: Literal["partner_reward"]
+    gift_name: Optional[str]
+    gift_value_minor: Optional[int]
+    goal_key: Optional[str]
+    goal_event_id: Optional[str]
+    reward_batch_id: Optional[str]
+
+
+class CreatorCommission(CreatorDecisionFields, total=False):
+    """An earning event's object (``partner_earning.*``, SPEC 44.3): ``partner_commission`` on the decision events,
+    ``partner_earning`` (with ``id``, ``kind`` and ``approved_at``) on ``partner_earning.approved``."""
+
+    object: Literal["partner_commission", "partner_earning"]
+    #: The earning ID (``partner_earning.approved``).
+    id: str
+    partner_display_name: Optional[str]
+    kind: str
+    goal_key: Optional[str]
+    goal_event_id: Optional[str]
+    link_id: Optional[str]
+    post_tag_id: Optional[str]
+    approved_at: Optional[str]
+
+
+class CreatorMilestone(TypedDict, total=False):
+    """A milestone a creator reached (``partner_milestone.reached``, ``object: "partner_milestone"``)."""
+
+    object: Literal["partner_milestone"]
+    milestone_id: str
+    program_id: str
+    partner_id: str
+    trigger: str
+    #: ``None`` = any goal.
+    goal_key: Optional[str]
+    count: int
+    #: The milestone reward's earning.
+    earning_id: Optional[str]
     livemode: bool

@@ -17,7 +17,7 @@ pip install clikgate
 from decimal import Decimal
 from clikgate import Clikgate
 
-clikgate = Clikgate()                      # reads CLIKGATE_API_KEY (cg_live_… or cg_test_…)
+clikgate = Clikgate()  # reads CLIKGATE_API_KEY (cg_live_… or cg_test_…)
 clikgate.goal("account_opened", click_id=click_id, reference="APP-55231", value=Decimal("2000000"))
 ```
 
@@ -30,10 +30,10 @@ Create one client and reuse it. It is thread-safe.
 from clikgate import GoalKind, GoalStatus, Provider
 
 event = clikgate.goals.send("order_paid", reference="T123456", value="7500", currency="NGN", provider=Provider.PAYSTACK, click_id=click_id)
-if event["status"] == GoalStatus.COUNTED:            # members are str: == "counted" works too
+if event["status"] == GoalStatus.COUNTED:  # members are str: == "counted" works too
     ...
 elif event["goal_kind"] == GoalKind.PAYMENT and event["status"] == GoalStatus.WAITING:
-    ...                                              # a Payment goal waiting for its confirmation
+    ...  # a Payment goal waiting for its confirmation
 ```
 
 `GoalKind`, `GoalStatus` and `Provider` are `str` enums generated from the API. A value this release doesn't know (a newer status, or a gateway added later) stays a plain `str`, and `provider` also takes a provider-key string such as `"acme_pay"`.
@@ -69,12 +69,12 @@ from decimal import Decimal
 from django.http import HttpResponse, JsonResponse
 from clikgate import Clikgate, EventType, SignatureVerificationError, create_identity_token, webhooks
 
-clikgate = Clikgate()   # CLIKGATE_API_KEY; CLIKGATE_IDENTITY_SECRET for identity tokens
+clikgate = Clikgate()  # CLIKGATE_API_KEY; CLIKGATE_IDENTITY_SECRET for identity tokens
 PROGRAM_ID = "rpg_01J…"
 
 
 def sign_in(request):
-    user = authenticate_from_your_own_form(request)   # your own sign-in check
+    user = authenticate_from_your_own_form(request)  # your own sign-in check
     # Path A: an identity token in the response; the app passes it to the mobile SDK.
     token = create_identity_token(str(user.id), customer_since=user.date_joined)
     # Path B: the app's Clikgate-Installation header, with the customer ID from your own session.
@@ -99,13 +99,13 @@ def clikgate_webhook(request):
         event = webhooks.verify(request.body, request.headers.get("Clikgate-Signature"), os.environ["CLIKGATE_WEBHOOK_SECRET"])
     except SignatureVerificationError as err:
         return HttpResponse(err.code, status=400)
-    referral = event.as_referral()                     # None for any other event type
+    referral = event.as_referral()  # None for any other event type
     if referral is not None and event.type == EventType.REFERRAL_QUALIFIED:
         reward = (referral.get("reward_snapshot") or {}).get("referrer") or {}
-        credit_wallet(referral["referrer"]["customer_id"], reward.get("amount"), reward.get("currency"))   # "500.00", "NGN"
+        credit_wallet(referral["referrer"]["customer_id"], reward.get("amount"), reward.get("currency"))  # "500.00", "NGN"
     goal = event.as_goal_event()
     if goal is not None and event.type == EventType.GOAL_COMPLETED:
-        record_sale(goal["goal"], goal["value"])       # dedupe on event.id: delivery is at-least-once
+        record_sale(goal["goal"], goal["value"])  # dedupe on event.id: delivery is at-least-once
     return HttpResponse(status=200)
 ```
 
@@ -117,9 +117,10 @@ Two ways to tell Clikgate which of your users is using the app. Full guide: http
 
 ```python
 from clikgate import create_identity_token
+
 # sign-in and "current user" responses: one extra field
-return {"user": user, "clikgate_identity_token": create_identity_token(str(user.id))}   # reads CLIKGATE_IDENTITY_SECRET
-create_identity_token(str(user.id), app_id="app_…")                                    # several apps: CLIKGATE_IDENTITY_SECRETS
+return {"user": user, "clikgate_identity_token": create_identity_token(str(user.id))}  # reads CLIKGATE_IDENTITY_SECRET
+create_identity_token(str(user.id), app_id="app_…")  # several apps: CLIKGATE_IDENTITY_SECRETS
 ```
 
 **Path B: the installation header, no secret or token.** The mobile SDK gives your app a `Clikgate-Installation` header (`<app_id>:<installation_id>`, not a secret), which the app sends to your server with its sign-in request and signed-in requests. After your own sign-in check succeeds, and at every signed-in app open, pass it to `identify_user` as `installation` with your signed-in user's ID. Your server never needs to know which Clikgate app ID belongs to which platform. Clikgate accepts installations active in the last 7 days.
@@ -177,6 +178,7 @@ Application.objects.create(reference="APP-55231", click_id=request.clikgate_clic
 
 # …and days later, when the account is approved, from any job:
 from clikgate.django import get_client
+
 get_client().goal("account_opened", click_id=app.click_id, reference=app.reference, value=Decimal("2000000"), currency="NGN")
 ```
 
@@ -194,14 +196,15 @@ A website visit without consent never gets credit for a sale. A click ID kept in
 
 ```python
 def allows(request) -> bool:
-    return request.COOKIES.get("cookie_consent") == "all"   # however your banner stores it
+    return request.COOKIES.get("cookie_consent") == "all"  # however your banner stores it
 
-CLIKGATE = {"api_key": env("CLIKGATE_API_KEY"), "consent": allows}           # Django
-Clikgate(app, consent=lambda request: request.cookies.get("cookie_consent") == "all")   # Flask
+
+CLIKGATE = {"api_key": env("CLIKGATE_API_KEY"), "consent": allows}  # Django
+Clikgate(app, consent=lambda request: request.cookies.get("cookie_consent") == "all")  # Flask
 app.add_middleware(ClikgateMiddleware, client=clikgate, consent=lambda r: r.cookies.get("cookie_consent") == "all")  # FastAPI
 
-clikgate.click_ids.from_request(request, consent=allows(request))   # without a framework
-clikgate.click_ids.persist(response, click_id, request=request, consent=True)   # also writes _cg_ok=1
+clikgate.click_ids.from_request(request, consent=allows(request))  # without a framework
+clikgate.click_ids.persist(response, click_id, request=request, consent=True)  # also writes _cg_ok=1
 ```
 
 With `consent=False` the cookie is never read, and `persist` writes nothing and returns `False`. Clikgate checks consent on its side too: a goal whose `consent` doesn't allow `attribution` is never credited to its click.
@@ -227,7 +230,7 @@ Add a `/cg/keep` route to your server and tell the web script about it with `dat
 from clikgate.django import keep_view
 
 urlpatterns = [
-    path("cg/keep", keep_view()),          # or keep_view(days=90)
+    path("cg/keep", keep_view()),  # or keep_view(days=90)
     # …
 ]
 
@@ -297,7 +300,7 @@ clikgate.payments.confirm(provider=Provider.PAYSTACK, reference="T_ref_001", sta
 from clikgate import EventType, webhooks, SignatureVerificationError
 
 event = webhooks.verify(request.body, request.headers.get("Clikgate-Signature"), os.environ["CLIKGATE_WEBHOOK_SECRET"])
-referral = event.as_referral()                  # a typed Referral, or None for other event types
+referral = event.as_referral()  # a typed Referral, or None for other event types
 if referral is not None and event.type == EventType.REFERRAL_QUALIFIED:
     ...
 ```
@@ -316,8 +319,8 @@ from clikgate import AsyncClikgate
 
 clikgate = AsyncClikgate()
 event = await clikgate.goals.send("account_opened", click_id=click_id, reference="APP-55231", value="2000000")
-clikgate.goal("signup", reference=user.id)      # non-blocking; needs a running event loop
-await clikgate.close()                          # in your lifespan shutdown
+clikgate.goal("signup", reference=user.id)  # non-blocking; needs a running event loop
+await clikgate.close()  # in your lifespan shutdown
 ```
 
 ## Short-lived processes
@@ -334,7 +337,9 @@ In a serverless function, a Celery task or a management command, call `clikgate.
 ## Links
 
 ```python
-link = clikgate.links.create(destination_url="https://example.com/spring", og_title="Spring sale", og_image_url="https://example.com/og.png")
+link = clikgate.links.create(
+    destination_url="https://example.com/spring", og_title="Spring sale", og_image_url="https://example.com/og.png"
+)
 result = clikgate.links.update(link["id"], destination_url="https://example.com/summer")
 if not result["applied"]:
     print("waiting for a second person:", result["change_request"]["id"])
@@ -344,7 +349,9 @@ for link in clikgate.links.list(limit=100):
 # Filter by your own link metadata (sent as metadata[seller_id]=sel_ada); analytics take it too.
 for link in clikgate.links.list(metadata={"seller_id": "sel_ada"}):
     print(link["metadata"]["seller_id"])
-ada = clikgate.api.analytics.analytics_summary(var_from="2026-10-01T00:00:00Z", to="2026-11-01T00:00:00Z", metadata={"seller_id": "sel_ada"})
+ada = clikgate.api.analytics.analytics_summary(
+    var_from="2026-10-01T00:00:00Z", to="2026-11-01T00:00:00Z", metadata={"seller_id": "sel_ada"}
+)
 ```
 
 `links.create` and `links.update` also take a typed `LinkCreateParams` / `LinkUpdateParams` dict as the first argument (`clikgate.links.create({"destination_url": …})`). `links.archive(id)`, `links.pause(id)`, `links.resume(id)` and `links.get_by_reference("order-1001")` return the link.
@@ -357,14 +364,16 @@ A locked link raises `LinkLockedError`. `clikgate.api.<resource>.<operation>()` 
 
 ```python
 referrer = clikgate.referrals.get_or_create_referrer(PROGRAM_ID, customer_id=str(user.id), display_name="Ada")
-referrer["code"], referrer["url"], referrer["created"]          # created: True the first time
-clikgate.referrals.find_referrer(PROGRAM_ID, code="ADA42")      # a Referrer, or None when there is none
+referrer["code"], referrer["url"], referrer["created"]  # created: True the first time
+clikgate.referrals.find_referrer(PROGRAM_ID, code="ADA42")  # a Referrer, or None when there is none
 for referral in clikgate.referrals.list(program_id=PROGRAM_ID, status="qualified"):
     print(referral["referee"]["customer_id"], referral.get("reward_snapshot"))
 clikgate.referrals.complete_step(referral_id, goal="first_order", occurred_at=order.paid_at, value=Decimal("1500.50"), currency="NGN")
-clikgate.referrals.qualify(referral_id, reason="Checked by support")   # or disqualify(...)
-jobs = clikgate.referrals.import_referrers(PROGRAM_ID, [{"customer_id": "user-42", "external_code": "ADA-OLD"}])   # batches of 1000
-clikgate.referrals.block_referrer(referrer["id"], reason="Fake installs")   # unblock_referrer, update_referrer(display_name=, external_code=, attributes=)
+clikgate.referrals.qualify(referral_id, reason="Checked by support")  # or disqualify(...)
+jobs = clikgate.referrals.import_referrers(PROGRAM_ID, [{"customer_id": "user-42", "external_code": "ADA-OLD"}])  # batches of 1000
+clikgate.referrals.block_referrer(
+    referrer["id"], reason="Fake installs"
+)  # unblock_referrer, update_referrer(display_name=, external_code=, attributes=)
 
 # Your organisation's default programme, without its ID (it covers your website and every app)
 mine = clikgate.referrals.get_or_create_default_referrer(customer_id=str(user.id), app_id="app_01J…")
@@ -372,8 +381,8 @@ mine = clikgate.referrals.get_or_create_default_referrer(customer_id=str(user.id
 # Programmes: archive (never deleted), restore (comes back paused), pause, resume, make the default
 program = clikgate.referrals.archive_program(PROGRAM_ID)
 clikgate.referrals.restore_program(PROGRAM_ID)
-clikgate.referrals.resume_program(PROGRAM_ID)                    # or pause_program
-clikgate.referrals.make_default_program(PROGRAM_ID)              # app_id= for one app's default
+clikgate.referrals.resume_program(PROGRAM_ID)  # or pause_program
+clikgate.referrals.make_default_program(PROGRAM_ID)  # app_id= for one app's default
 ```
 
 - **The default programme.** Every organisation has a default referral programme in Live and one in Test (`is_default`), covering your website and every app. `get_or_create_default_referrer` puts the referrer in it; with `app_id=`, that app's own default programme is used when it has one, and the referrer's link opens that app (`get_or_create_referrer` takes `app_id=` too). A new referrer in a paused or archived programme is a `ConflictError` (`program_paused`, `program_archived`), and so is `no_destination` while your organisation has neither a website nor an app; an app outside the programme is an `InvalidRequestError` (`unknown_app`).
@@ -394,11 +403,11 @@ limit, platforms and countries. Custom referral codes are turned on per organisa
 ```python
 from datetime import datetime, timezone
 
-answer = clikgate.referral_codes.check("LAGOSFAIR")             # available, reason, message, suggestions
+answer = clikgate.referral_codes.check("LAGOSFAIR")  # available, reason, message, suggestions
 code = clikgate.referral_codes.create(
     program_id=PROGRAM_ID,
     owner={"type": "person", "customer_id": str(user.id), "display_name": "Ada"},
-    code="LAGOSFAIR",                                           # or generate=True for an 8-character one
+    code="LAGOSFAIR",  # or generate=True for an 8-character one
     valid_until=datetime(2027, 2, 1, tzinfo=timezone.utc),
     max_uses=500,
     platforms=["ios", "android"],
@@ -410,10 +419,10 @@ print(code["code"], code["url"], code["qr_path"])
 clikgate.referral_codes.create(program_id=PROGRAM_ID, owner={"type": "campaign", "name": "Radio Lagos"}, generate=True)
 clikgate.referral_codes.create(program_id=PROGRAM_ID, owner={"type": "partner", "partner_id": "prt_01J…"}, code="KEMI")
 
-for c in clikgate.referral_codes.list(program_id=PROGRAM_ID, origin="custom", status="active"):   # every page, lazily
+for c in clikgate.referral_codes.list(program_id=PROGRAM_ID, origin="custom", status="active"):  # every page, lazily
     print(c["code"], c["uses"], (c.get("stats") or {}).get("confirmed_revenue"))
-clikgate.referral_codes.update(code["id"], max_uses=1000, valid_until=None)   # None clears it
-clikgate.referral_codes.disable(code["id"])                     # or enable; never deleted
+clikgate.referral_codes.update(code["id"], max_uses=1000, valid_until=None)  # None clears it
+clikgate.referral_codes.disable(code["id"])  # or enable; never deleted
 fresh = clikgate.referral_codes.suggest()["code"]
 ```
 
@@ -440,15 +449,66 @@ fresh = clikgate.referral_codes.suggest()["code"]
   (`InvalidRequestError`, `invalid_argument`). The SDK never logs customer IDs or owner display names. All of it is on
   `AsyncClikgate` too (`await`, `async for`).
 
+## Creator programme: decisions and rewards
+
+```python
+from clikgate import DeliveryFailReason, EventType, RejectReason, webhooks
+
+event = webhooks.verify(request.body, request.headers.get("Clikgate-Signature"), WEBHOOK_SECRET)
+
+earning = event.as_creator_commission()  # partner_earning.* (None for other events)
+if earning is not None and event.type == EventType.PARTNER_EARNING_DECISION_NEEDED:
+    if kyc_passed(earning.get("customer_id")):
+        clikgate.creator_programme.approve(earning["program_id"], earning["id"])
+    else:
+        clikgate.creator_programme.hold(
+            earning["program_id"], earning["id"], days=30, reason_code=RejectReason.OTHER, note="Waiting for KYC"
+        )
+
+reward = event.as_creator_reward()  # partner_reward.*
+if reward is not None and event.type == EventType.PARTNER_REWARD_DELIVERY_REQUESTED:
+    user = reward.get("external_user_id") or find_user_by_creator_email((reward.get("partner") or {}).get("email"))
+    if user is None:
+        clikgate.creator_programme.mark_delivery_failed(
+            reward["program_id"], reward["earning_id"], reason=DeliveryFailReason.USER_NOT_FOUND
+        )
+    else:
+        grant = grant_once(reward["idempotency_key"], user, reward["reward_key"], reward.get("quantity") or 1)  # once per key
+        clikgate.creator_programme.mark_delivered(reward["program_id"], reward["earning_id"], reference=grant.id)
+
+clikgate.creator_programme.link_user(program_id, partner_id, external_user_id=user.id)  # or unlink_user
+for e in clikgate.creator_programme.list_earnings(program_id, status="awaiting_decision"):
+    print(e["id"], e.get("decision_due_at"))
+```
+
+- **Decisions:** `approve`, `reject` and `reverse` (a `reason_code` from `RejectReason` and an optional `note`, up to
+  300 characters, that creators never see), `hold` (1 to 90 more days, at most 90 extra in all, else `InvalidRequestError`,
+  `hold_extension_limit`). Clikgate's own checks come first (`ConflictError`, `clikgate_checks_flagged`); an approved
+  earning is reversed, not rejected (`earning_approved_use_reverse`); after an earning is paid or its reward given, `reverse` raises
+  `settled_use_adjustment`: use `add_statement_adjustment(program_id, partner_id, month="2026-12", text=...)`.
+- **Delivery:** `mark_delivered` (idempotent), `mark_delivery_failed` (`DeliveryFailReason`), `retry_delivery` (the
+  same `idempotency_key` again) and `mark_given` for a reward given by hand. Without a linked user the reward event
+  carries the creator's `partner` (`id`, `code`, `display_name`, `email`) for your server to match.
+- **Events:** `as_creator_reward()` (`partner_reward.*`), `as_creator_commission()` (`partner_earning.*`),
+  `as_creator_user_link()` (`partner.user_linked` / `partner.user_unlinked`), `as_creator()` (other `partner.*`)
+  and `as_creator_milestone()` (`partner_milestone.reached`).
+- **Reads:** `list_earnings` / `list_earnings_page`, `list_creators` / `list_creators_page`, `get_creator`, and
+  `add_creator` with an optional `external_user_id`. `create_test_reward(program_id)` (test key) makes a test in-app
+  reward. Every method is on `AsyncClikgate` too.
+- API keys need the `partners` scope, plus `partners:decide` for decisions, delivery, links and adjustments; creator
+  rewards automation must be turned on for your organisation (else `creator_rewards_automation_unavailable`). External
+  user IDs, emails and notes are never logged. Clikgate records; you give: nothing here moves money.
+
 ## Privacy, people, installs and codes
 
 ```python
 clikgate.privacy.create_request(type="erasure", subject_type="customer_user", subject_id=str(user.id))
-clikgate.privacy.get_request("prq_01J…")                            # an export's result has its download link
-clikgate.people.get("per_01J…"); clikgate.people.set_label("per_01J…", "Ada (VIP)")
-for person in clikgate.people.search("Ada"):                          # the text goes in the body, never the URL
+clikgate.privacy.get_request("prq_01J…")  # an export's result has its download link
+clikgate.people.get("per_01J…")
+clikgate.people.set_label("per_01J…", "Ada (VIP)")
+for person in clikgate.people.search("Ada"):  # the text goes in the body, never the URL
     print(person["id"], person.get("label"))
-clikgate.installs.get_by_customer(str(user.id), app_id="app_01J…")    # or get_by_installation(installation_id, app_id=…)
+clikgate.installs.get_by_customer(str(user.id), app_id="app_01J…")  # or get_by_installation(installation_id, app_id=…)
 redemption = clikgate.codes.redeem(external_id="POS-991", code="ADA42", channel="pos")
 ```
 
@@ -467,24 +527,31 @@ from clikgate import installations
 # After each push your server sends
 if installations.push_result_from_apns(res.status_code, res.content) == "unregistered":
     clikgate.installations.report_uninstalled(installation_id, app_id=app_id, provider="apns")
-result = installations.push_result_from_fcm(err.code if err else None)   # None or "" is delivered
+result = installations.push_result_from_fcm(err.code if err else None)  # None or "" is delivered
 if result == "unregistered":
     clikgate.installations.report_uninstalled(installation_id, app_id=app_id, provider="fcm")
 
 # Clikgate asks about installations your pushes don't reach (answer before respond_by)
-request = event.as_uninstall_check_request()   # installation.uninstall_check_requested
+request = event.as_uninstall_check_request()  # installation.uninstall_check_requested
 if request is not None:
-    results = clikgate.installations.report_push_results([
-        {"app_id": request["app_id"], "installation_id": i["installation_id"], "result": "still_installed",
-         "provider": "fcm", "check_request_id": request["id"]}
-        for i in request["installations"]
-    ])["results"]
-    print([r["outcome"] for r in results])   # applied, duplicate, stale, unknown_installation, route_off
-checked = clikgate.installations.get_check_request("ucr_01J…")   # status, answered_count, installations
+    results = clikgate.installations.report_push_results(
+        [
+            {
+                "app_id": request["app_id"],
+                "installation_id": i["installation_id"],
+                "result": "still_installed",
+                "provider": "fcm",
+                "check_request_id": request["id"],
+            }
+            for i in request["installations"]
+        ]
+    )["results"]
+    print([r["outcome"] for r in results])  # applied, duplicate, stale, unknown_installation, route_off
+checked = clikgate.installations.get_check_request("ucr_01J…")  # status, answered_count, installations
 
 # Turn the routes on or off for one app (only what you give changes), and see what arrived
 clikgate.installations.update_uninstall_tracking(app_id, enabled=True, server_reports=True, server_check_requests=True, clikgate_push="off")
-tracking = clikgate.installations.get_uninstall_tracking(app_id)   # routes, last_report_at, answer_rate_7d
+tracking = clikgate.installations.get_uninstall_tracking(app_id)  # routes, last_report_at, answer_rate_7d
 ```
 
 - `report_uninstalled`, `report_still_installed` and `report_no_push_token(installation_id, app_id=…,
@@ -518,18 +585,18 @@ from clikgate import PushProvider
 clikgate.push.set_apns_credentials(app_id, key_id=key_id, team_id=team_id, topic="com.shop.app", p8=p8)
 clikgate.push.set_fcm_credentials(app_id, project_id="shop-prod", service_account_json=Path("sa.json").read_text())
 result = clikgate.push.test_credentials(app_id, provider=PushProvider.FCM, token=test_device_token)
-print(result["result"], result["provider_reason"])   # accepted, unregistered, bad_token, auth_error, rate_limited, error
+print(result["result"], result["provider_reason"])  # accepted, unregistered, bad_token, auth_error, rate_limited, error
 
 clikgate.push.update_sending(app_id, clikgate_sends=True)
-status = clikgate.push.get_sending_status(app_id)    # clikgate_sends, uninstall_checks, credentials, last_7_days
+status = clikgate.push.get_sending_status(app_id)  # clikgate_sends, uninstall_checks, credentials, last_7_days
 for credential in clikgate.push.list_credentials(app_id)["data"]:
     print(credential["provider"], credential["status"], credential["last_error"])
 clikgate.push.delete_credentials(app_id, PushProvider.APNS)
 
-for step in clikgate.flows.push_results(flow_id)["data"]:   # step_id=… narrows it to one step
+for step in clikgate.flows.push_results(flow_id)["data"]:  # step_id=… narrows it to one step
     print(step["step_id"], step["delivered"], step["failed"], step["opened"], step["failed_by_reason"])
 
-credential = event.as_push_credential()   # app.push_credentials_invalid: Apple or Firebase refused the key
+credential = event.as_push_credential()  # app.push_credentials_invalid: Apple or Firebase refused the key
 if credential is not None:
     print(credential["provider"], credential["last_error"], event.data["provider_reason"])
 ```
@@ -564,9 +631,17 @@ All of it is on `AsyncClikgate` too (`await`).
 
 ```python
 clikgate.carts.report_events(
-    customer_id=str(user.id),   # or click_id= when there is no customer ID (and in private mode)
-    events=[{"event_id": "cart-7f3a9c21", "type": "add_to_cart", "product_id": "sku_123", "quantity": 2,
-             "unit_amount_minor": 450000, "currency": "NGN"}],
+    customer_id=str(user.id),  # or click_id= when there is no customer ID (and in private mode)
+    events=[
+        {
+            "event_id": "cart-7f3a9c21",
+            "type": "add_to_cart",
+            "product_id": "sku_123",
+            "quantity": 2,
+            "unit_amount_minor": 450000,
+            "currency": "NGN",
+        }
+    ],
 )
 ```
 
@@ -591,29 +666,34 @@ rules; membership updates by itself. Growth plan and above. The same methods are
 `async for`).
 
 ```python
-customer = clikgate.customers.get(user.id)          # the ID is sent in the body, never in a URL
+customer = clikgate.customers.get(user.id)  # the ID is sent in the body, never in a URL
 print(customer["status"]["name"], customer["paid_so_far"], customer["first_arrived_from"]["channel"])
 
 for c in clikgate.customers.list(filters={"status": ["repeat"], "first_seen_from": date(2026, 9, 1)}, sort="-paid_minor"):
     print(c["customer_id"], c["confirmed_payments"])
 
-timeline = clikgate.customers.timeline(user.id, limit=50)   # newest first
+timeline = clikgate.customers.timeline(user.id, limit=50)  # newest first
 older = clikgate.customers.timeline(user.id, before=timeline["next_cursor"])
 
 clikgate.customers.set_attributes(user.id, {"plan": "gold", "orders_this_year": 3, "trial_source": None})  # None removes one
-deletion = clikgate.customers.delete(user.id)       # trail, attributes and segment memberships
+deletion = clikgate.customers.delete(user.id)  # trail, attributes and segment memberships
 clikgate.customers.get_deletion(deletion["id"])
 
 segment = clikgate.segments.create(
     name="Ready to buy again",
-    rules={"match": "all", "conditions": [{"type": "status", "values": ["first_time_buyer"]},
-                                          {"type": "goal", "goal_key": "added_to_cart", "when": {"type": "last_days", "days": 30}}]},
+    rules={
+        "match": "all",
+        "conditions": [
+            {"type": "status", "values": ["first_time_buyer"]},
+            {"type": "goal", "goal_key": "added_to_cart", "when": {"type": "last_days", "days": 30}},
+        ],
+    },
 )
-segments = clikgate.segments.list()                 # data, limit, used
+segments = clikgate.segments.list()  # data, limit, used
 for member in clikgate.segments.members(segment["id"]):
     print(member["customer_id"], member["joined_at"])
 summary = clikgate.segments.summary(segment["id"])  # size history, joined and left, where it is used
-clikgate.segments.update(segment["id"], description=None)   # only the arguments given are sent
+clikgate.segments.update(segment["id"], description=None)  # only the arguments given are sent
 clikgate.segments.delete(segment["id"])
 ```
 
@@ -633,13 +713,13 @@ clikgate.segments.delete(segment["id"])
 ### Tags, manual groups and exports
 
 ```python
-tagged = clikgate.customers.set_tags(user.id, add=["vip"], remove=["trial"])   # tagged["tags"]
-tags = clikgate.customers.list_tags()["data"]      # [{tag, customers, customers_text}], most used first
+tagged = clikgate.customers.set_tags(user.id, add=["vip"], remove=["trial"])  # tagged["tags"]
+tags = clikgate.customers.list_tags()["data"]  # [{tag, customers, customers_text}], most used first
 for c in clikgate.customers.list(filters={"tag": ["vip"]}):
     print(c["customer_id"])
 
-group = clikgate.segments.create(name="Beta testers", kind="manual")          # no rules
-change = clikgate.segments.add_members(group["id"], [user.id, other_user.id]) # up to 1000 IDs
+group = clikgate.segments.create(name="Beta testers", kind="manual")  # no rules
+change = clikgate.segments.add_members(group["id"], [user.id, other_user.id])  # up to 1000 IDs
 print(change["changed"], change["unchanged"], change["not_found"], change["size_text"])
 clikgate.segments.remove_members(group["id"], [user.id])
 
@@ -671,12 +751,12 @@ What people answered in the question blocks of your in-app messages: choices, ra
 skips. The same methods are on `AsyncClikgate`.
 
 ```python
-for answer in clikgate.question_answers.list("iam_01J…", question_id="q_size"):   # newest first
+for answer in clikgate.question_answers.list("iam_01J…", question_id="q_size"):  # newest first
     print(answer["option_ids"], answer["rating"], answer["customer_id"])
 page = clikgate.question_answers.list_page("iam_01J…", limit=200)
-for a in clikgate.question_answers.lookup(user.id, message_id="iam_01J…"):       # one customer's answers, every page
+for a in clikgate.question_answers.lookup(user.id, message_id="iam_01J…"):  # one customer's answers, every page
     print(a["question_id"])
-first_page = clikgate.question_answers.lookup_page(user.id, limit=50)   # next: starting_after=first_page["next_cursor"]
+first_page = clikgate.question_answers.lookup_page(user.id, limit=50)  # next: starting_after=first_page["next_cursor"]
 
 summary = clikgate.question_answers.summary("iam_01J…")
 for q in summary["questions"]:
@@ -702,13 +782,13 @@ methods are on `AsyncClikgate` (`async for` over `list`).
 ```python
 from datetime import date
 
-for flow in clikgate.flows.list(status="live"):                     # every page, lazily
+for flow in clikgate.flows.list(status="live"):  # every page, lazily
     print(flow["name"], flow["people_in_flow_text"])
 flow = clikgate.flows.create(name="Welcome series", template_key="welcome")
-check = clikgate.flows.check(flow["id"])                            # problems, needs_approval
+check = clikgate.flows.check(flow["id"])  # problems, needs_approval
 clikgate.flows.publish(flow["id"], move_policy="stay", note="First version")
 
-result = clikgate.flows.add_people(flow["id"], [user.id])          # your customer IDs, 1 to 10,000
+result = clikgate.flows.add_people(flow["id"], [user.id])  # your customer IDs, 1 to 10,000
 print(result["accepted"], result["unknown"])
 clikgate.flows.add_segment(flow["id"], "seg_01J…")
 clikgate.flows.remove_people(flow["id"], [user.id])
@@ -732,11 +812,17 @@ codes = clikgate.discount_code_lists.create(name="December 10% off", low_codes_a
 upload = clikgate.discount_code_lists.add_codes(codes["id"], ["XMAS-7Q2A", "XMAS-9KD3"])
 print(upload["added"], upload["duplicates"], upload["refused_by_reason"])
 
-imp = clikgate.customer_imports.import_rows([
-    {"customer_id": user.id, "customer_since": user.created_at, "attributes": {"plan": "gold"},
-     "payments": [{"amount_minor": 250000, "currency": "NGN", "paid_at": "2026-11-02T10:00:00Z"}]},
-])
-print(clikgate.customer_imports.get(imp["id"])["status"])          # queued, running, done, failed or refused
+imp = clikgate.customer_imports.import_rows(
+    [
+        {
+            "customer_id": user.id,
+            "customer_since": user.created_at,
+            "attributes": {"plan": "gold"},
+            "payments": [{"amount_minor": 250000, "currency": "NGN", "paid_at": "2026-11-02T10:00:00Z"}],
+        },
+    ]
+)
+print(clikgate.customer_imports.get(imp["id"])["status"])  # queued, running, done, failed or refused
 ```
 
 - **Flows:** `list`, `list_page`, `get`, `create`, `update`, `archive`, `check`, `publish`, `approve`, `reject`,
@@ -795,8 +881,8 @@ CLIKGATE_SIGNING_TEST_KEY=cgsk_test_…
 That's all. The client then connects out to Clikgate with your server API key on a background thread, receives each signing request, applies your rules, signs here and sends the signature back. Nothing is opened for Clikgate to call in, and there is no route to write. Run it on as many servers as you like: each request is signed once. The thread never keeps your process alive, and `clikgate.close()` stops it. Without keys, signing stays off and nothing changes.
 
 ```python
-clikgate = Clikgate()                                                  # reads the keys from the environment
-clikgate = Clikgate(signing={"rules": "clikgate-signing.yaml"})        # your own rules
+clikgate = Clikgate()  # reads the keys from the environment
+clikgate = Clikgate(signing={"rules": "clikgate-signing.yaml"})  # your own rules
 ```
 
 **Serverless backends** (no long-lived process) use the signing route instead: Clikgate calls it with the request key shown once in Settings › Signing (`CLIKGATE_SIGNING_REQUEST_KEY`, `cgrk_…`), and requests without that key's signature are refused.
@@ -804,14 +890,17 @@ clikgate = Clikgate(signing={"rules": "clikgate-signing.yaml"})        # your ow
 ```python
 # Django: urls.py
 from clikgate.django import signing_view
+
 urlpatterns = [path("clikgate/sign", signing_view())]
 
 # Flask
 from clikgate.flask import signing_view
+
 app.add_url_rule("/clikgate/sign", "clikgate_sign", signing_view(clikgate), methods=["POST"])
 
 # FastAPI and Starlette
 from clikgate.fastapi import signing_endpoint
+
 app.add_api_route("/clikgate/sign", signing_endpoint(clikgate), methods=["POST"])
 
 # Anything else: (status, headers, body) from the method, headers, raw body and caller's address,
@@ -844,8 +933,8 @@ Keys appear only as key IDs, never as keys, here and in every `repr`, error and 
 **If the main key is lost or exposed**, revoke it with the backup key loaded. Apps stop trusting the main key with no app release, and this server signs with the backup key from then on. It can't be undone: put the backup key in `CLIKGATE_SIGNING_KEY` on your other signing servers.
 
 ```python
-notice = clikgate.signing.revoke("live")     # sent to Clikgate; notice["sent"] is False if it couldn't be
-clikgate.signing.submit_revocation(notice)   # sends the same notice again
+notice = clikgate.signing.revoke("live")  # sent to Clikgate; notice["sent"] is False if it couldn't be
+clikgate.signing.submit_revocation(notice)  # sends the same notice again
 ```
 
 The organisation is the one you pass (`revoke("live", "org_…")`), else `organization` of your settings, else the one your API key belongs to.
@@ -862,29 +951,34 @@ A flow's email and SMS steps ask **your own server** to send, through your own p
 
 ```python
 from clikgate import Clikgate, outcome
+
 clikgate = Clikgate()
 
-clikgate.messages.set_variables([{"name": "first_name", "description": "The customer's first name"}])   # names only, never a value
+clikgate.messages.set_variables([{"name": "first_name", "description": "The customer's first name"}])  # names only, never a value
+
 
 @clikgate.messages.on_values
-def values(request):                                   # request.customer_id, request.needed, request.channel
+def values(request):  # request.customer_id, request.needed, request.channel
     user = User.objects.get(pk=request.customer_id)
     return {"first_name": user.first_name, "unsubscribe_url": stop_link(user)}
+
 
 @clikgate.messages.on_contact
 def contact(request):
     return User.objects.get(pk=request.customer_id).email
 
+
 @clikgate.messages.on_send("email")
 def send_email(message):
-    email = message.email                              # filled; the values in html are escaped
+    email = message.email  # filled; the values in html are escaped
     answer = mailer.send(message.contact, email.subject, email.html, email.text, email.headers, idempotency_key=message.id)
     if answer.status_code == 429:
         return outcome.retry("rate_limited", 120)
     if answer.status_code >= 400:
-        return outcome.failed("provider_rejected")     # nothing returned: accepted
+        return outcome.failed("provider_rejected")  # nothing returned: accepted
 
-clikgate.messages.connect()                            # asks Clikgate for messages; no route, no open port
+
+clikgate.messages.connect()  # asks Clikgate for messages; no route, no open port
 ```
 
 - **`connect()`** runs on daemon threads of your web server or worker, on as many servers as you like: each message goes to one of them. Up to 5 messages are handled at the same time (`concurrency`). It doesn't keep a process alive by itself; `clikgate.close()` and a normal exit of the process wait for the messages in hand. With a pre-forking server (gunicorn, uWSGI) each worker opens its own.
@@ -907,9 +1001,16 @@ async def lifespan(app):
 
 ```python
 from clikgate import connectors
-clikgate.messages.on_send("email", connectors.sendgrid(api_key=os.environ["SENDGRID_API_KEY"], from_email="hello@shop.example", from_name="Shop"))
-clikgate.messages.on_send("sms", connectors.termii(api_key=os.environ["TERMII_API_KEY"], sender="Shop", base_url=os.environ["TERMII_BASE_URL"]))
-clikgate.messages.on_send("push", connectors.fcm(service_account=os.environ["FIREBASE_SERVICE_ACCOUNT"], on_invalid_token=lambda gone: delete_token(gone.token)))
+
+clikgate.messages.on_send(
+    "email", connectors.sendgrid(api_key=os.environ["SENDGRID_API_KEY"], from_email="hello@shop.example", from_name="Shop")
+)
+clikgate.messages.on_send(
+    "sms", connectors.termii(api_key=os.environ["TERMII_API_KEY"], sender="Shop", base_url=os.environ["TERMII_BASE_URL"])
+)
+clikgate.messages.on_send(
+    "push", connectors.fcm(service_account=os.environ["FIREBASE_SERVICE_ACCOUNT"], on_invalid_token=lambda gone: delete_token(gone.token))
+)
 ```
 
 | Channel | Connector | Options (`?`: can be left out) |
@@ -953,10 +1054,10 @@ def send_push(message):
 **Serverless backends** use the webhook route instead. Add a webhook endpoint for `send_request.created` only, and put its secret in `CLIKGATE_WEBHOOK_SECRET` (or pass `secret=`). Call `clikgate.messages.declare()` once per deployment. Clikgate waits 10 seconds for the answer.
 
 ```python
-path("clikgate/messages", messages_view())                                                        # Django: clikgate.django
-app.add_url_rule("/clikgate/messages", "clikgate_messages", messages_view(), methods=["POST"])    # Flask: clikgate.flask
-app.add_api_route("/clikgate/messages", messages_endpoint(clikgate), methods=["POST"])            # FastAPI: clikgate.fastapi
-status, headers, body = clikgate.messages.handler()(method, request_headers, raw_body)            # anything else; .wsgi is a WSGI app
+path("clikgate/messages", messages_view())  # Django: clikgate.django
+app.add_url_rule("/clikgate/messages", "clikgate_messages", messages_view(), methods=["POST"])  # Flask: clikgate.flask
+app.add_api_route("/clikgate/messages", messages_endpoint(clikgate), methods=["POST"])  # FastAPI: clikgate.fastapi
+status, headers, body = clikgate.messages.handler()(method, request_headers, raw_body)  # anything else; .wsgi is a WSGI app
 ```
 
 If that endpoint gets other events too, verify them yourself and pass these on: `status, headers, body = clikgate.messages.handle_event(event)`. Never give it an event you didn't verify.
@@ -964,10 +1065,12 @@ If that endpoint gets other events too, verify them yourself and pass these on: 
 **Opt-outs and delivery news:**
 
 ```python
-clikgate.messages.opt_out(str(user.id), "email")            # your unsubscribe page, a "STOP" text; opt_in() undoes it
-status = clikgate.messages.get_opt_outs(str(user.id))       # {"email": True, "sms": False, "push": False, …}
-clikgate.messages.report_opt_outs([{"customer_id": str(user.id), "channel": "sms", "at": stopped_at}])   # up to 500
-clikgate.messages.report_delivery([{"id": message_id, "status": "delivered"}])   # sent, delivered, opened, clicked, bounced, failed, unsubscribed
+clikgate.messages.opt_out(str(user.id), "email")  # your unsubscribe page, a "STOP" text; opt_in() undoes it
+status = clikgate.messages.get_opt_outs(str(user.id))  # {"email": True, "sms": False, "push": False, …}
+clikgate.messages.report_opt_outs([{"customer_id": str(user.id), "channel": "sms", "at": stopped_at}])  # up to 500
+clikgate.messages.report_delivery(
+    [{"id": message_id, "status": "delivered"}]
+)  # sent, delivered, opened, clicked, bounced, failed, unsubscribed
 ```
 
 **`fill()`** is what messages are filled with, for your own use: `clikgate.messages.fill("<p>Hi {{first_name}}</p>", values, format="html")`. `format` has no default: `html` escapes the values; `text` and `line` (a subject) don't, so never put their result into HTML. It raises `MissingVariablesError` (`names`).

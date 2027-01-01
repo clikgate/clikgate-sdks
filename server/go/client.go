@@ -65,6 +65,9 @@ type Client struct {
 	CustomerImports *CustomerImportsService
 	// ReferralCodes manages custom referral codes: codes you make by hand for a person, a partner or a campaign.
 	ReferralCodes *ReferralCodesService
+	// CreatorProgramme reads earnings and creators, decides on earnings, confirms in-app rewards, links creators
+	// to your users and adds statement adjustment notes.
+	CreatorProgramme *CreatorProgrammeService
 	// Installations reports what your own pushes say about app installations (uninstalls, still installed) and
 	// reads uninstall check requests.
 	Installations *InstallationsService
@@ -275,6 +278,7 @@ func New(opts ...Option) (*Client, error) {
 	c.DiscountCodeLists = &DiscountCodeListsService{c: c}
 	c.CustomerImports = &CustomerImportsService{c: c}
 	c.ReferralCodes = &ReferralCodesService{c: c}
+	c.CreatorProgramme = &CreatorProgrammeService{c: c}
 	c.Installations = &InstallationsService{c: c}
 	c.Carts = &CartsService{c: c}
 	c.Push = &PushService{c: c}

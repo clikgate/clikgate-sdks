@@ -73,6 +73,10 @@ function verifyWith(rawBody: RawBody, signatureHeader: string | null | undefined
   return withAccessors(event as Record<string, unknown>);
 }
 
+function isUserLink(event: Record<string, unknown>): boolean {
+  return event.type === 'partner.user_linked' || event.type === 'partner.user_unlinked';
+}
+
 function objectOf(event: Record<string, unknown>, family: string): Record<string, unknown> | null {
   const type = event.type;
   if (typeof type !== 'string' || !type.startsWith(`${family}.`)) return null;
@@ -133,6 +137,11 @@ export function withAccessors(event: Record<string, unknown>): WebhookEvent {
       const o = exactObject(event, ['send_request.failed']);
       return o ? ({ ...o, customer_id: o.customer_id ?? null } as unknown as ReturnType<WebhookEventAccessors['asSendRequestFailure']>) : null;
     },
+    asCreatorReward: () => objectOf(event, 'partner_reward') as ReturnType<WebhookEventAccessors['asCreatorReward']>,
+    asCreatorCommission: () => objectOf(event, 'partner_earning') as ReturnType<WebhookEventAccessors['asCreatorCommission']>,
+    asCreator: () => (isUserLink(event) ? null : (objectOf(event, 'partner') as ReturnType<WebhookEventAccessors['asCreator']>)),
+    asCreatorUserLink: () => exactObject(event, ['partner.user_linked', 'partner.user_unlinked']) as ReturnType<WebhookEventAccessors['asCreatorUserLink']>,
+    asCreatorMilestone: () => objectOf(event, 'partner_milestone') as ReturnType<WebhookEventAccessors['asCreatorMilestone']>,
     asAlreadyReferred: () => {
       if (event.type !== 'referral.already_referred') return null;
       return objectOf(event, 'referral') as ReturnType<WebhookEventAccessors['asAlreadyReferred']>;

@@ -620,6 +620,55 @@ await clikgate.referralCodes.disable(code.id);                                  
 - Custom referral codes must be turned on for your organisation (else a `PermissionError`,
   `custom_referral_codes_unavailable`). Too many new codes in one day is a `RateLimitError` (`daily_code_limit`).
 
+## Creator programme: decisions and rewards
+
+```ts
+import express from 'express';
+import { webhooks, EventType, RejectReason, DeliveryFailReason } from '@clikgate/node';
+
+app.post('/webhooks/clikgate', express.raw({ type: 'application/json' }), async (req, res) => {
+  const event = webhooks.verify(req.body, req.get('Clikgate-Signature'), process.env.CLIKGATE_WEBHOOK_SECRET!);
+
+  const earning = event.asCreatorCommission();             // partner_earning.* (null for other events)
+  if (earning && event.type === EventType.PartnerEarningDecisionNeeded) {
+    if (await kycPassed(earning.customer_id)) await clikgate.creatorProgramme.approve(earning.program_id, earning.id);
+    else await clikgate.creatorProgramme.hold(earning.program_id, earning.id, { days: 30, reasonCode: RejectReason.Other, note: 'Waiting for KYC' });
+  }
+
+  const reward = event.asCreatorReward();                  // partner_reward.*
+  if (reward && event.type === EventType.PartnerRewardDeliveryRequested) {
+    const user = reward.external_user_id ?? (await findUserByCreatorEmail(reward.partner?.email));
+    if (!user) await clikgate.creatorProgramme.markDeliveryFailed(reward.program_id, reward.earning_id, { reason: DeliveryFailReason.UserNotFound });
+    else {
+      const grant = await grantOnce(reward.idempotency_key!, user, reward.reward_key!, reward.quantity ?? 1);   // give it once per key
+      await clikgate.creatorProgramme.markDelivered(reward.program_id, reward.earning_id, { reference: grant.id });
+    }
+  }
+  res.sendStatus(200);
+});
+
+await clikgate.creatorProgramme.linkUser(programId, partnerId, { externalUserId: user.id });   // or unlinkUser
+for await (const e of clikgate.creatorProgramme.listEarnings(programId, { status: 'awaiting_decision' })) console.log(e.id);
+```
+
+- **Decisions:** `approve`, `reject` and `reverse` (a `reasonCode` from `RejectReason` and an optional `note`, up to
+  300 characters, that creators never see), `hold` (1 to 90 more days, at most 90 extra in all, else `422
+  hold_extension_limit`). Clikgate's own checks come first (`409 clikgate_checks_flagged`); an approved earning is
+  reversed, not rejected (`409 earning_approved_use_reverse`); after an earning is paid or its reward given, `reverse`
+  is `409 settled_use_adjustment`: use `addStatementAdjustment(programId, partnerId, { month: '2026-12', text })` instead.
+- **Delivery:** `markDelivered` (idempotent), `markDeliveryFailed` (`DeliveryFailReason`), `retryDelivery` (the same
+  `idempotency_key` again) and `markGiven` for a reward given by hand. Without a linked user the reward event carries
+  the creator's `partner` (`id`, `code`, `display_name`, `email`) for your server to match.
+- **Events:** `asCreatorReward()` (`partner_reward.*`), `asCreatorCommission()` (`partner_earning.*`),
+  `asCreatorUserLink()` (`partner.user_linked` / `partner.user_unlinked`), `asCreator()` (other `partner.*`) and
+  `asCreatorMilestone()` (`partner_milestone.reached`).
+- **Reads:** `listEarnings` / `listEarningsPage` (status or the work lists `awaiting_decision`, `waiting_for_link`,
+  `delivery_failed`, `delivery_overdue`), `listCreators` / `listCreatorsPage`, `getCreator`, and `addCreator` with an
+  optional `externalUserId`. `createTestReward(programId)` (test key) makes a test in-app reward to try it all.
+- API keys need the `partners` scope, plus `partners:decide` for decisions, delivery, links and adjustments; creator
+  rewards automation must be turned on for your organisation (else `creator_rewards_automation_unavailable`). External
+  user IDs, emails and notes are never logged. Clikgate records; you give: nothing here moves money.
+
 ## Privacy, people, installs and codes
 
 ```ts

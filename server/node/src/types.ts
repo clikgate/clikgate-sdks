@@ -13,6 +13,11 @@ import type {
   UninstallCheckRequest,
   PushCredential,
   SendRequestFailure,
+  Creator,
+  CreatorCommission,
+  CreatorMilestone,
+  CreatorUserLink,
+  CreatorReward,
   PaymentReport,
   Referral,
   ReferralAlreadyReferred,
@@ -247,6 +252,16 @@ export interface WebhookEventAccessors {
   asPushCredential(): PushCredential | null;
   /** `send_request.failed`: a message for your own server that wasn't sent, and why. (`send_request.created` goes to `messages.handleEvent`.) */
   asSendRequestFailure(): SendRequestFailure | null;
+  /** `partner_reward.*`: a creator's reward (an in-app reward to give on `partner_reward.delivery_requested`). */
+  asCreatorReward(): CreatorReward | null;
+  /** `partner_earning.*`: a creator's earning (to decide on with `partner_earning.decision_needed`). */
+  asCreatorCommission(): CreatorCommission | null;
+  /** `partner.*` except `partner.user_linked` / `partner.user_unlinked`: the creator. */
+  asCreator(): Creator | null;
+  /** `partner.user_linked` / `partner.user_unlinked`: the creator's link to a user of your app (`external_user_id` is null on unlink). */
+  asCreatorUserLink(): CreatorUserLink | null;
+  /** `partner_milestone.*`: a milestone a creator reached. */
+  asCreatorMilestone(): CreatorMilestone | null;
   /** The same event, typed as the union discriminated by `type`. */
   typed(): TypedWebhookEvent;
 }
@@ -304,7 +319,11 @@ type Typed =
   | 'send_request.failed'
   | 'flow.action'
   | 'installation.uninstall_check_requested'
-  | 'app.push_credentials_invalid';
+  | 'app.push_credentials_invalid'
+  | Family<'partner_reward'>
+  | Family<'partner_earning'>
+  | Family<'partner'>
+  | Family<'partner_milestone'>;
 
 /**
  * Every webhook event this SDK release knows, discriminated by `type` (`event.typed()`):
@@ -331,6 +350,11 @@ export type TypedWebhookEvent =
   | WebhookEventOf<'installation.uninstall_check_requested', UninstallCheckRequest>
   | WebhookEventOf<'app.push_credentials_invalid', PushCredential>
   | WebhookEventOf<'send_request.failed', SendRequestFailure>
+  | WebhookEventOf<Family<'partner_reward'>, CreatorReward>
+  | WebhookEventOf<Family<'partner_earning'>, CreatorCommission>
+  | WebhookEventOf<'partner.user_linked' | 'partner.user_unlinked', CreatorUserLink>
+  | WebhookEventOf<Exclude<Family<'partner'>, 'partner.user_linked' | 'partner.user_unlinked'>, Creator>
+  | WebhookEventOf<Family<'partner_milestone'>, CreatorMilestone>
   | WebhookEventOf<Exclude<EventTypeValue, Typed>, Record<string, unknown>>;
 
 /** QR code bytes. */

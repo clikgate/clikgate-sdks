@@ -296,7 +296,7 @@ test('webhooks: flow.entered / flow.exited, flow.converted and flow.step_failed 
   assert.equal(unsent?.code, 'no_contact');
   assert.equal(unsent?.customer_id, null);
   assert.equal(verify(EventType.SendRequestCreated, { object: 'send_request', id: 'srq_1' }).asSendRequestFailure(), null);
-  assert.equal(Object.keys(EventType).length, 112);
+  assert.equal(Object.keys(EventType).length, 121);
 });
 
 test('webhooks: flow.action gives FlowAction, only for flow.action', () => {

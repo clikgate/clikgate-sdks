@@ -5,6 +5,12 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Creator programme decisions and rewards
+
+- **Added:** `clikgate.creator_programme` (`CreatorProgramme`, `AsyncCreatorProgramme`): `approve`, `reject`, `hold` and `reverse` an earning; `mark_delivered`, `mark_delivery_failed`, `retry_delivery` and `mark_given` for in-app rewards; `link_user` and `unlink_user`; `add_statement_adjustment`; `create_test_reward` (test keys); and the reads `list_earnings` / `list_earnings_page`, `list_creators` / `list_creators_page`, `get_creator` and `add_creator` (with `external_user_id`). External user IDs, emails and notes are never logged.
+- **Added:** `RejectReason` and `DeliveryFailReason` (`str` enums), and the typed models `CreatorEarning`, `Creator`, `CreatorUserLink`, `CreatorStatementAdjustment`, `CreatorReward`, `CreatorCommission`, `CreatorMilestone` and their pages.
+- **Added:** `event.as_creator_reward()`, `as_creator_commission()`, `as_creator()`, `as_creator_user_link()` and `as_creator_milestone()`, their members of `TypedWebhookEvent`, and nine `EventType` members (`PARTNER_EARNING_DECISION_NEEDED`, `PARTNER_EARNING_HOLD_EXTENDED`, `PARTNER_EARNING_REJECTED`, `PARTNER_REWARD_DELIVERY_REQUESTED`, `PARTNER_REWARD_DELIVERY_FAILED`, `PARTNER_REWARD_DELIVERY_OVERDUE`, `PARTNER_USER_LINKED`, `PARTNER_USER_UNLINKED`, `PARTNER_MILESTONE_REACHED`).
+
 ## [2.9.0] - 2027-01-01
 
 ### Custom referral codes
