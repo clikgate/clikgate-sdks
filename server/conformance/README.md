@@ -232,7 +232,7 @@ The `messages.*` calls, and the application a `messages.poll` or `messages.webho
 | `customers.list_tags` | — | the tag list |
 | `question_answers.summary` | `message_id` | the summary |
 | `question_answers.export` | `message_id` | `{"value": "<the CSV text>"}` |
-| `webhooks.typed` | the `webhooks.verify` args + `as` (`referral` \| `referrer` \| `goal_event` \| `install` \| `payment` \| `conversion` \| `device_change` \| `already_referred` \| `customer_status_change` \| `segment_membership`) | the typed object as wire JSON, or `null` on a type mismatch (SPEC 29, 34.3) |
+| `webhooks.typed` | the `webhooks.verify` args + `as` (`referral` \| `referrer` \| `goal_event` \| `install` \| `payment` \| `conversion` \| `device_change` \| `already_referred` \| `customer_status_change` \| `segment_membership` \| … \| `creator_reward` \| `creator_commission` \| `creator` \| `creator_milestone`) | the typed object as wire JSON, or `null` on a type mismatch (SPEC 29, 34.3, 44.3) |
 | `referral_codes.create` | `params` (`program_id`, `owner` (`type`, `customer_id?` (sent as `customer_user_id`), `display_name?`, `referrer_id?`, `partner_id?`, `name?`), `code?`, `generate?`, `valid_from?`, `valid_until?` (a string or `$datetime`), `max_uses?`, `platforms?`, `countries?`, `label?`) | the referral code (SPEC 43) |
 | `referral_codes.list` | `params?` (`program_id`, `origin`, `status`, `owner_type`, `referrer_id`, `partner_id`, `q`, `limit`), `max_items?` | `{"items": [code, …]}` (iterate lazily) |
 | `referral_codes.list_page` | `params?` (the same plus `starting_after`, `ending_before`) | the page |
@@ -240,6 +240,18 @@ The `messages.*` calls, and the application a `messages.poll` or `messages.webho
 | `referral_codes.update` | `code_id`, `params` (only the keys present; **a `null` `valid_from`, `valid_until`, `max_uses` or `label` must be sent as `null`**) | the code |
 | `referral_codes.check` | `code` | the check |
 | `referral_codes.suggest` | — | the suggestion |
+| `creator_programme.list_earnings` / `list_creators` | `program_id`, `params?` (`status`, `partner_id`, `reward_type`, `limit` / `status`, `search`, `group_id`, `limit`), `max_items?` | `{"items": [...]}` (iterate lazily; SPEC 44) |
+| `creator_programme.list_earnings_page` / `list_creators_page` | `program_id`, `params?` (the same plus `starting_after`, `ending_before`) | the page |
+| `creator_programme.get_creator`, `creator_programme.unlink_user` | `program_id`, `partner_id` | the creator / the link |
+| `creator_programme.add_creator` | `program_id`, `params` (`display_name`, `email`, `handles?`, `code?`, `send_invitation?`, `group_id?`, `external_user_id?`) | the creator |
+| `creator_programme.approve`, `creator_programme.retry_delivery` | `program_id`, `earning_id` (no body is sent) | the earning |
+| `creator_programme.reject`, `creator_programme.reverse`, `creator_programme.hold` | `program_id`, `earning_id`, `params` (`reason_code`, `note?`; `hold` also `days`) | the earning |
+| `creator_programme.mark_delivered`, `creator_programme.mark_given` | `program_id`, `earning_id`, `params?` (`reference?`; **without one the body is `{}`**) | the earning |
+| `creator_programme.mark_delivery_failed` | `program_id`, `earning_id`, `params` (`reason`, `note?`) | the earning |
+| `creator_programme.link_user` | `program_id`, `partner_id`, `params` (`external_user_id`, `person_id?`) | the link |
+| `creator_programme.add_statement_adjustment` | `program_id`, `partner_id`, `params` (`month` (in the path), `text`, `amount_minor?`) | the adjustment |
+| `creator_programme.create_test_reward` | `program_id` (no body is sent) | the earning |
+| `creator_programme.reason_codes` | — | `{"reject": [RejectReason values], "delivery_failed": [DeliveryFailReason values]}` in SPEC 44.1 order |
 | `webhooks.event_types` | — | `{"value": [every EventType wire string, sorted]}` |
 
 ### ErrorOutcome

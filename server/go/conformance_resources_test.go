@@ -545,6 +545,16 @@ func (r *run) resourceStep(ctx context.Context, s harnessStep) (result any, err 
 			result = typedOrNil(event.AsPushCredential())
 		case "send_request_failure":
 			result = typedOrNil(event.AsSendRequestFailure())
+		case "creator_reward":
+			result = typedOrNil(event.AsCreatorReward())
+		case "creator_commission":
+			result = typedOrNil(event.AsCreatorCommission())
+		case "creator":
+			result = typedOrNil(event.AsCreator())
+		case "creator_milestone":
+			result = typedOrNil(event.AsCreatorMilestone())
+		case "creator_user_link":
+			result = typedOrNil(event.AsCreatorUserLink())
 		default:
 			return nil, fmt.Errorf("unknown accessor"), true
 		}

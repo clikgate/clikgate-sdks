@@ -1776,3 +1776,240 @@ export interface ReferralCodeSuggestion {
   livemode: boolean;
   [key: string]: unknown;
 }
+
+/** An earning in a creator programme (`object: "partner_earning"`, SPEC 44.2). Other fields the API sends are kept. */
+export interface CreatorEarning {
+  object: 'partner_earning';
+  /** The earning ID. */
+  id: string;
+  program_id: string;
+  partner_id: string;
+  /** `rule`, `bonus`, `deduction`, `clawback`, `milestone`, … */
+  kind: string;
+  status: string;
+  /** `money`, `credit`, `gift` or `in_app`. */
+  reward_type: 'money' | 'credit' | 'gift' | 'in_app' | (string & {});
+  amount_minor: number;
+  currency: string;
+  reward_label?: string | null;
+  reward_key?: string | null;
+  quantity?: number | null;
+  /** The value the business entered, for reports only. */
+  value_minor?: number | null;
+  gift_name?: string | null;
+  goal_key?: string | null;
+  goal_event_id?: string | null;
+  link_id?: string | null;
+  reason_code?: string | null;
+  /** Business only: creators never see it. */
+  decision_note?: string | null;
+  hold_until?: string | null;
+  hold_extended_days?: number | null;
+  decision_due_at?: string | null;
+  /** `server` or `manual`. */
+  delivery?: 'server' | 'manual' | (string & {}) | null;
+  /** `requested`, `delivered`, `failed` or `overdue`; null for money and gifts. */
+  delivery_status?: 'requested' | 'delivered' | 'failed' | 'overdue' | (string & {}) | null;
+  delivery_requested_at?: string | null;
+  delivery_reference?: string | null;
+  delivery_fail_reason?: string | null;
+  delivery_overdue_at?: string | null;
+  milestone_id?: string | null;
+  counted_at?: string | null;
+  approved_at?: string | null;
+  paid_at?: string | null;
+  applied_at?: string | null;
+  created_at?: string;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** A creator (`object: "partner"`, SPEC 44.2). Webhook events carry some of these fields. */
+export interface Creator {
+  object: 'partner';
+  id: string;
+  program_id: string;
+  group_id?: string | null;
+  status: string;
+  display_name: string;
+  email?: string | null;
+  handle?: string | null;
+  /** Your accounting reference for the creator (not the linked user). */
+  external_ref?: string | null;
+  code?: string | null;
+  link_url?: string | null;
+  /** The linked user of your app, or null. */
+  external_user_id?: string | null;
+  joined_at?: string | null;
+  created_at?: string;
+  livemode?: boolean;
+  [key: string]: unknown;
+}
+
+/** A creator's link to a user of your app (`object: "partner_user_link"`). */
+export interface CreatorUserLink {
+  object: 'partner_user_link';
+  partner_id: string;
+  program_id: string;
+  /** Not on the `partner.user_linked` / `partner.user_unlinked` events. */
+  linked?: boolean;
+  external_user_id: string | null;
+  person_id?: string | null;
+  linked_at: string | null;
+  linked_by?: string | null;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** An adjustment note on a creator's statement (`object: "partner_statement_adjustment"`). */
+export interface CreatorStatementAdjustment {
+  object: 'partner_statement_adjustment';
+  /** `psa_…` */
+  id: string;
+  program_id: string;
+  partner_id: string;
+  /** `YYYY-MM` */
+  month: string;
+  text: string;
+  amount_minor: number | null;
+  currency: string | null;
+  created_at: string;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** One page of earnings. */
+export interface CreatorEarningPage {
+  object: 'list';
+  data: CreatorEarning[];
+  has_more: boolean;
+  next_cursor: string | null;
+  [key: string]: unknown;
+}
+
+/** One page of creators. */
+export interface CreatorPage {
+  object: 'list';
+  data: Creator[];
+  has_more: boolean;
+  next_cursor: string | null;
+  [key: string]: unknown;
+}
+
+/** The creator to match when no user is linked (only on your own webhook endpoints). */
+export interface CreatorContact {
+  id: string;
+  code: string | null;
+  display_name: string | null;
+  email: string | null;
+  [key: string]: unknown;
+}
+
+/** What the creator's customer did, or the milestone behind a milestone reward. */
+export interface CreatorAction {
+  /** `order`, `goal`, `install` or `milestone`. */
+  kind: 'order' | 'goal' | 'install' | 'milestone' | (string & {});
+  order_id?: string | null;
+  amount_minor?: number | null;
+  goal_key?: string | null;
+  goal_event_id?: string | null;
+  install_id?: string | null;
+  milestone_id?: string | null;
+  [key: string]: unknown;
+}
+
+/** Clikgate's own checks on the earning. */
+export interface CreatorChecks {
+  /** `passed` or `flagged`. */
+  result: 'passed' | 'flagged' | (string & {});
+  category?: string | null;
+  [key: string]: unknown;
+}
+
+/** The fields of a commission or reward the business's server decides on or delivers (SPEC 44.3). */
+export interface CreatorDecisionFields {
+  earning_id?: string;
+  /** Give an in-app reward once per key. */
+  idempotency_key?: string;
+  program_id?: string;
+  partner_id?: string;
+  partner_reference?: string | null;
+  /** `money`, `in_app`, `gift` or `credit`. */
+  reward_type?: 'money' | 'credit' | 'gift' | 'in_app' | (string & {});
+  /** Money only; null otherwise. */
+  amount_minor?: number | null;
+  reward_label?: string | null;
+  reward_key?: string | null;
+  /** Null for money. */
+  quantity?: number | null;
+  /** The value you entered, for your cost reports only. */
+  value_minor?: number | null;
+  currency?: string | null;
+  status?: string;
+  trigger?: string | null;
+  /** The linked user of your app, or null. Never log it. */
+  external_user_id?: string | null;
+  /** Only when no user is linked. */
+  partner?: CreatorContact | null;
+  action?: CreatorAction | null;
+  /** Your customer ID, when you sent one. Never log it. */
+  customer_id?: string | null;
+  checks?: CreatorChecks | null;
+  reason_code?: string | null;
+  /** Your own note (only ever sent to you). Never log it. */
+  decision_note?: string | null;
+  counted_at?: string | null;
+  hold_until?: string | null;
+  decision_due_at?: string | null;
+  delivery_status?: string | null;
+  delivery_fail_reason?: string | null;
+  livemode?: boolean;
+  [key: string]: unknown;
+}
+
+/**
+ * A reward event's object (`partner_reward.*`, `object: "partner_reward"`, SPEC 44.3). Give an in-app reward once
+ * per `idempotency_key`. The earlier `partner_reward.*` events carry the gift fields and `reward_batch_id`.
+ */
+export interface CreatorReward extends CreatorDecisionFields {
+  object: 'partner_reward';
+  gift_name?: string | null;
+  gift_value_minor?: number | null;
+  goal_key?: string | null;
+  goal_event_id?: string | null;
+  reward_batch_id?: string | null;
+}
+
+/**
+ * An earning event's object (`partner_earning.*`, SPEC 44.3): `partner_commission` on the decision events,
+ * `partner_earning` (with `id`, `kind` and `approved_at`) on `partner_earning.approved`.
+ */
+export interface CreatorCommission extends CreatorDecisionFields {
+  object: 'partner_commission' | 'partner_earning';
+  /** The earning ID (`partner_earning.approved`). */
+  id?: string;
+  partner_display_name?: string | null;
+  kind?: string;
+  goal_key?: string | null;
+  goal_event_id?: string | null;
+  link_id?: string | null;
+  post_tag_id?: string | null;
+  approved_at?: string | null;
+}
+
+/** A milestone a creator reached (`partner_milestone.reached`, `object: "partner_milestone"`). */
+export interface CreatorMilestone {
+  object: 'partner_milestone';
+  /** `pml_…` */
+  milestone_id: string;
+  program_id: string;
+  partner_id: string;
+  trigger: string;
+  /** Null = any goal. */
+  goal_key: string | null;
+  count: number;
+  /** The milestone reward's earning. */
+  earning_id: string | null;
+  livemode: boolean;
+  [key: string]: unknown;
+}

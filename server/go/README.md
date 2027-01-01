@@ -846,6 +846,40 @@ for it.Next(ctx) {
   `InvalidRequestError` (`invalid_argument`, `Param` the argument) and nothing is sent. Customer IDs and owner
   display names are never logged.
 
+### Creator programme: decisions and rewards
+
+Your server can decide on creator earnings, confirm the in-app rewards it gives, link creators to your users and add
+statement adjustment notes. Clikgate records; you give: nothing here moves money.
+
+```go
+event, err := client.Webhooks.Verify(body, r.Header.Get("Clikgate-Signature"), secret)
+if earning := event.AsCreatorCommission(); earning != nil && event.Type == clikgate.EventTypePartnerEarningDecisionNeeded {
+	if kycPassed(earning.CustomerID) {
+		_, err = client.CreatorProgramme.Approve(ctx, earning.ProgramID, earning.ID)
+	} else {
+		_, err = client.CreatorProgramme.Hold(ctx, earning.ProgramID, earning.ID, clikgate.CreatorHoldParams{Days: 30, ReasonCode: clikgate.RejectReasonOther})
+	}
+}
+if reward := event.AsCreatorReward(); reward != nil && event.Type == clikgate.EventTypePartnerRewardDeliveryRequested {
+	grant := grantOnce(reward.IdempotencyKey, reward.ExternalUserID, reward.RewardKey) // give it once per key
+	_, err = client.CreatorProgramme.MarkDelivered(ctx, reward.ProgramID, reward.EarningID, clikgate.CreatorDeliveredParams{Reference: grant.ID})
+}
+_, err = client.CreatorProgramme.LinkUser(ctx, programID, partnerID, clikgate.CreatorLinkUserParams{ExternalUserID: user.ID})
+```
+
+- `Approve`, `Reject`, `Hold` (1 to 90 more days) and `Reverse` take a `RejectReason…` constant and an optional note
+  creators never see. Clikgate's own checks come first (`ErrClikgateChecksFlagged`); more than 90 extra hold days is
+  `ErrHoldExtensionLimit`; an approved earning is reversed, not rejected (`ErrEarningApprovedUseReverse`). After an
+  earning is paid or given, `Reverse` is `ErrSettledUseAdjustment`: use
+  `AddStatementAdjustment`. `MarkDelivered` (idempotent), `MarkDeliveryFailed` (`DeliveryFailReason…`),
+  `RetryDelivery` and `MarkGiven` handle in-app rewards. Without a linked user, `reward.Partner` holds the creator's
+  ID, code, name and email to match. Events: `AsCreatorReward`, `AsCreatorCommission`, `AsCreatorUserLink`
+  (`partner.user_linked` / `partner.user_unlinked`), `AsCreator` (other `partner.*`) and `AsCreatorMilestone`.
+- Reads: `ListEarnings` / `ListEarningsPage`, `ListCreators` / `ListCreatorsPage`, `GetCreator`, and `AddCreator` with
+  an optional `ExternalUserID`. `CreateTestReward` (test key) makes a test in-app reward.
+- API keys need `partners`, plus `partners:decide` for writes; creator rewards automation must be turned on
+  (`ErrCreatorRewardsAutomationUnavailable`). External user IDs, emails and notes are never logged.
+
 ## Privacy, people, installs and codes
 
 ```go

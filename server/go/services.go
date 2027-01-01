@@ -76,5 +76,8 @@ type PushService struct{ c *Client }
 // ReferralCodesService manages custom referral codes (client.ReferralCodes).
 type ReferralCodesService struct{ c *Client }
 
+// CreatorProgrammeService is the creator programme from your server (client.CreatorProgramme).
+type CreatorProgrammeService struct{ c *Client }
+
 // WebhooksService verifies webhooks with the client's clock (client.Webhooks).
 type WebhooksService struct{ c *Client }

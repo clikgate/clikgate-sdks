@@ -34,11 +34,13 @@ from clikgate import (  # noqa: E402
     Clikgate,
     ClikgateError,
     Clock,
+    DeliveryFailReason,
     ErrorContext,
     EventType,
     Installation,
     MissingVariablesError,
     Provider,
+    RejectReason,
     SendOutcome,
     format_value,
     hash_for_ads,
@@ -313,6 +315,8 @@ def local_step(client: Any, call: str, a: Dict[str, Any], run: Run) -> Tuple[boo
         return True, getattr(event, _ACCESSORS[a["as"]])()
     if call == "webhooks.event_types":
         return True, {"value": sorted(e.value for e in EventType)}
+    if call == "creator_programme.reason_codes":
+        return True, {"reject": [r.value for r in RejectReason], "delivery_failed": [r.value for r in DeliveryFailReason]}
     if call == "installations.parse_header":
         return True, {"value": _installation_wire(parse_installation_header(a.get("value")))}
     if call == "installations.push_result_from_apns":
@@ -427,6 +431,11 @@ _ACCESSORS = {
     "uninstall_check_request": "as_uninstall_check_request",
     "push_credential": "as_push_credential",
     "send_request_failure": "as_send_request_failure",
+    "creator_reward": "as_creator_reward",
+    "creator_commission": "as_creator_commission",
+    "creator": "as_creator",
+    "creator_milestone": "as_creator_milestone",
+    "creator_user_link": "as_creator_user_link",
 }
 
 
@@ -575,6 +584,32 @@ def _referral_code_calls(client: Any, a: Dict[str, Any]) -> Dict[str, Any]:
         "referral_codes.enable": (rc.enable, (cid,), {}, False),
         "referral_codes.check": (rc.check, (a.get("code"),), {}, False),
         "referral_codes.suggest": (rc.suggest, (), {}, False),
+    }
+
+
+def _creator_programme_calls(client: Any, a: Dict[str, Any]) -> Dict[str, Any]:
+    """SPEC 44: the creator programme (``params`` as keyword arguments; required ones default to ``None``)."""
+    cp, pid, eid, prt = client.creator_programme, a.get("program_id"), a.get("earning_id"), a.get("partner_id")
+    p = _params(a)
+    return {
+        "creator_programme.list_earnings": (cp.list_earnings, (pid,), p, True),
+        "creator_programme.list_earnings_page": (cp.list_earnings_page, (pid,), p, False),
+        "creator_programme.list_creators": (cp.list_creators, (pid,), p, True),
+        "creator_programme.list_creators_page": (cp.list_creators_page, (pid,), p, False),
+        "creator_programme.get_creator": (cp.get_creator, (pid, prt), {}, False),
+        "creator_programme.add_creator": (cp.add_creator, (pid,), {"display_name": None, "email": None, **p}, False),
+        "creator_programme.approve": (cp.approve, (pid, eid), {}, False),
+        "creator_programme.reject": (cp.reject, (pid, eid), {"reason_code": None, **p}, False),
+        "creator_programme.hold": (cp.hold, (pid, eid), {"days": None, "reason_code": None, **p}, False),
+        "creator_programme.reverse": (cp.reverse, (pid, eid), {"reason_code": None, **p}, False),
+        "creator_programme.mark_delivered": (cp.mark_delivered, (pid, eid), p, False),
+        "creator_programme.mark_delivery_failed": (cp.mark_delivery_failed, (pid, eid), {"reason": None, **p}, False),
+        "creator_programme.retry_delivery": (cp.retry_delivery, (pid, eid), {}, False),
+        "creator_programme.mark_given": (cp.mark_given, (pid, eid), p, False),
+        "creator_programme.link_user": (cp.link_user, (pid, prt), {"external_user_id": None, **p}, False),
+        "creator_programme.unlink_user": (cp.unlink_user, (pid, prt), {}, False),
+        "creator_programme.add_statement_adjustment": (cp.add_statement_adjustment, (pid, prt), {"month": None, "text": None, **p}, False),
+        "creator_programme.create_test_reward": (cp.create_test_reward, (pid,), {}, False),
     }
 
 
@@ -744,6 +779,8 @@ def typed_call(client: Any, call: str, a: Dict[str, Any]) -> Optional[Tuple[Any,
         table.update(_messages_calls(client, a))
     if call.startswith("referral_codes."):
         table.update(_referral_code_calls(client, a))
+    if call.startswith("creator_programme."):
+        table.update(_creator_programme_calls(client, a))
     if call == "customers.export":
         table[call] = (cu.export, (), dict(a.get("params") or {}), False)
     if call == "question_answers.export":

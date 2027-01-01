@@ -1,0 +1,3037 @@
+{
+  "$schema": "../schema/case.schema.json",
+  "suite": "creator_programme",
+  "description": "Creator programme: earnings and creators, decisions, reward delivery, user links, statement adjustments and test rewards (SPEC 44)",
+  "cases": [
+    {
+      "id": "creator_programme.list_earnings",
+      "description": "list_earnings pages with starting_after = next_cursor and keeps status, partner_id, reward_type and limit on every page",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "data": [
+              {
+                "object": "partner_earning",
+                "id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+                "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+                "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+                "kind": "rule",
+                "status": "earned",
+                "reward_type": "in_app",
+                "amount_minor": 0,
+                "currency": "NGN",
+                "reward_label": "1 month Premium",
+                "reward_key": "premium_1m",
+                "quantity": 1,
+                "value_minor": 250000,
+                "gift_name": null,
+                "goal_key": "signed_up",
+                "goal_event_id": "gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE",
+                "link_id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+                "reason_code": null,
+                "decision_note": null,
+                "hold_until": "2027-01-10T00:00:00Z",
+                "hold_extended_days": 0,
+                "decision_due_at": "2027-02-09T00:00:00Z",
+                "delivery": "server",
+                "delivery_status": null,
+                "delivery_requested_at": null,
+                "delivery_reference": null,
+                "delivery_fail_reason": null,
+                "delivery_overdue_at": null,
+                "milestone_id": null,
+                "counted_at": "2026-12-31T09:00:00Z",
+                "approved_at": null,
+                "paid_at": null,
+                "applied_at": null,
+                "created_at": "2026-12-31T09:00:00Z",
+                "livemode": true
+              },
+              {
+                "object": "partner_earning",
+                "id": "pen_2",
+                "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+                "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+                "kind": "rule",
+                "status": "earned",
+                "reward_type": "in_app",
+                "amount_minor": 0,
+                "currency": "NGN",
+                "reward_label": "1 month Premium",
+                "reward_key": "premium_1m",
+                "quantity": 1,
+                "value_minor": 250000,
+                "gift_name": null,
+                "goal_key": "signed_up",
+                "goal_event_id": "gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE",
+                "link_id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+                "reason_code": null,
+                "decision_note": null,
+                "hold_until": "2027-01-10T00:00:00Z",
+                "hold_extended_days": 0,
+                "decision_due_at": "2027-02-09T00:00:00Z",
+                "delivery": "server",
+                "delivery_status": null,
+                "delivery_requested_at": null,
+                "delivery_reference": null,
+                "delivery_fail_reason": null,
+                "delivery_overdue_at": null,
+                "milestone_id": null,
+                "counted_at": "2026-12-31T09:00:00Z",
+                "approved_at": null,
+                "paid_at": null,
+                "applied_at": null,
+                "created_at": "2026-12-31T09:00:00Z",
+                "livemode": true
+              }
+            ],
+            "has_more": true,
+            "next_cursor": "pen_2"
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "data": [
+              {
+                "object": "partner_earning",
+                "id": "pen_3",
+                "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+                "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+                "kind": "rule",
+                "status": "earned",
+                "reward_type": "money",
+                "amount_minor": 150000,
+                "currency": "NGN",
+                "reward_label": null,
+                "reward_key": null,
+                "quantity": null,
+                "value_minor": 250000,
+                "gift_name": null,
+                "goal_key": "signed_up",
+                "goal_event_id": "gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE",
+                "link_id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+                "reason_code": null,
+                "decision_note": null,
+                "hold_until": "2027-01-10T00:00:00Z",
+                "hold_extended_days": 0,
+                "decision_due_at": "2027-02-09T00:00:00Z",
+                "delivery": null,
+                "delivery_status": null,
+                "delivery_requested_at": null,
+                "delivery_reference": null,
+                "delivery_fail_reason": null,
+                "delivery_overdue_at": null,
+                "milestone_id": null,
+                "counted_at": "2026-12-31T09:00:00Z",
+                "approved_at": null,
+                "paid_at": null,
+                "applied_at": null,
+                "created_at": "2026-12-31T09:00:00Z",
+                "livemode": true
+              }
+            ],
+            "has_more": false,
+            "next_cursor": null
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.list_earnings",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "params": {
+              "status": "awaiting_decision",
+              "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+              "reward_type": "in_app",
+              "limit": 2
+            }
+          },
+          "expect": {
+            "result": {
+              "items": [
+                {
+                  "object": "partner_earning",
+                  "id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+                  "reward_key": "premium_1m",
+                  "quantity": 1,
+                  "value_minor": 250000,
+                  "decision_due_at": "2027-02-09T00:00:00Z"
+                },
+                {
+                  "id": "pen_2"
+                },
+                {
+                  "id": "pen_3",
+                  "reward_type": "money",
+                  "amount_minor": 150000
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings",
+            "query": {
+              "status": "awaiting_decision",
+              "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+              "reward_type": "in_app",
+              "limit": "2"
+            },
+            "no_body": true
+          },
+          {
+            "method": "GET",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings",
+            "query": {
+              "status": "awaiting_decision",
+              "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+              "reward_type": "in_app",
+              "limit": "2",
+              "starting_after": "pen_2"
+            },
+            "no_body": true
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.list_earnings.lazy",
+      "description": "Pages are fetched lazily: taking 1 earning makes 1 request",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "data": [
+              {
+                "object": "partner_earning",
+                "id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+                "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+                "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+                "kind": "rule",
+                "status": "earned",
+                "reward_type": "in_app",
+                "amount_minor": 0,
+                "currency": "NGN",
+                "reward_label": "1 month Premium",
+                "reward_key": "premium_1m",
+                "quantity": 1,
+                "value_minor": 250000,
+                "gift_name": null,
+                "goal_key": "signed_up",
+                "goal_event_id": "gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE",
+                "link_id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+                "reason_code": null,
+                "decision_note": null,
+                "hold_until": "2027-01-10T00:00:00Z",
+                "hold_extended_days": 0,
+                "decision_due_at": "2027-02-09T00:00:00Z",
+                "delivery": "server",
+                "delivery_status": null,
+                "delivery_requested_at": null,
+                "delivery_reference": null,
+                "delivery_fail_reason": null,
+                "delivery_overdue_at": null,
+                "milestone_id": null,
+                "counted_at": "2026-12-31T09:00:00Z",
+                "approved_at": null,
+                "paid_at": null,
+                "applied_at": null,
+                "created_at": "2026-12-31T09:00:00Z",
+                "livemode": true
+              },
+              {
+                "object": "partner_earning",
+                "id": "pen_2",
+                "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+                "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+                "kind": "rule",
+                "status": "earned",
+                "reward_type": "in_app",
+                "amount_minor": 0,
+                "currency": "NGN",
+                "reward_label": "1 month Premium",
+                "reward_key": "premium_1m",
+                "quantity": 1,
+                "value_minor": 250000,
+                "gift_name": null,
+                "goal_key": "signed_up",
+                "goal_event_id": "gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE",
+                "link_id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+                "reason_code": null,
+                "decision_note": null,
+                "hold_until": "2027-01-10T00:00:00Z",
+                "hold_extended_days": 0,
+                "decision_due_at": "2027-02-09T00:00:00Z",
+                "delivery": "server",
+                "delivery_status": null,
+                "delivery_requested_at": null,
+                "delivery_reference": null,
+                "delivery_fail_reason": null,
+                "delivery_overdue_at": null,
+                "milestone_id": null,
+                "counted_at": "2026-12-31T09:00:00Z",
+                "approved_at": null,
+                "paid_at": null,
+                "applied_at": null,
+                "created_at": "2026-12-31T09:00:00Z",
+                "livemode": true
+              }
+            ],
+            "has_more": true,
+            "next_cursor": "pen_2"
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.list_earnings",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "params": {
+              "status": "delivery_failed"
+            },
+            "max_items": 1
+          },
+          "expect": {
+            "result": {
+              "items": [
+                {
+                  "id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings",
+            "query": {
+              "status": "delivery_failed"
+            },
+            "no_body": true
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.list_earnings_page",
+      "description": "list_earnings_page returns one page and sends starting_after and ending_before as given",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "data": [
+              {
+                "object": "partner_earning",
+                "id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+                "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+                "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+                "kind": "rule",
+                "status": "approved",
+                "reward_type": "in_app",
+                "amount_minor": 0,
+                "currency": "NGN",
+                "reward_label": "1 month Premium",
+                "reward_key": "premium_1m",
+                "quantity": 1,
+                "value_minor": 250000,
+                "gift_name": null,
+                "goal_key": "signed_up",
+                "goal_event_id": "gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE",
+                "link_id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+                "reason_code": null,
+                "decision_note": null,
+                "hold_until": "2027-01-10T00:00:00Z",
+                "hold_extended_days": 0,
+                "decision_due_at": "2027-02-09T00:00:00Z",
+                "delivery": "server",
+                "delivery_status": "overdue",
+                "delivery_requested_at": null,
+                "delivery_reference": null,
+                "delivery_fail_reason": null,
+                "delivery_overdue_at": "2027-01-05T09:00:00Z",
+                "milestone_id": null,
+                "counted_at": "2026-12-31T09:00:00Z",
+                "approved_at": null,
+                "paid_at": null,
+                "applied_at": null,
+                "created_at": "2026-12-31T09:00:00Z",
+                "livemode": true
+              }
+            ],
+            "has_more": true,
+            "next_cursor": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE"
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.list_earnings_page",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "params": {
+              "status": "delivery_overdue",
+              "limit": 1,
+              "starting_after": "pen_0"
+            }
+          },
+          "expect": {
+            "result": {
+              "object": "list",
+              "has_more": true,
+              "next_cursor": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+              "data": [
+                {
+                  "id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+                  "delivery_status": "overdue"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings",
+            "query": {
+              "status": "delivery_overdue",
+              "limit": "1",
+              "starting_after": "pen_0"
+            },
+            "no_body": true
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.list_earnings_page.empty_program_id",
+      "description": "creator_programme.list_earnings_page: an empty program_id is refused locally with invalid_argument (param program_id); nothing is sent",
+      "steps": [
+        {
+          "call": "creator_programme.list_earnings_page",
+          "args": {
+            "program_id": ""
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "program_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.list_creators",
+      "description": "list_creators pages with starting_after = next_cursor and keeps status, search and group_id",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "data": [
+              {
+                "object": "partner",
+                "id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+                "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+                "group_id": "pgr_01JCK8Z9V7Q4M2N6P8R0S2T4GR",
+                "status": "active",
+                "display_name": "Tola Styles",
+                "email": "tola@example.com",
+                "handle": "tolastyles",
+                "external_ref": "ACC-0042",
+                "code": "TOLA",
+                "link_url": "https://ciz.to/tola",
+                "external_user_id": null,
+                "joined_at": "2026-12-01T10:00:00Z",
+                "created_at": "2026-12-01T09:00:00Z",
+                "livemode": true
+              }
+            ],
+            "has_more": true,
+            "next_cursor": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR"
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "data": [
+              {
+                "object": "partner",
+                "id": "prt_2",
+                "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+                "group_id": "pgr_01JCK8Z9V7Q4M2N6P8R0S2T4GR",
+                "status": "active",
+                "display_name": "Tola Styles",
+                "email": "tola@example.com",
+                "handle": "tolastyles",
+                "external_ref": "ACC-0042",
+                "code": "TOLA",
+                "link_url": "https://ciz.to/tola",
+                "external_user_id": "app-user-7781",
+                "joined_at": "2026-12-01T10:00:00Z",
+                "created_at": "2026-12-01T09:00:00Z",
+                "livemode": true
+              }
+            ],
+            "has_more": false,
+            "next_cursor": null
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.list_creators",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "params": {
+              "status": "active",
+              "search": "tola",
+              "group_id": "pgr_01JCK8Z9V7Q4M2N6P8R0S2T4GR",
+              "limit": 1
+            }
+          },
+          "expect": {
+            "result": {
+              "items": [
+                {
+                  "object": "partner",
+                  "id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+                  "code": "TOLA",
+                  "external_user_id": null
+                },
+                {
+                  "id": "prt_2",
+                  "external_user_id": "app-user-7781"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/partners",
+            "query": {
+              "status": "active",
+              "search": "tola",
+              "group_id": "pgr_01JCK8Z9V7Q4M2N6P8R0S2T4GR",
+              "limit": "1"
+            },
+            "no_body": true
+          },
+          {
+            "method": "GET",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/partners",
+            "query": {
+              "status": "active",
+              "search": "tola",
+              "group_id": "pgr_01JCK8Z9V7Q4M2N6P8R0S2T4GR",
+              "limit": "1",
+              "starting_after": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR"
+            },
+            "no_body": true
+          }
+        ],
+        "logs_exclude": [
+          "app-user-7781",
+          "tola@example.com"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.list_creators_page",
+      "description": "list_creators_page returns one page",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "data": [
+              {
+                "object": "partner",
+                "id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+                "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+                "group_id": "pgr_01JCK8Z9V7Q4M2N6P8R0S2T4GR",
+                "status": "active",
+                "display_name": "Tola Styles",
+                "email": "tola@example.com",
+                "handle": "tolastyles",
+                "external_ref": "ACC-0042",
+                "code": "TOLA",
+                "link_url": "https://ciz.to/tola",
+                "external_user_id": null,
+                "joined_at": "2026-12-01T10:00:00Z",
+                "created_at": "2026-12-01T09:00:00Z",
+                "livemode": true
+              }
+            ],
+            "has_more": false,
+            "next_cursor": null
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.list_creators_page",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "params": {
+              "ending_before": "prt_9"
+            }
+          },
+          "expect": {
+            "result": {
+              "object": "list",
+              "has_more": false,
+              "next_cursor": null,
+              "data": [
+                {
+                  "id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/partners",
+            "query": {
+              "ending_before": "prt_9"
+            },
+            "no_body": true
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.get_creator",
+      "description": "creator_programme.get_creator calls GET /v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/partners/prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR and returns the typed result",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "partner",
+            "id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "group_id": "pgr_01JCK8Z9V7Q4M2N6P8R0S2T4GR",
+            "status": "active",
+            "display_name": "Tola Styles",
+            "email": "tola@example.com",
+            "handle": "tolastyles",
+            "external_ref": "ACC-0042",
+            "code": "TOLA",
+            "link_url": "https://ciz.to/tola",
+            "external_user_id": "app-user-7781",
+            "joined_at": "2026-12-01T10:00:00Z",
+            "created_at": "2026-12-01T09:00:00Z",
+            "livemode": true,
+            "future_field": {
+              "a": 1
+            }
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.get_creator",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR"
+          },
+          "expect": {
+            "result": {
+              "object": "partner",
+              "id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+              "display_name": "Tola Styles",
+              "external_ref": "ACC-0042",
+              "external_user_id": "app-user-7781",
+              "future_field": {
+                "a": 1
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/partners/prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "query": {},
+            "no_body": true
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.get_creator.empty_partner_id",
+      "description": "creator_programme.get_creator: an empty partner_id is refused locally with invalid_argument (param partner_id); nothing is sent",
+      "steps": [
+        {
+          "call": "creator_programme.get_creator",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": ""
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "partner_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.add_creator",
+      "description": "add_creator posts the creator with external_user_id (linked as it is added); 201 gives the creator; the user ID and email are never logged",
+      "responses": [
+        {
+          "status": 201,
+          "json": {
+            "object": "partner",
+            "id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "group_id": "pgr_01JCK8Z9V7Q4M2N6P8R0S2T4GR",
+            "status": "invited",
+            "display_name": "Tola Styles",
+            "email": "tola@example.com",
+            "handle": "tolastyles",
+            "external_ref": "ACC-0042",
+            "code": "TOLA",
+            "link_url": "https://ciz.to/tola",
+            "external_user_id": "app-user-7781",
+            "joined_at": null,
+            "created_at": "2026-12-01T09:00:00Z",
+            "livemode": true
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.add_creator",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "params": {
+              "display_name": "Tola Styles",
+              "email": "tola@example.com",
+              "handles": [
+                "@tolastyles"
+              ],
+              "code": "TOLA",
+              "send_invitation": false,
+              "external_user_id": "app-user-7781"
+            }
+          },
+          "expect": {
+            "result": {
+              "object": "partner",
+              "id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+              "status": "invited",
+              "external_user_id": "app-user-7781"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/partners",
+            "query": {},
+            "json": {
+              "display_name": "Tola Styles",
+              "email": "tola@example.com",
+              "handles": [
+                "@tolastyles"
+              ],
+              "code": "TOLA",
+              "send_invitation": false,
+              "external_user_id": "app-user-7781"
+            }
+          }
+        ],
+        "logs_exclude": [
+          "app-user-7781",
+          "tola@example.com"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.add_creator.empty_program_id",
+      "description": "creator_programme.add_creator: an empty program_id is refused locally with invalid_argument (param program_id); nothing is sent",
+      "steps": [
+        {
+          "call": "creator_programme.add_creator",
+          "args": {
+            "program_id": "",
+            "params": {
+              "display_name": "Tola Styles",
+              "email": "tola@example.com"
+            }
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "program_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.approve",
+      "description": "creator_programme.approve calls POST /v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings/pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE/approve and returns the typed result",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "partner_earning",
+            "id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "kind": "rule",
+            "status": "approved",
+            "reward_type": "in_app",
+            "amount_minor": 0,
+            "currency": "NGN",
+            "reward_label": "1 month Premium",
+            "reward_key": "premium_1m",
+            "quantity": 1,
+            "value_minor": 250000,
+            "gift_name": null,
+            "goal_key": "signed_up",
+            "goal_event_id": "gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE",
+            "link_id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+            "reason_code": null,
+            "decision_note": null,
+            "hold_until": "2027-01-10T00:00:00Z",
+            "hold_extended_days": 0,
+            "decision_due_at": "2027-02-09T00:00:00Z",
+            "delivery": "server",
+            "delivery_status": "requested",
+            "delivery_requested_at": "2027-01-02T09:00:00Z",
+            "delivery_reference": null,
+            "delivery_fail_reason": null,
+            "delivery_overdue_at": null,
+            "milestone_id": null,
+            "counted_at": "2026-12-31T09:00:00Z",
+            "approved_at": "2027-01-02T09:00:00Z",
+            "paid_at": null,
+            "applied_at": null,
+            "created_at": "2026-12-31T09:00:00Z",
+            "livemode": true
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.approve",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE"
+          },
+          "expect": {
+            "result": {
+              "id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+              "status": "approved",
+              "delivery_status": "requested"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings/pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE/approve",
+            "no_body": true
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.approve.empty_earning_id",
+      "description": "creator_programme.approve: an empty earning_id is refused locally with invalid_argument (param earning_id); nothing is sent",
+      "steps": [
+        {
+          "call": "creator_programme.approve",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": ""
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "earning_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.approve.empty_program_id",
+      "description": "creator_programme.approve: an empty program_id is refused locally with invalid_argument (param program_id); nothing is sent",
+      "steps": [
+        {
+          "call": "creator_programme.approve",
+          "args": {
+            "program_id": "",
+            "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE"
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "program_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.approve.unavailable",
+      "description": "Creator rewards automation not turned on is a PermissionError (creator_rewards_automation_unavailable)",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 403,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "permission",
+              "code": "creator_rewards_automation_unavailable",
+              "message": "Creator rewards automation is not turned on for your organization.",
+              "param": null,
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.approve",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE"
+          },
+          "expect": {
+            "error": {
+              "class": "PermissionError",
+              "code": "creator_rewards_automation_unavailable",
+              "http_status": 403
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings/pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE/approve",
+            "no_body": true
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.approve.flagged",
+      "description": "An earning Clikgate's own checks flagged can't be approved here: a ConflictError (clikgate_checks_flagged)",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 409,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "conflict",
+              "code": "clikgate_checks_flagged",
+              "message": "Clikgate's checks flagged this. Review it in the dashboard, or reject it.",
+              "param": null,
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.approve",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE"
+          },
+          "expect": {
+            "error": {
+              "class": "ConflictError",
+              "code": "clikgate_checks_flagged",
+              "http_status": 409
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings/pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE/approve"
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.approve.not_decidable",
+      "description": "A rejected or reversed earning can't be approved: a ConflictError (earning_not_decidable)",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 409,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "conflict",
+              "code": "earning_not_decidable",
+              "message": "This was rejected or reversed and can't be approved.",
+              "param": null,
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.approve",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE"
+          },
+          "expect": {
+            "error": {
+              "class": "ConflictError",
+              "code": "earning_not_decidable",
+              "http_status": 409
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings/pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE/approve"
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.reject.approved",
+      "description": "An approved earning is reversed, not rejected: a ConflictError (earning_approved_use_reverse)",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 409,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "conflict",
+              "code": "earning_approved_use_reverse",
+              "message": "This is approved already. Reverse it instead.",
+              "param": null,
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.reject",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "params": {
+              "reason_code": "other"
+            }
+          },
+          "expect": {
+            "error": {
+              "class": "ConflictError",
+              "code": "earning_approved_use_reverse",
+              "http_status": 409
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings/pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE/reject",
+            "json": {
+              "reason_code": "other"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.approve.retry_reuses_key",
+      "description": "approve uses the shared retry and idempotency rules: a 503 is retried with the same key",
+      "responses": [
+        {
+          "status": 503,
+          "headers": {
+            "x-request-id": "req_5xx"
+          },
+          "json": {
+            "error": {
+              "type": "server",
+              "code": "unavailable",
+              "message": "Try again.",
+              "param": null,
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "object": "partner_earning",
+            "id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "kind": "rule",
+            "status": "approved",
+            "reward_type": "in_app",
+            "amount_minor": 0,
+            "currency": "NGN",
+            "reward_label": "1 month Premium",
+            "reward_key": "premium_1m",
+            "quantity": 1,
+            "value_minor": 250000,
+            "gift_name": null,
+            "goal_key": "signed_up",
+            "goal_event_id": "gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE",
+            "link_id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+            "reason_code": null,
+            "decision_note": null,
+            "hold_until": "2027-01-10T00:00:00Z",
+            "hold_extended_days": 0,
+            "decision_due_at": "2027-02-09T00:00:00Z",
+            "delivery": "server",
+            "delivery_status": null,
+            "delivery_requested_at": null,
+            "delivery_reference": null,
+            "delivery_fail_reason": null,
+            "delivery_overdue_at": null,
+            "milestone_id": null,
+            "counted_at": "2026-12-31T09:00:00Z",
+            "approved_at": null,
+            "paid_at": null,
+            "applied_at": null,
+            "created_at": "2026-12-31T09:00:00Z",
+            "livemode": true
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.approve",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE"
+          },
+          "expect": {
+            "result": {
+              "status": "approved"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "sleeps_ms": [
+          250
+        ],
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings/pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE/approve"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings/pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE/approve",
+            "idempotency_key_same_as": 0
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.reject",
+      "description": "reject posts the reason code and the note; the note is never logged",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "partner_earning",
+            "id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "kind": "rule",
+            "status": "removed",
+            "reward_type": "in_app",
+            "amount_minor": 0,
+            "currency": "NGN",
+            "reward_label": "1 month Premium",
+            "reward_key": "premium_1m",
+            "quantity": 1,
+            "value_minor": 250000,
+            "gift_name": null,
+            "goal_key": "signed_up",
+            "goal_event_id": "gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE",
+            "link_id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+            "reason_code": "not_eligible",
+            "decision_note": "KYC not passed yet",
+            "hold_until": "2027-01-10T00:00:00Z",
+            "hold_extended_days": 0,
+            "decision_due_at": "2027-02-09T00:00:00Z",
+            "delivery": "server",
+            "delivery_status": null,
+            "delivery_requested_at": null,
+            "delivery_reference": null,
+            "delivery_fail_reason": null,
+            "delivery_overdue_at": null,
+            "milestone_id": null,
+            "counted_at": "2026-12-31T09:00:00Z",
+            "approved_at": null,
+            "paid_at": null,
+            "applied_at": null,
+            "created_at": "2026-12-31T09:00:00Z",
+            "livemode": true
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.reject",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "params": {
+              "reason_code": "not_eligible",
+              "note": "KYC not passed yet"
+            }
+          },
+          "expect": {
+            "result": {
+              "status": "removed",
+              "reason_code": "not_eligible",
+              "decision_note": "KYC not passed yet"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings/pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE/reject",
+            "query": {},
+            "json": {
+              "reason_code": "not_eligible",
+              "note": "KYC not passed yet"
+            }
+          }
+        ],
+        "logs_exclude": [
+          "KYC not passed yet"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.reject.no_note",
+      "description": "reject without a note sends the reason code only",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "partner_earning",
+            "id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "kind": "rule",
+            "status": "removed",
+            "reward_type": "in_app",
+            "amount_minor": 0,
+            "currency": "NGN",
+            "reward_label": "1 month Premium",
+            "reward_key": "premium_1m",
+            "quantity": 1,
+            "value_minor": 250000,
+            "gift_name": null,
+            "goal_key": "signed_up",
+            "goal_event_id": "gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE",
+            "link_id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+            "reason_code": "duplicate_customer",
+            "decision_note": null,
+            "hold_until": "2027-01-10T00:00:00Z",
+            "hold_extended_days": 0,
+            "decision_due_at": "2027-02-09T00:00:00Z",
+            "delivery": "server",
+            "delivery_status": null,
+            "delivery_requested_at": null,
+            "delivery_reference": null,
+            "delivery_fail_reason": null,
+            "delivery_overdue_at": null,
+            "milestone_id": null,
+            "counted_at": "2026-12-31T09:00:00Z",
+            "approved_at": null,
+            "paid_at": null,
+            "applied_at": null,
+            "created_at": "2026-12-31T09:00:00Z",
+            "livemode": true
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.reject",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "params": {
+              "reason_code": "duplicate_customer"
+            }
+          },
+          "expect": {
+            "result": {
+              "reason_code": "duplicate_customer"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings/pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE/reject",
+            "json": {
+              "reason_code": "duplicate_customer"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.reject.empty_reason_code",
+      "description": "creator_programme.reject: an empty reason_code is refused locally with invalid_argument (param reason_code); nothing is sent",
+      "steps": [
+        {
+          "call": "creator_programme.reject",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "params": {}
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "reason_code",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.reject.empty_earning_id",
+      "description": "creator_programme.reject: an empty earning_id is refused locally with invalid_argument (param earning_id); nothing is sent",
+      "steps": [
+        {
+          "call": "creator_programme.reject",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": "",
+            "params": {
+              "reason_code": "other"
+            }
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "earning_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.hold",
+      "description": "hold posts the extra days, the reason code and the note",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "partner_earning",
+            "id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "kind": "rule",
+            "status": "on_hold",
+            "reward_type": "in_app",
+            "amount_minor": 0,
+            "currency": "NGN",
+            "reward_label": "1 month Premium",
+            "reward_key": "premium_1m",
+            "quantity": 1,
+            "value_minor": 250000,
+            "gift_name": null,
+            "goal_key": "signed_up",
+            "goal_event_id": "gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE",
+            "link_id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+            "reason_code": "other",
+            "decision_note": "Waiting for the first repayment",
+            "hold_until": "2027-02-09T00:00:00Z",
+            "hold_extended_days": 30,
+            "decision_due_at": "2027-02-09T00:00:00Z",
+            "delivery": "server",
+            "delivery_status": null,
+            "delivery_requested_at": null,
+            "delivery_reference": null,
+            "delivery_fail_reason": null,
+            "delivery_overdue_at": null,
+            "milestone_id": null,
+            "counted_at": "2026-12-31T09:00:00Z",
+            "approved_at": null,
+            "paid_at": null,
+            "applied_at": null,
+            "created_at": "2026-12-31T09:00:00Z",
+            "livemode": true
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.hold",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "params": {
+              "days": 30,
+              "reason_code": "other",
+              "note": "Waiting for the first repayment"
+            }
+          },
+          "expect": {
+            "result": {
+              "status": "on_hold",
+              "hold_until": "2027-02-09T00:00:00Z",
+              "hold_extended_days": 30
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings/pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE/hold",
+            "json": {
+              "days": 30,
+              "reason_code": "other",
+              "note": "Waiting for the first repayment"
+            }
+          }
+        ],
+        "logs_exclude": [
+          "Waiting for the first repayment"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.hold.limit",
+      "description": "More than 90 extra days in all is an InvalidRequestError (hold_extension_limit)",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 422,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "invalid_request",
+              "code": "hold_extension_limit",
+              "message": "A commission or reward can be held at most 90 extra days in total.",
+              "param": "days",
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.hold",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "params": {
+              "days": 10,
+              "reason_code": "other"
+            }
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "hold_extension_limit",
+              "param": "days",
+              "http_status": 422
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings/pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE/hold",
+            "json": {
+              "days": 10,
+              "reason_code": "other"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.hold.empty_days",
+      "description": "creator_programme.hold: an empty days is refused locally with invalid_argument (param days); nothing is sent",
+      "steps": [
+        {
+          "call": "creator_programme.hold",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "params": {
+              "reason_code": "other"
+            }
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "days",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.hold.empty_reason_code",
+      "description": "creator_programme.hold: an empty reason_code is refused locally with invalid_argument (param reason_code); nothing is sent",
+      "steps": [
+        {
+          "call": "creator_programme.hold",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "params": {
+              "days": 30
+            }
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "reason_code",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.reverse",
+      "description": "reverse posts the reason code and the note",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "partner_earning",
+            "id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "kind": "rule",
+            "status": "reversed",
+            "reward_type": "in_app",
+            "amount_minor": 0,
+            "currency": "NGN",
+            "reward_label": "1 month Premium",
+            "reward_key": "premium_1m",
+            "quantity": 1,
+            "value_minor": 250000,
+            "gift_name": null,
+            "goal_key": "signed_up",
+            "goal_event_id": "gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE",
+            "link_id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+            "reason_code": "refunded",
+            "decision_note": null,
+            "hold_until": "2027-01-10T00:00:00Z",
+            "hold_extended_days": 0,
+            "decision_due_at": "2027-02-09T00:00:00Z",
+            "delivery": "server",
+            "delivery_status": null,
+            "delivery_requested_at": null,
+            "delivery_reference": null,
+            "delivery_fail_reason": null,
+            "delivery_overdue_at": null,
+            "milestone_id": null,
+            "counted_at": "2026-12-31T09:00:00Z",
+            "approved_at": null,
+            "paid_at": null,
+            "applied_at": null,
+            "created_at": "2026-12-31T09:00:00Z",
+            "livemode": true
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.reverse",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "params": {
+              "reason_code": "refunded",
+              "note": "Order refunded"
+            }
+          },
+          "expect": {
+            "result": {
+              "status": "reversed",
+              "reason_code": "refunded"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings/pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE/reverse",
+            "json": {
+              "reason_code": "refunded",
+              "note": "Order refunded"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.reverse.settled",
+      "description": "Reversing after paid or given is a ConflictError (settled_use_adjustment)",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 409,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "conflict",
+              "code": "settled_use_adjustment",
+              "message": "This reward was already given. Add an adjustment note to the next statement instead.",
+              "param": null,
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.reverse",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "params": {
+              "reason_code": "refunded"
+            }
+          },
+          "expect": {
+            "error": {
+              "class": "ConflictError",
+              "code": "settled_use_adjustment",
+              "http_status": 409
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings/pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE/reverse",
+            "json": {
+              "reason_code": "refunded"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.reverse.empty_reason_code",
+      "description": "creator_programme.reverse: an empty reason_code is refused locally with invalid_argument (param reason_code); nothing is sent",
+      "steps": [
+        {
+          "call": "creator_programme.reverse",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "params": {
+              "reason_code": ""
+            }
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "reason_code",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.mark_delivered",
+      "description": "mark_delivered posts the reference and gives the earning as delivered",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "partner_earning",
+            "id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "kind": "rule",
+            "status": "applied",
+            "reward_type": "in_app",
+            "amount_minor": 0,
+            "currency": "NGN",
+            "reward_label": "1 month Premium",
+            "reward_key": "premium_1m",
+            "quantity": 1,
+            "value_minor": 250000,
+            "gift_name": null,
+            "goal_key": "signed_up",
+            "goal_event_id": "gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE",
+            "link_id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+            "reason_code": null,
+            "decision_note": null,
+            "hold_until": "2027-01-10T00:00:00Z",
+            "hold_extended_days": 0,
+            "decision_due_at": "2027-02-09T00:00:00Z",
+            "delivery": "server",
+            "delivery_status": "delivered",
+            "delivery_requested_at": null,
+            "delivery_reference": "GRANT-991",
+            "delivery_fail_reason": null,
+            "delivery_overdue_at": null,
+            "milestone_id": null,
+            "counted_at": "2026-12-31T09:00:00Z",
+            "approved_at": null,
+            "paid_at": null,
+            "applied_at": "2027-01-02T09:05:00Z",
+            "created_at": "2026-12-31T09:00:00Z",
+            "livemode": true
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.mark_delivered",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "params": {
+              "reference": "GRANT-991"
+            }
+          },
+          "expect": {
+            "result": {
+              "status": "applied",
+              "delivery_status": "delivered",
+              "delivery_reference": "GRANT-991"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings/pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE/delivered",
+            "query": {},
+            "json": {
+              "reference": "GRANT-991"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.mark_delivered.no_reference",
+      "description": "mark_delivered without a reference sends an empty JSON object",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "partner_earning",
+            "id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "kind": "rule",
+            "status": "applied",
+            "reward_type": "in_app",
+            "amount_minor": 0,
+            "currency": "NGN",
+            "reward_label": "1 month Premium",
+            "reward_key": "premium_1m",
+            "quantity": 1,
+            "value_minor": 250000,
+            "gift_name": null,
+            "goal_key": "signed_up",
+            "goal_event_id": "gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE",
+            "link_id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+            "reason_code": null,
+            "decision_note": null,
+            "hold_until": "2027-01-10T00:00:00Z",
+            "hold_extended_days": 0,
+            "decision_due_at": "2027-02-09T00:00:00Z",
+            "delivery": "server",
+            "delivery_status": "delivered",
+            "delivery_requested_at": null,
+            "delivery_reference": null,
+            "delivery_fail_reason": null,
+            "delivery_overdue_at": null,
+            "milestone_id": null,
+            "counted_at": "2026-12-31T09:00:00Z",
+            "approved_at": null,
+            "paid_at": null,
+            "applied_at": null,
+            "created_at": "2026-12-31T09:00:00Z",
+            "livemode": true
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.mark_delivered",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE"
+          },
+          "expect": {
+            "result": {
+              "delivery_status": "delivered"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings/pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE/delivered",
+            "json": {}
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.mark_delivered.empty_earning_id",
+      "description": "creator_programme.mark_delivered: an empty earning_id is refused locally with invalid_argument (param earning_id); nothing is sent",
+      "steps": [
+        {
+          "call": "creator_programme.mark_delivered",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": ""
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "earning_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.mark_delivery_failed",
+      "description": "mark_delivery_failed posts the reason and the note",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "partner_earning",
+            "id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "kind": "rule",
+            "status": "approved",
+            "reward_type": "in_app",
+            "amount_minor": 0,
+            "currency": "NGN",
+            "reward_label": "1 month Premium",
+            "reward_key": "premium_1m",
+            "quantity": 1,
+            "value_minor": 250000,
+            "gift_name": null,
+            "goal_key": "signed_up",
+            "goal_event_id": "gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE",
+            "link_id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+            "reason_code": null,
+            "decision_note": null,
+            "hold_until": "2027-01-10T00:00:00Z",
+            "hold_extended_days": 0,
+            "decision_due_at": "2027-02-09T00:00:00Z",
+            "delivery": "server",
+            "delivery_status": "failed",
+            "delivery_requested_at": null,
+            "delivery_reference": null,
+            "delivery_fail_reason": "user_not_found",
+            "delivery_overdue_at": null,
+            "milestone_id": null,
+            "counted_at": "2026-12-31T09:00:00Z",
+            "approved_at": null,
+            "paid_at": null,
+            "applied_at": null,
+            "created_at": "2026-12-31T09:00:00Z",
+            "livemode": true
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.mark_delivery_failed",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "params": {
+              "reason": "user_not_found",
+              "note": "No account for this creator"
+            }
+          },
+          "expect": {
+            "result": {
+              "delivery_status": "failed",
+              "delivery_fail_reason": "user_not_found"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings/pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE/delivery-failed",
+            "json": {
+              "reason": "user_not_found",
+              "note": "No account for this creator"
+            }
+          }
+        ],
+        "logs_exclude": [
+          "No account for this creator"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.mark_delivery_failed.empty_reason",
+      "description": "creator_programme.mark_delivery_failed: an empty reason is refused locally with invalid_argument (param reason); nothing is sent",
+      "steps": [
+        {
+          "call": "creator_programme.mark_delivery_failed",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "params": {}
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "reason",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.retry_delivery",
+      "description": "creator_programme.retry_delivery calls POST /v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings/pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE/retry-delivery and returns the typed result",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "partner_earning",
+            "id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "kind": "rule",
+            "status": "approved",
+            "reward_type": "in_app",
+            "amount_minor": 0,
+            "currency": "NGN",
+            "reward_label": "1 month Premium",
+            "reward_key": "premium_1m",
+            "quantity": 1,
+            "value_minor": 250000,
+            "gift_name": null,
+            "goal_key": "signed_up",
+            "goal_event_id": "gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE",
+            "link_id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+            "reason_code": null,
+            "decision_note": null,
+            "hold_until": "2027-01-10T00:00:00Z",
+            "hold_extended_days": 0,
+            "decision_due_at": "2027-02-09T00:00:00Z",
+            "delivery": "server",
+            "delivery_status": "requested",
+            "delivery_requested_at": null,
+            "delivery_reference": null,
+            "delivery_fail_reason": null,
+            "delivery_overdue_at": null,
+            "milestone_id": null,
+            "counted_at": "2026-12-31T09:00:00Z",
+            "approved_at": null,
+            "paid_at": null,
+            "applied_at": null,
+            "created_at": "2026-12-31T09:00:00Z",
+            "livemode": true
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.retry_delivery",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE"
+          },
+          "expect": {
+            "result": {
+              "delivery_status": "requested"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings/pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE/retry-delivery",
+            "no_body": true
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.retry_delivery.empty_earning_id",
+      "description": "creator_programme.retry_delivery: an empty earning_id is refused locally with invalid_argument (param earning_id); nothing is sent",
+      "steps": [
+        {
+          "call": "creator_programme.retry_delivery",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": ""
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "earning_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.mark_given",
+      "description": "mark_given posts the reference (a reward given by hand)",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "partner_earning",
+            "id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "kind": "rule",
+            "status": "applied",
+            "reward_type": "in_app",
+            "amount_minor": 0,
+            "currency": "NGN",
+            "reward_label": "1 month Premium",
+            "reward_key": "premium_1m",
+            "quantity": 1,
+            "value_minor": 250000,
+            "gift_name": null,
+            "goal_key": "signed_up",
+            "goal_event_id": "gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE",
+            "link_id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+            "reason_code": null,
+            "decision_note": null,
+            "hold_until": "2027-01-10T00:00:00Z",
+            "hold_extended_days": 0,
+            "decision_due_at": "2027-02-09T00:00:00Z",
+            "delivery": "manual",
+            "delivery_status": null,
+            "delivery_requested_at": null,
+            "delivery_reference": "HAND-12",
+            "delivery_fail_reason": null,
+            "delivery_overdue_at": null,
+            "milestone_id": null,
+            "counted_at": "2026-12-31T09:00:00Z",
+            "approved_at": null,
+            "paid_at": null,
+            "applied_at": null,
+            "created_at": "2026-12-31T09:00:00Z",
+            "livemode": true
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.mark_given",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "params": {
+              "reference": "HAND-12"
+            }
+          },
+          "expect": {
+            "result": {
+              "status": "applied",
+              "delivery": "manual"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings/pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE/mark-given",
+            "json": {
+              "reference": "HAND-12"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.mark_given.no_reference",
+      "description": "mark_given without a reference sends an empty JSON object",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "partner_earning",
+            "id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "kind": "rule",
+            "status": "applied",
+            "reward_type": "in_app",
+            "amount_minor": 0,
+            "currency": "NGN",
+            "reward_label": "1 month Premium",
+            "reward_key": "premium_1m",
+            "quantity": 1,
+            "value_minor": 250000,
+            "gift_name": null,
+            "goal_key": "signed_up",
+            "goal_event_id": "gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE",
+            "link_id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+            "reason_code": null,
+            "decision_note": null,
+            "hold_until": "2027-01-10T00:00:00Z",
+            "hold_extended_days": 0,
+            "decision_due_at": "2027-02-09T00:00:00Z",
+            "delivery": "server",
+            "delivery_status": null,
+            "delivery_requested_at": null,
+            "delivery_reference": null,
+            "delivery_fail_reason": null,
+            "delivery_overdue_at": null,
+            "milestone_id": null,
+            "counted_at": "2026-12-31T09:00:00Z",
+            "approved_at": null,
+            "paid_at": null,
+            "applied_at": null,
+            "created_at": "2026-12-31T09:00:00Z",
+            "livemode": true
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.mark_given",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "params": {}
+          },
+          "expect": {
+            "result": {
+              "status": "applied"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/earnings/pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE/mark-given",
+            "json": {}
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.link_user",
+      "description": "link_user puts the external user ID and the person ID; the user ID is never logged",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "partner_user_link",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "linked": true,
+            "external_user_id": "app-user-7781",
+            "person_id": "per_01JCK8Z9V7Q4M2N6P8R0S2T4PE",
+            "linked_at": "2027-01-02T09:00:00Z",
+            "livemode": true
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.link_user",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "params": {
+              "external_user_id": "app-user-7781",
+              "person_id": "per_01JCK8Z9V7Q4M2N6P8R0S2T4PE"
+            }
+          },
+          "expect": {
+            "result": {
+              "object": "partner_user_link",
+              "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+              "linked": true,
+              "external_user_id": "app-user-7781",
+              "person_id": "per_01JCK8Z9V7Q4M2N6P8R0S2T4PE"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "PUT",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/partners/prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR/external-user",
+            "query": {},
+            "json": {
+              "external_user_id": "app-user-7781",
+              "person_id": "per_01JCK8Z9V7Q4M2N6P8R0S2T4PE"
+            }
+          }
+        ],
+        "logs_exclude": [
+          "app-user-7781"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.link_user.id_only",
+      "description": "link_user without a person ID sends the external user ID only",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "partner_user_link",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "linked": true,
+            "external_user_id": "app-user-7781",
+            "person_id": null,
+            "linked_at": "2027-01-02T09:00:00Z",
+            "livemode": true
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.link_user",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "params": {
+              "external_user_id": "app-user-7781"
+            }
+          },
+          "expect": {
+            "result": {
+              "linked": true,
+              "person_id": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "PUT",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/partners/prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR/external-user",
+            "json": {
+              "external_user_id": "app-user-7781"
+            }
+          }
+        ],
+        "logs_exclude": [
+          "app-user-7781"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.link_user.empty_external_user_id",
+      "description": "creator_programme.link_user: an empty external_user_id is refused locally with invalid_argument (param external_user_id); nothing is sent",
+      "steps": [
+        {
+          "call": "creator_programme.link_user",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "params": {
+              "external_user_id": ""
+            }
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "external_user_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.link_user.empty_partner_id",
+      "description": "creator_programme.link_user: an empty partner_id is refused locally with invalid_argument (param partner_id); nothing is sent",
+      "steps": [
+        {
+          "call": "creator_programme.link_user",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "",
+            "params": {
+              "external_user_id": "app-user-7781"
+            }
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "partner_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.unlink_user",
+      "description": "creator_programme.unlink_user calls DELETE /v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/partners/prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR/external-user and returns the typed result",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "partner_user_link",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "linked": false,
+            "external_user_id": null,
+            "person_id": null,
+            "linked_at": null,
+            "livemode": true
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.unlink_user",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR"
+          },
+          "expect": {
+            "result": {
+              "object": "partner_user_link",
+              "linked": false,
+              "external_user_id": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/partners/prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR/external-user",
+            "query": {},
+            "no_body": true
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.unlink_user.empty_partner_id",
+      "description": "creator_programme.unlink_user: an empty partner_id is refused locally with invalid_argument (param partner_id); nothing is sent",
+      "steps": [
+        {
+          "call": "creator_programme.unlink_user",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": ""
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "partner_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.add_statement_adjustment",
+      "description": "add_statement_adjustment posts the text and the signed amount under the statement month; the text is never logged",
+      "responses": [
+        {
+          "status": 201,
+          "json": {
+            "object": "partner_statement_adjustment",
+            "id": "psa_01JCK8Z9V7Q4M2N6P8R0S2T4SA",
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "month": "2026-12",
+            "text": "December sign-up bonus was counted twice; corrected here.",
+            "amount_minor": -500000,
+            "currency": "NGN",
+            "created_at": "2027-01-02T09:00:00Z",
+            "livemode": true
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.add_statement_adjustment",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "params": {
+              "month": "2026-12",
+              "text": "December sign-up bonus was counted twice; corrected here.",
+              "amount_minor": -500000
+            }
+          },
+          "expect": {
+            "result": {
+              "object": "partner_statement_adjustment",
+              "id": "psa_01JCK8Z9V7Q4M2N6P8R0S2T4SA",
+              "month": "2026-12",
+              "amount_minor": -500000
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/statements/2026-12/partners/prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR/adjustments",
+            "query": {},
+            "json": {
+              "text": "December sign-up bonus was counted twice; corrected here.",
+              "amount_minor": -500000
+            }
+          }
+        ],
+        "logs_exclude": [
+          "December sign-up bonus was counted twice; corrected here."
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.add_statement_adjustment.text_only",
+      "description": "add_statement_adjustment without an amount sends the text only",
+      "responses": [
+        {
+          "status": 201,
+          "json": {
+            "object": "partner_statement_adjustment",
+            "id": "psa_01JCK8Z9V7Q4M2N6P8R0S2T4SA",
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "month": "2026-12",
+            "text": "December sign-up bonus was counted twice; corrected here.",
+            "amount_minor": null,
+            "currency": "NGN",
+            "created_at": "2027-01-02T09:00:00Z",
+            "livemode": true
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.add_statement_adjustment",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "params": {
+              "month": "2026-12",
+              "text": "Premium month given on 3 January."
+            }
+          },
+          "expect": {
+            "result": {
+              "amount_minor": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/statements/2026-12/partners/prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR/adjustments",
+            "json": {
+              "text": "Premium month given on 3 January."
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.add_statement_adjustment.empty_month",
+      "description": "creator_programme.add_statement_adjustment: an empty month is refused locally with invalid_argument (param month); nothing is sent",
+      "steps": [
+        {
+          "call": "creator_programme.add_statement_adjustment",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "params": {
+              "month": "",
+              "text": "x"
+            }
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "month",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.add_statement_adjustment.empty_text",
+      "description": "creator_programme.add_statement_adjustment: an empty text is refused locally with invalid_argument (param text); nothing is sent",
+      "steps": [
+        {
+          "call": "creator_programme.add_statement_adjustment",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "params": {
+              "month": "2026-12",
+              "text": ""
+            }
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "text",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.create_test_reward",
+      "description": "creator_programme.create_test_reward calls POST /v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/test-reward and returns the typed result",
+      "responses": [
+        {
+          "status": 201,
+          "json": {
+            "object": "partner_earning",
+            "id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "kind": "rule",
+            "status": "earned",
+            "reward_type": "in_app",
+            "amount_minor": 0,
+            "currency": "NGN",
+            "reward_label": "1 month Premium",
+            "reward_key": "premium_1m",
+            "quantity": 1,
+            "value_minor": 250000,
+            "gift_name": null,
+            "goal_key": "signed_up",
+            "goal_event_id": "gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE",
+            "link_id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+            "reason_code": null,
+            "decision_note": null,
+            "hold_until": "2027-01-10T00:00:00Z",
+            "hold_extended_days": 0,
+            "decision_due_at": "2027-02-09T00:00:00Z",
+            "delivery": "server",
+            "delivery_status": null,
+            "delivery_requested_at": null,
+            "delivery_reference": null,
+            "delivery_fail_reason": null,
+            "delivery_overdue_at": null,
+            "milestone_id": null,
+            "counted_at": "2026-12-31T09:00:00Z",
+            "approved_at": null,
+            "paid_at": null,
+            "applied_at": null,
+            "created_at": "2026-12-31T09:00:00Z",
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.create_test_reward",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP"
+          },
+          "expect": {
+            "result": {
+              "id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+              "livemode": false,
+              "reward_type": "in_app"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/test-reward",
+            "no_body": true
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.create_test_reward.live_key",
+      "description": "The test reward call with a live key is refused by the API: an InvalidRequestError (test_mode_required)",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 422,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "invalid_request",
+              "code": "test_mode_required",
+              "message": "Sample rewards are made in Test mode only. Use a test key.",
+              "param": null,
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.create_test_reward",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP"
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "test_mode_required",
+              "http_status": 422
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/test-reward"
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.link_user.test_key",
+      "description": "Links are live only: a test key is refused with a PermissionError (live_mode_required)",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 403,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "permission",
+              "code": "live_mode_required",
+              "message": "Creator programmes are live only. Use a live key, or switch the dashboard to Live.",
+              "param": null,
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "creator_programme.link_user",
+          "args": {
+            "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+            "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+            "params": {
+              "external_user_id": "app-user-7781"
+            }
+          },
+          "expect": {
+            "error": {
+              "class": "PermissionError",
+              "code": "live_mode_required",
+              "http_status": 403
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "PUT",
+            "path": "/v1/partner-programs/ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP/partners/prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR/external-user",
+            "json": {
+              "external_user_id": "app-user-7781"
+            }
+          }
+        ],
+        "logs_exclude": [
+          "app-user-7781"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "creator_programme.reason_codes",
+      "description": "RejectReason and DeliveryFailReason list the reason codes as plain strings",
+      "steps": [
+        {
+          "call": "creator_programme.reason_codes",
+          "args": {},
+          "expect": {
+            "result": {
+              "reject": [
+                "duplicate_customer",
+                "refunded",
+                "account_closed",
+                "terms_broken",
+                "not_eligible",
+                "other"
+              ],
+              "delivery_failed": [
+                "user_not_found",
+                "account_closed",
+                "not_eligible",
+                "other"
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    }
+  ]
+}

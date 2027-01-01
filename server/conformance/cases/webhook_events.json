@@ -1,7 +1,7 @@
 {
   "$schema": "../schema/case.schema.json",
   "suite": "webhook_events",
-  "description": "Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred, asCustomerStatusChange, asSegmentMembership, asFlowEntry, asFlowConversion, asFlowStepFailure, asFlowAction, asUninstallCheckRequest, asPushCredential, asSendRequestFailure and EventType (SPEC 29, 34.3, 36.3, 37.3, 39.3, 40.7)",
+  "description": "Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred, asCustomerStatusChange, asSegmentMembership, asFlowEntry, asFlowConversion, asFlowStepFailure, asFlowAction, asUninstallCheckRequest, asPushCredential, asSendRequestFailure, asCreatorReward, asCreatorCommission, asCreator, asCreatorUserLink, asCreatorMilestone and EventType (SPEC 29, 34.3, 36.3, 37.3, 39.3, 40.7, 44.3)",
   "cases": [
     {
       "id": "webhook_events.referral",
@@ -1276,6 +1276,472 @@
       "now_ms": 1793016000000
     },
     {
+      "id": "webhook_events.creator_reward.delivery_requested",
+      "description": "asCreatorReward on partner_reward.delivery_requested gives the in-app reward to give, with its idempotency key, the linked user and the action",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"partner_reward.delivery_requested\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"partner_reward\",\"earning_id\":\"pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE\",\"idempotency_key\":\"pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE\",\"program_id\":\"ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP\",\"partner_id\":\"prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR\",\"partner_reference\":\"ACC-0042\",\"reward_type\":\"in_app\",\"reward_label\":\"1 month Premium\",\"reward_key\":\"premium_1m\",\"quantity\":1,\"value_minor\":250000,\"amount_minor\":null,\"currency\":\"NGN\",\"status\":\"approved\",\"trigger\":\"goal\",\"external_user_id\":\"app-user-7781\",\"partner\":null,\"action\":{\"kind\":\"goal\",\"order_id\":null,\"amount_minor\":null,\"goal_key\":\"signed_up\",\"goal_event_id\":\"gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE\",\"install_id\":null},\"customer_id\":null,\"checks\":{\"result\":\"passed\",\"category\":null},\"reason_code\":null,\"decision_note\":null,\"counted_at\":\"2026-12-31T09:00:00Z\",\"hold_until\":\"2027-01-10T00:00:00Z\",\"decision_due_at\":null,\"delivery_status\":\"requested\",\"delivery_fail_reason\":null,\"livemode\":true},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=36a0c8a7accde322282ca186c5f5e755cbb4e844ae6b1d703a79dcbc27ab1f89",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "creator_reward"
+          },
+          "expect": {
+            "result": {
+              "object": "partner_reward",
+              "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+              "idempotency_key": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+              "reward_key": "premium_1m",
+              "quantity": 1,
+              "external_user_id": "app-user-7781",
+              "partner": null,
+              "action": {
+                "kind": "goal",
+                "goal_key": "signed_up"
+              },
+              "checks": {
+                "result": "passed",
+                "category": null
+              },
+              "delivery_status": "requested"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.creator_reward.unlinked",
+      "description": "asCreatorReward without a linked user gives the creator's ID, code, name and email to match",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"partner_reward.delivery_requested\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"partner_reward\",\"earning_id\":\"pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE\",\"idempotency_key\":\"pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE\",\"program_id\":\"ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP\",\"partner_id\":\"prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR\",\"partner_reference\":\"ACC-0042\",\"reward_type\":\"in_app\",\"reward_label\":\"1 month Premium\",\"reward_key\":\"premium_1m\",\"quantity\":1,\"value_minor\":250000,\"amount_minor\":null,\"currency\":\"NGN\",\"status\":\"approved\",\"trigger\":\"goal\",\"external_user_id\":null,\"partner\":{\"id\":\"prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR\",\"code\":\"TOLA\",\"display_name\":\"Tola Styles\",\"email\":\"tola@example.com\"},\"action\":{\"kind\":\"goal\",\"order_id\":null,\"amount_minor\":null,\"goal_key\":\"signed_up\",\"goal_event_id\":\"gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE\",\"install_id\":null},\"customer_id\":null,\"checks\":{\"result\":\"passed\",\"category\":null},\"reason_code\":null,\"decision_note\":null,\"counted_at\":\"2026-12-31T09:00:00Z\",\"hold_until\":\"2027-01-10T00:00:00Z\",\"decision_due_at\":null,\"delivery_status\":\"requested\",\"delivery_fail_reason\":null,\"livemode\":true},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=e219e28e8b0c48dea0e0f4302ad84aa8e168c37df30d679ec5e9c971f023e1ad",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "creator_reward"
+          },
+          "expect": {
+            "result": {
+              "external_user_id": null,
+              "partner": {
+                "id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+                "code": "TOLA",
+                "display_name": "Tola Styles",
+                "email": "tola@example.com"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.creator_reward.applied",
+      "description": "asCreatorReward works for the earlier partner_reward.* events too (applied = delivered)",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"partner_reward.applied\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"partner_reward\",\"earning_id\":\"pen_9\",\"program_id\":\"ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP\",\"partner_id\":\"prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR\",\"partner_reference\":\"ACC-0042\",\"reward_type\":\"gift\",\"amount_minor\":null,\"reward_label\":\"Hamper\",\"reward_key\":null,\"quantity\":null,\"currency\":\"NGN\",\"gift_name\":\"Hamper\",\"gift_value_minor\":1500000,\"status\":\"applied\",\"reason_code\":null,\"goal_key\":\"order_paid\",\"goal_event_id\":\"gev_9\",\"counted_at\":\"2026-12-20T10:00:00Z\",\"reward_batch_id\":null,\"livemode\":true,\"idempotency_key\":\"partner_reward.applied:pen_9\"},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=e7961f36847cb780d04c53cb3c36e972b2562ad3707ff452ea7c565b5a3b54ae",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "creator_reward"
+          },
+          "expect": {
+            "result": {
+              "earning_id": "pen_9",
+              "reward_type": "gift",
+              "reward_label": "Hamper",
+              "reward_key": null,
+              "quantity": null,
+              "gift_name": "Hamper",
+              "gift_value_minor": 1500000,
+              "status": "applied",
+              "idempotency_key": "partner_reward.applied:pen_9"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.creator_reward.mismatch",
+      "description": "asCreatorReward on a partner_earning event gives null",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"partner_earning.decision_needed\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"partner_commission\",\"earning_id\":\"pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE\",\"idempotency_key\":\"partner_earning.decision_needed:pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE\",\"program_id\":\"ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP\",\"partner_id\":\"prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR\",\"partner_reference\":\"ACC-0042\",\"reward_type\":\"money\",\"amount_minor\":450000,\"reward_label\":null,\"reward_key\":null,\"quantity\":null,\"value_minor\":null,\"currency\":\"NGN\",\"status\":\"awaiting_decision\",\"trigger\":\"paid_order\",\"external_user_id\":null,\"partner\":null,\"action\":{\"kind\":\"order\",\"order_id\":\"#1042\",\"amount_minor\":4500000,\"goal_key\":\"order_paid\",\"goal_event_id\":\"gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE\"},\"customer_id\":\"CUS-1042\",\"checks\":{\"result\":\"passed\",\"category\":null},\"reason_code\":null,\"decision_note\":null,\"counted_at\":\"2026-12-31T09:00:00Z\",\"hold_until\":\"2027-01-10T00:00:00Z\",\"decision_due_at\":\"2027-02-09T00:00:00Z\",\"delivery_status\":null,\"delivery_fail_reason\":null,\"livemode\":true},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=3a69531bcdb6280e7ce8f595e382276337746e2ebff42782da227d74510197ca",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "creator_reward"
+          },
+          "expect": {
+            "result": null
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.creator_commission.decision_needed",
+      "description": "asCreatorCommission on partner_earning.decision_needed gives the earning to decide on, with its due date, checks and reward",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"partner_earning.decision_needed\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"partner_commission\",\"earning_id\":\"pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE\",\"idempotency_key\":\"partner_earning.decision_needed:pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE\",\"program_id\":\"ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP\",\"partner_id\":\"prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR\",\"partner_reference\":\"ACC-0042\",\"reward_type\":\"money\",\"amount_minor\":450000,\"reward_label\":null,\"reward_key\":null,\"quantity\":null,\"value_minor\":null,\"currency\":\"NGN\",\"status\":\"awaiting_decision\",\"trigger\":\"paid_order\",\"external_user_id\":null,\"partner\":null,\"action\":{\"kind\":\"order\",\"order_id\":\"#1042\",\"amount_minor\":4500000,\"goal_key\":\"order_paid\",\"goal_event_id\":\"gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE\"},\"customer_id\":\"CUS-1042\",\"checks\":{\"result\":\"passed\",\"category\":null},\"reason_code\":null,\"decision_note\":null,\"counted_at\":\"2026-12-31T09:00:00Z\",\"hold_until\":\"2027-01-10T00:00:00Z\",\"decision_due_at\":\"2027-02-09T00:00:00Z\",\"delivery_status\":null,\"delivery_fail_reason\":null,\"livemode\":true},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=3a69531bcdb6280e7ce8f595e382276337746e2ebff42782da227d74510197ca",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "creator_commission"
+          },
+          "expect": {
+            "result": {
+              "object": "partner_commission",
+              "earning_id": "pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE",
+              "status": "awaiting_decision",
+              "amount_minor": 450000,
+              "decision_due_at": "2027-02-09T00:00:00Z",
+              "customer_id": "CUS-1042",
+              "checks": {
+                "result": "passed"
+              },
+              "action": {
+                "kind": "order",
+                "order_id": "#1042",
+                "amount_minor": 4500000
+              },
+              "reward_type": "money",
+              "reward_label": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.creator_commission.approved",
+      "description": "asCreatorCommission works for partner_earning.approved too (object partner_earning, with id and kind)",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"partner_earning.approved\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"partner_earning\",\"id\":\"pen_8\",\"program_id\":\"ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP\",\"partner_id\":\"prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR\",\"partner_reference\":\"ACC-0042\",\"partner_display_name\":\"Tola Styles\",\"kind\":\"rule\",\"amount_minor\":450000,\"currency\":\"NGN\",\"goal_key\":\"order_paid\",\"goal_event_id\":\"gev_8\",\"link_id\":\"lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA\",\"post_tag_id\":null,\"counted_at\":\"2026-12-20T10:00:00Z\",\"approved_at\":\"2026-12-30T10:00:00Z\",\"status\":\"approved\",\"livemode\":true},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=6badc7894495a1f1cd7564f27a441f0119a6a48a4ac7a655343992a5be71c0b9",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "creator_commission"
+          },
+          "expect": {
+            "result": {
+              "object": "partner_earning",
+              "id": "pen_8",
+              "kind": "rule",
+              "amount_minor": 450000,
+              "approved_at": "2026-12-30T10:00:00Z",
+              "status": "approved"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.creator_commission.rejected",
+      "description": "asCreatorCommission on partner_earning.rejected keeps the reason code and the note",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"partner_earning.rejected\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"partner_commission\",\"earning_id\":\"pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE\",\"idempotency_key\":\"partner_earning.decision_needed:pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE\",\"program_id\":\"ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP\",\"partner_id\":\"prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR\",\"partner_reference\":\"ACC-0042\",\"reward_type\":\"money\",\"amount_minor\":450000,\"reward_label\":null,\"reward_key\":null,\"quantity\":null,\"value_minor\":null,\"currency\":\"NGN\",\"status\":\"rejected\",\"trigger\":\"paid_order\",\"external_user_id\":null,\"partner\":null,\"action\":{\"kind\":\"order\",\"order_id\":\"#1042\",\"amount_minor\":4500000,\"goal_key\":\"order_paid\",\"goal_event_id\":\"gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE\"},\"customer_id\":\"CUS-1042\",\"checks\":{\"result\":\"passed\",\"category\":null},\"reason_code\":\"not_eligible\",\"decision_note\":\"KYC not passed yet\",\"counted_at\":\"2026-12-31T09:00:00Z\",\"hold_until\":\"2027-01-10T00:00:00Z\",\"decision_due_at\":\"2027-02-09T00:00:00Z\",\"delivery_status\":null,\"delivery_fail_reason\":null,\"livemode\":true},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=72ccf7c9e1076a9883c0dffa8f987ab5764ab4c8fa890d53c3d04ff7f00c3f24",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "creator_commission"
+          },
+          "expect": {
+            "result": {
+              "status": "rejected",
+              "reason_code": "not_eligible",
+              "decision_note": "KYC not passed yet"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.creator_commission.mismatch",
+      "description": "asCreatorCommission on partner_reward.* gives null",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"partner_reward.delivery_requested\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"partner_reward\",\"earning_id\":\"pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE\",\"idempotency_key\":\"pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE\",\"program_id\":\"ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP\",\"partner_id\":\"prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR\",\"partner_reference\":\"ACC-0042\",\"reward_type\":\"in_app\",\"reward_label\":\"1 month Premium\",\"reward_key\":\"premium_1m\",\"quantity\":1,\"value_minor\":250000,\"amount_minor\":null,\"currency\":\"NGN\",\"status\":\"approved\",\"trigger\":\"goal\",\"external_user_id\":\"app-user-7781\",\"partner\":null,\"action\":{\"kind\":\"goal\",\"order_id\":null,\"amount_minor\":null,\"goal_key\":\"signed_up\",\"goal_event_id\":\"gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE\",\"install_id\":null},\"customer_id\":null,\"checks\":{\"result\":\"passed\",\"category\":null},\"reason_code\":null,\"decision_note\":null,\"counted_at\":\"2026-12-31T09:00:00Z\",\"hold_until\":\"2027-01-10T00:00:00Z\",\"decision_due_at\":null,\"delivery_status\":\"requested\",\"delivery_fail_reason\":null,\"livemode\":true},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=36a0c8a7accde322282ca186c5f5e755cbb4e844ae6b1d703a79dcbc27ab1f89",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "creator_commission"
+          },
+          "expect": {
+            "result": null
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.creator_user_link.linked",
+      "description": "asCreatorUserLink on partner.user_linked gives the creator and the linked user ID",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"partner.user_linked\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"partner_user_link\",\"partner_id\":\"prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR\",\"program_id\":\"ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP\",\"external_user_id\":\"app-user-7781\",\"linked_at\":\"2027-01-02T09:00:00Z\",\"livemode\":true},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=1e02b9e2c6059beb1467cbeb37692705e115c5013fb4be83caec35edd037c30b",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "creator_user_link"
+          },
+          "expect": {
+            "result": {
+              "object": "partner_user_link",
+              "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+              "program_id": "ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+              "external_user_id": "app-user-7781",
+              "linked_at": "2027-01-02T09:00:00Z"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.creator_user_link.unlinked",
+      "description": "asCreatorUserLink on partner.user_unlinked: external_user_id is null",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"partner.user_unlinked\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"partner_user_link\",\"partner_id\":\"prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR\",\"program_id\":\"ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP\",\"external_user_id\":null,\"linked_at\":null,\"livemode\":true},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=634b5d9e0d743e6894a1dbcbaa289387026231e21c50d7805d21a77dfed1984d",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "creator_user_link"
+          },
+          "expect": {
+            "result": {
+              "partner_id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+              "external_user_id": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.creator.not_user_link",
+      "description": "asCreator on partner.user_linked gives null (use asCreatorUserLink)",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"partner.user_linked\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"partner_user_link\",\"partner_id\":\"prt_1\",\"program_id\":\"ppg_1\",\"external_user_id\":\"app-user-7781\",\"linked_at\":\"2027-01-02T09:00:00Z\",\"livemode\":true},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=fe131c4f7ee72df1075eb73487284e0024c93bd4e95d2b50fdc4792a080ae6ac",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "creator"
+          },
+          "expect": {
+            "result": null
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.creator_user_link.mismatch",
+      "description": "asCreatorUserLink on partner.approved gives null",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"partner.approved\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"partner\",\"id\":\"prt_1\"},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=fcd9373160cff0872a78d9c058ceb9ee3d7f9f2a5dccf97076204433a748ce75",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "creator_user_link"
+          },
+          "expect": {
+            "result": null
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.creator.approved",
+      "description": "asCreator works for every partner.* event (partner.approved)",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"partner.approved\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"partner\",\"id\":\"prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR\",\"program_id\":\"ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP\",\"display_name\":\"Tola Styles\",\"status\":\"active\"},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=5b45c852f0c46a50cbda6e17df265d495c78af4db5fa862726a97d2d10b7756a",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "creator"
+          },
+          "expect": {
+            "result": {
+              "id": "prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR",
+              "display_name": "Tola Styles"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.creator.not_partner_reward",
+      "description": "asCreator on partner_reward.* gives null (the family is partner., not partner_)",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"partner_reward.delivery_requested\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"partner_reward\",\"earning_id\":\"pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE\",\"idempotency_key\":\"pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE\",\"program_id\":\"ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP\",\"partner_id\":\"prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR\",\"partner_reference\":\"ACC-0042\",\"reward_type\":\"in_app\",\"reward_label\":\"1 month Premium\",\"reward_key\":\"premium_1m\",\"quantity\":1,\"value_minor\":250000,\"amount_minor\":null,\"currency\":\"NGN\",\"status\":\"approved\",\"trigger\":\"goal\",\"external_user_id\":\"app-user-7781\",\"partner\":null,\"action\":{\"kind\":\"goal\",\"order_id\":null,\"amount_minor\":null,\"goal_key\":\"signed_up\",\"goal_event_id\":\"gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE\",\"install_id\":null},\"customer_id\":null,\"checks\":{\"result\":\"passed\",\"category\":null},\"reason_code\":null,\"decision_note\":null,\"counted_at\":\"2026-12-31T09:00:00Z\",\"hold_until\":\"2027-01-10T00:00:00Z\",\"decision_due_at\":null,\"delivery_status\":\"requested\",\"delivery_fail_reason\":null,\"livemode\":true},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=36a0c8a7accde322282ca186c5f5e755cbb4e844ae6b1d703a79dcbc27ab1f89",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "creator"
+          },
+          "expect": {
+            "result": null
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.creator_milestone",
+      "description": "asCreatorMilestone on partner_milestone.reached gives the milestone and the reward's earning",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"partner_milestone.reached\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"partner_milestone\",\"milestone_id\":\"pml_01JCK8Z9V7Q4M2N6P8R0S2T4ML\",\"program_id\":\"ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP\",\"partner_id\":\"prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR\",\"trigger\":\"goal\",\"goal_key\":\"signed_up\",\"count\":10,\"earning_id\":\"pen_m1\",\"livemode\":true},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=feeb082c58a42a016720bded14f101b53e9d74f6566397f81c0ced7c16b76652",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "creator_milestone"
+          },
+          "expect": {
+            "result": {
+              "object": "partner_milestone",
+              "milestone_id": "pml_01JCK8Z9V7Q4M2N6P8R0S2T4ML",
+              "trigger": "goal",
+              "goal_key": "signed_up",
+              "count": 10,
+              "earning_id": "pen_m1"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.creator_milestone.mismatch",
+      "description": "asCreatorMilestone on partner.approved gives null",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"partner.approved\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"partner\",\"id\":\"prt_1\"},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=fcd9373160cff0872a78d9c058ceb9ee3d7f9f2a5dccf97076204433a748ce75",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "creator_milestone"
+          },
+          "expect": {
+            "result": null
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
       "id": "webhook_events.data_object_not_an_object",
       "description": "An accessor gives null when data.object is not an object",
       "steps": [
@@ -1374,10 +1840,19 @@
                 "organization.feature_changed",
                 "organization.feature_data_purged",
                 "partner.approved",
+                "partner.user_linked",
+                "partner.user_unlinked",
                 "partner_earning.approved",
+                "partner_earning.decision_needed",
+                "partner_earning.hold_extended",
+                "partner_earning.rejected",
+                "partner_milestone.reached",
                 "partner_payout.paid",
                 "partner_reward.applied",
                 "partner_reward.approved",
+                "partner_reward.delivery_failed",
+                "partner_reward.delivery_overdue",
+                "partner_reward.delivery_requested",
                 "partner_reward.removed",
                 "partner_reward.reversed",
                 "payment.not_confirmed",
