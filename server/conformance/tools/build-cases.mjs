@@ -5850,22 +5850,21 @@ const SEND_FAILURE = { object: 'send_request', id: 'srq_01JCK8Z9V7Q4M2N6P8R0S2T4
 const CREATOR_REWARD = {
   object: 'partner_reward', earning_id: 'pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE', idempotency_key: 'pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE', program_id: 'ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP',
   partner_id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', partner_reference: 'ACC-0042', reward_type: 'in_app', reward_label: '1 month Premium', reward_key: 'premium_1m', quantity: 1,
-  value_minor: 250000, amount_minor: null, currency: 'NGN', gift_name: null, status: 'approved', reason_code: null, trigger: 'goal', goal_key: 'signed_up',
-  goal_event_id: 'gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE', external_user_id: 'app-user-7781', partner: null,
+  value_minor: 250000, amount_minor: null, currency: 'NGN', status: 'approved', trigger: 'goal',
+  external_user_id: 'app-user-7781', partner: null,
   action: { kind: 'goal', order_id: null, amount_minor: null, goal_key: 'signed_up', goal_event_id: 'gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE', install_id: null },
-  customer_id: null, checks: { result: 'passed', category: null }, counted_at: '2026-12-31T09:00:00Z', hold_until: '2027-01-10T00:00:00Z', decision_due_at: null,
-  delivery_status: 'requested', livemode: true,
+  customer_id: null, checks: { result: 'passed', category: null }, reason_code: null, decision_note: null, counted_at: '2026-12-31T09:00:00Z', hold_until: '2027-01-10T00:00:00Z', decision_due_at: null,
+  delivery_status: 'requested', delivery_fail_reason: null, livemode: true,
 };
 const CREATOR_COMMISSION = {
-  object: 'partner_commission', id: 'pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE', program_id: 'ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP', partner_id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR',
-  partner_reference: 'ACC-0042', partner_display_name: 'Tola Styles', kind: 'rule', amount_minor: 450000, currency: 'NGN', status: 'pending', reason_code: null,
-  decision_note: null, goal_key: 'order_paid', link_id: 'lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA', counted_at: '2026-12-31T09:00:00Z', hold_until: '2027-01-10T00:00:00Z',
-  decision_due_at: '2027-02-09T00:00:00Z', approved_at: null, paid_at: null, order: { platform_order_id: '#1042', amount_minor: 4500000, currency: 'NGN' },
-  reward_type: 'money', reward_label: null, reward_key: null, quantity: null, value_minor: null, external_user_id: null, partner: null,
-  action: { kind: 'order', order_id: '#1042', amount_minor: 4500000, goal_key: null, goal_event_id: null, install_id: null }, customer_id: 'CUS-1042',
-  checks: { result: 'passed', category: null }, livemode: true,
+  object: 'partner_commission', earning_id: 'pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE', idempotency_key: 'partner_earning.decision_needed:pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE', program_id: 'ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP',
+  partner_id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', partner_reference: 'ACC-0042', reward_type: 'money', amount_minor: 450000, reward_label: null, reward_key: null, quantity: null,
+  value_minor: null, currency: 'NGN', status: 'awaiting_decision', trigger: 'paid_order', external_user_id: null, partner: null,
+  action: { kind: 'order', order_id: '#1042', amount_minor: 4500000, goal_key: 'order_paid', goal_event_id: 'gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE' }, customer_id: 'CUS-1042',
+  checks: { result: 'passed', category: null }, reason_code: null, decision_note: null, counted_at: '2026-12-31T09:00:00Z', hold_until: '2027-01-10T00:00:00Z',
+  decision_due_at: '2027-02-09T00:00:00Z', delivery_status: null, delivery_fail_reason: null, livemode: true,
 };
-add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred, asCustomerStatusChange, asSegmentMembership, asFlowEntry, asFlowConversion, asFlowStepFailure, asFlowAction, asUninstallCheckRequest, asPushCredential, asSendRequestFailure, asCreatorReward, asCreatorCommission, asCreator, asCreatorMilestone and EventType (SPEC 29, 34.3, 36.3, 37.3, 39.3, 40.7, 44.3)', [
+add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred, asCustomerStatusChange, asSegmentMembership, asFlowEntry, asFlowConversion, asFlowStepFailure, asFlowAction, asUninstallCheckRequest, asPushCredential, asSendRequestFailure, asCreatorReward, asCreatorCommission, asCreator, asCreatorUserLink, asCreatorMilestone and EventType (SPEC 29, 34.3, 36.3, 37.3, 39.3, 40.7, 44.3)', [
   typed('referral', 'asReferral on referral.qualified gives the typed referral, with reward amounts', typedEvent('referral.qualified', referralWire()), 'referral', {
     result: { id: REFERRAL, object: 'referral', status: 'qualified', referrer: { customer_user_id: 'user-42' }, reward_snapshot: REWARD_TYPED },
   }),
@@ -5960,24 +5959,32 @@ add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent
   typed('creator_reward.unlinked', 'asCreatorReward without a linked user gives the creator\'s ID, code, name and email to match', typedEvent('partner_reward.delivery_requested', { ...CREATOR_REWARD, external_user_id: null, partner: { id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', code: 'TOLA', display_name: 'Tola Styles', email: 'tola@example.com' } }), 'creator_reward', {
     result: { external_user_id: null, partner: { id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', code: 'TOLA', display_name: 'Tola Styles', email: 'tola@example.com' } },
   }),
-  typed('creator_reward.applied', 'asCreatorReward works for the earlier partner_reward.* events too (applied = delivered)', typedEvent('partner_reward.applied', { object: 'partner_reward', earning_id: 'pen_9', program_id: 'ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP', partner_id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', partner_reference: 'ACC-0042', reward_type: 'gift', amount_minor: null, currency: 'NGN', gift_name: 'Hamper', gift_value_minor: 1500000, status: 'applied', reason_code: null, goal_key: 'order_paid', goal_event_id: 'gev_9', counted_at: '2026-12-20T10:00:00Z', reward_batch_id: null, livemode: true, idempotency_key: 'partner_reward.applied:pen_9' }), 'creator_reward', {
-    result: { earning_id: 'pen_9', reward_type: 'gift', gift_name: 'Hamper', gift_value_minor: 1500000, status: 'applied', idempotency_key: 'partner_reward.applied:pen_9' },
+  typed('creator_reward.applied', 'asCreatorReward works for the earlier partner_reward.* events too (applied = delivered)', typedEvent('partner_reward.applied', { object: 'partner_reward', earning_id: 'pen_9', program_id: 'ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP', partner_id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', partner_reference: 'ACC-0042', reward_type: 'gift', amount_minor: null, reward_label: 'Hamper', reward_key: null, quantity: null, currency: 'NGN', gift_name: 'Hamper', gift_value_minor: 1500000, status: 'applied', reason_code: null, goal_key: 'order_paid', goal_event_id: 'gev_9', counted_at: '2026-12-20T10:00:00Z', reward_batch_id: null, livemode: true, idempotency_key: 'partner_reward.applied:pen_9' }), 'creator_reward', {
+    result: { earning_id: 'pen_9', reward_type: 'gift', reward_label: 'Hamper', reward_key: null, quantity: null, gift_name: 'Hamper', gift_value_minor: 1500000, status: 'applied', idempotency_key: 'partner_reward.applied:pen_9' },
   }),
   typed('creator_reward.mismatch', 'asCreatorReward on a partner_earning event gives null', typedEvent('partner_earning.decision_needed', CREATOR_COMMISSION), 'creator_reward', { result: null }),
   typed('creator_commission.decision_needed', 'asCreatorCommission on partner_earning.decision_needed gives the earning to decide on, with its due date, checks and reward', typedEvent('partner_earning.decision_needed', CREATOR_COMMISSION), 'creator_commission', {
-    result: { object: 'partner_commission', id: 'pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE', status: 'pending', decision_due_at: '2027-02-09T00:00:00Z', customer_id: 'CUS-1042', checks: { result: 'passed' }, order: { platform_order_id: '#1042', amount_minor: 4500000, currency: 'NGN' }, reward_type: 'money' },
+    result: { object: 'partner_commission', earning_id: 'pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE', status: 'awaiting_decision', amount_minor: 450000, decision_due_at: '2027-02-09T00:00:00Z', customer_id: 'CUS-1042', checks: { result: 'passed' }, action: { kind: 'order', order_id: '#1042', amount_minor: 4500000 }, reward_type: 'money', reward_label: null },
   }),
-  typed('creator_commission.rejected', 'asCreatorCommission on partner_earning.rejected keeps the reason code and the note', typedEvent('partner_earning.rejected', { ...CREATOR_COMMISSION, status: 'reversed', reason_code: 'not_eligible', decision_note: 'KYC not passed yet' }), 'creator_commission', {
-    result: { status: 'reversed', reason_code: 'not_eligible', decision_note: 'KYC not passed yet' },
+  typed('creator_commission.approved', 'asCreatorCommission works for partner_earning.approved too (object partner_earning, with id and kind)', typedEvent('partner_earning.approved', { object: 'partner_earning', id: 'pen_8', program_id: 'ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP', partner_id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', partner_reference: 'ACC-0042', partner_display_name: 'Tola Styles', kind: 'rule', amount_minor: 450000, currency: 'NGN', goal_key: 'order_paid', goal_event_id: 'gev_8', link_id: 'lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA', post_tag_id: null, counted_at: '2026-12-20T10:00:00Z', approved_at: '2026-12-30T10:00:00Z', status: 'approved', livemode: true }), 'creator_commission', {
+    result: { object: 'partner_earning', id: 'pen_8', kind: 'rule', amount_minor: 450000, approved_at: '2026-12-30T10:00:00Z', status: 'approved' },
+  }),
+  typed('creator_commission.rejected', 'asCreatorCommission on partner_earning.rejected keeps the reason code and the note', typedEvent('partner_earning.rejected', { ...CREATOR_COMMISSION, status: 'rejected', reason_code: 'not_eligible', decision_note: 'KYC not passed yet' }), 'creator_commission', {
+    result: { status: 'rejected', reason_code: 'not_eligible', decision_note: 'KYC not passed yet' },
   }),
   typed('creator_commission.mismatch', 'asCreatorCommission on partner_reward.* gives null', typedEvent('partner_reward.delivery_requested', CREATOR_REWARD), 'creator_commission', { result: null }),
-  typed('creator.user_linked', 'asCreator on partner.user_linked gives the creator with the linked user ID', typedEvent('partner.user_linked', { object: 'partner', id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', program_id: 'ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP', display_name: 'Tola Styles', handle: 'tolastyles', external_ref: 'ACC-0042', group_id: 'pgr_1', status: 'active', joined_at: '2026-12-01T10:00:00Z', email: 'tola@example.com', external_user_id: 'app-user-7781' }), 'creator', {
-    result: { object: 'partner', id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', status: 'active', external_user_id: 'app-user-7781' },
+  typed('creator_user_link.linked', 'asCreatorUserLink on partner.user_linked gives the creator and the linked user ID', typedEvent('partner.user_linked', { object: 'partner_user_link', partner_id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', program_id: 'ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP', external_user_id: 'app-user-7781', linked_at: '2027-01-02T09:00:00Z', livemode: true }), 'creator_user_link', {
+    result: { object: 'partner_user_link', partner_id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', program_id: 'ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP', external_user_id: 'app-user-7781', linked_at: '2027-01-02T09:00:00Z' },
   }),
+  typed('creator_user_link.unlinked', 'asCreatorUserLink on partner.user_unlinked: external_user_id is null', typedEvent('partner.user_unlinked', { object: 'partner_user_link', partner_id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', program_id: 'ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP', external_user_id: null, linked_at: null, livemode: true }), 'creator_user_link', {
+    result: { partner_id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', external_user_id: null },
+  }),
+  typed('creator.not_user_link', 'asCreator on partner.user_linked gives null (use asCreatorUserLink)', typedEvent('partner.user_linked', { object: 'partner_user_link', partner_id: 'prt_1', program_id: 'ppg_1', external_user_id: 'app-user-7781', linked_at: '2027-01-02T09:00:00Z', livemode: true }), 'creator', { result: null }),
+  typed('creator_user_link.mismatch', 'asCreatorUserLink on partner.approved gives null', typedEvent('partner.approved', { object: 'partner', id: 'prt_1' }), 'creator_user_link', { result: null }),
   typed('creator.approved', 'asCreator works for every partner.* event (partner.approved)', typedEvent('partner.approved', { object: 'partner', id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', program_id: 'ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP', display_name: 'Tola Styles', status: 'active' }), 'creator', { result: { id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', display_name: 'Tola Styles' } }),
   typed('creator.not_partner_reward', 'asCreator on partner_reward.* gives null (the family is partner., not partner_)', typedEvent('partner_reward.delivery_requested', CREATOR_REWARD), 'creator', { result: null }),
-  typed('creator_milestone', 'asCreatorMilestone on partner_milestone.reached gives the award and the reward\'s earning', typedEvent('partner_milestone.reached', { object: 'partner_milestone_award', id: 'pma_01JCK8Z9V7Q4M2N6P8R0S2T4MA', milestone_id: 'pml_01JCK8Z9V7Q4M2N6P8R0S2T4ML', program_id: 'ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP', partner_id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', count: 10, earning_id: 'pen_m1', reached_at: '2027-01-02T09:00:00Z', livemode: true }), 'creator_milestone', {
-    result: { object: 'partner_milestone_award', id: 'pma_01JCK8Z9V7Q4M2N6P8R0S2T4MA', milestone_id: 'pml_01JCK8Z9V7Q4M2N6P8R0S2T4ML', count: 10, earning_id: 'pen_m1' },
+  typed('creator_milestone', 'asCreatorMilestone on partner_milestone.reached gives the milestone and the reward\'s earning', typedEvent('partner_milestone.reached', { object: 'partner_milestone', milestone_id: 'pml_01JCK8Z9V7Q4M2N6P8R0S2T4ML', program_id: 'ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP', partner_id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', trigger: 'goal', goal_key: 'signed_up', count: 10, earning_id: 'pen_m1', livemode: true }), 'creator_milestone', {
+    result: { object: 'partner_milestone', milestone_id: 'pml_01JCK8Z9V7Q4M2N6P8R0S2T4ML', trigger: 'goal', goal_key: 'signed_up', count: 10, earning_id: 'pen_m1' },
   }),
   typed('creator_milestone.mismatch', 'asCreatorMilestone on partner.approved gives null', typedEvent('partner.approved', { object: 'partner', id: 'prt_1' }), 'creator_milestone', { result: null }),
   typed('data_object_not_an_object', 'An accessor gives null when data.object is not an object', typedEvent('referral.created', 'ref_1'), 'referral', { result: null }),
@@ -6999,11 +7006,27 @@ add('creator_programme', 'Creator programme: earnings and creators, decisions, r
   },
   {
     id: 'creator_programme.approve.flagged',
-    description: 'An earning Clikgate flagged can\'t be approved here: a ConflictError (invalid_status)',
+    description: 'An earning Clikgate\'s own checks flagged can\'t be approved here: a ConflictError (clikgate_checks_flagged)',
     client: { max_retries: 0 },
-    responses: [err(409, 'conflict', 'invalid_status', 'Clikgate is checking this earning. Decide on it in the dashboard.')],
-    steps: [{ call: 'creator_programme.approve', args: { program_id: CPG, earning_id: CEARN }, expect: { error: { class: 'ConflictError', code: 'invalid_status', http_status: 409 } } }],
+    responses: [err(409, 'conflict', 'clikgate_checks_flagged', 'Clikgate\'s checks flagged this. Review it in the dashboard, or reject it.')],
+    steps: [{ call: 'creator_programme.approve', args: { program_id: CPG, earning_id: CEARN }, expect: { error: { class: 'ConflictError', code: 'clikgate_checks_flagged', http_status: 409 } } }],
     expect: { requests: [{ method: 'POST', path: `${CEP}/approve` }] },
+  },
+  {
+    id: 'creator_programme.approve.not_decidable',
+    description: 'A rejected or reversed earning can\'t be approved: a ConflictError (earning_not_decidable)',
+    client: { max_retries: 0 },
+    responses: [err(409, 'conflict', 'earning_not_decidable', 'This was rejected or reversed and can\'t be approved.')],
+    steps: [{ call: 'creator_programme.approve', args: { program_id: CPG, earning_id: CEARN }, expect: { error: { class: 'ConflictError', code: 'earning_not_decidable', http_status: 409 } } }],
+    expect: { requests: [{ method: 'POST', path: `${CEP}/approve` }] },
+  },
+  {
+    id: 'creator_programme.reject.approved',
+    description: 'An approved earning is reversed, not rejected: a ConflictError (earning_approved_use_reverse)',
+    client: { max_retries: 0 },
+    responses: [err(409, 'conflict', 'earning_approved_use_reverse', 'This is approved already. Reverse it instead.')],
+    steps: [{ call: 'creator_programme.reject', args: { program_id: CPG, earning_id: CEARN, params: { reason_code: 'other' } }, expect: { error: { class: 'ConflictError', code: 'earning_approved_use_reverse', http_status: 409 } } }],
+    expect: { requests: [{ method: 'POST', path: `${CEP}/reject`, json: { reason_code: 'other' } }] },
   },
   {
     id: 'creator_programme.approve.retry_reuses_key',
@@ -7037,10 +7060,10 @@ add('creator_programme', 'Creator programme: earnings and creators, decisions, r
   },
   {
     id: 'creator_programme.hold.limit',
-    description: 'More than 90 extra days in all is a ConflictError (hold_limit_reached)',
+    description: 'More than 90 extra days in all is an InvalidRequestError (hold_extension_limit)',
     client: { max_retries: 0 },
-    responses: [err(409, 'conflict', 'hold_limit_reached', 'This earning has already been held 90 extra days.', 'days')],
-    steps: [{ call: 'creator_programme.hold', args: { program_id: CPG, earning_id: CEARN, params: { days: 10, reason_code: 'other' } }, expect: { error: { class: 'ConflictError', code: 'hold_limit_reached', param: 'days', http_status: 409 } } }],
+    responses: [err(422, 'invalid_request', 'hold_extension_limit', 'A commission or reward can be held at most 90 extra days in total.', 'days')],
+    steps: [{ call: 'creator_programme.hold', args: { program_id: CPG, earning_id: CEARN, params: { days: 10, reason_code: 'other' } }, expect: { error: { class: 'InvalidRequestError', code: 'hold_extension_limit', param: 'days', http_status: 422 } } }],
     expect: { requests: [{ method: 'POST', path: `${CEP}/hold`, json: { days: 10, reason_code: 'other' } }] },
   },
   noArg('creator_programme.hold', { program_id: CPG, earning_id: CEARN, params: { reason_code: 'other' } }, 'days'),
@@ -7137,11 +7160,19 @@ add('creator_programme', 'Creator programme: earnings and creators, decisions, r
   { ...simple('creator_programme.create_test_reward', 'POST', `${CBASE}/test-reward`, ok(earningWire({ livemode: false, status: 'earned' }), 201), { program_id: CPG }, { id: CEARN, livemode: false, reward_type: 'in_app' }, { no_body: true }) },
   {
     id: 'creator_programme.create_test_reward.live_key',
-    description: 'The test reward call with a live key is refused by the API: a PermissionError (live_mode_required)',
+    description: 'The test reward call with a live key is refused by the API: an InvalidRequestError (test_mode_required)',
     client: { max_retries: 0 },
-    responses: [err(403, 'permission', 'live_mode_required', 'Use a test key to make a test reward.')],
-    steps: [{ call: 'creator_programme.create_test_reward', args: { program_id: CPG }, expect: { error: { class: 'PermissionError', code: 'live_mode_required', http_status: 403 } } }],
+    responses: [err(422, 'invalid_request', 'test_mode_required', 'Sample rewards are made in Test mode only. Use a test key.')],
+    steps: [{ call: 'creator_programme.create_test_reward', args: { program_id: CPG }, expect: { error: { class: 'InvalidRequestError', code: 'test_mode_required', http_status: 422 } } }],
     expect: { requests: [{ method: 'POST', path: `${CBASE}/test-reward` }] },
+  },
+  {
+    id: 'creator_programme.link_user.test_key',
+    description: 'Links are live only: a test key is refused with a PermissionError (live_mode_required)',
+    client: { max_retries: 0 },
+    responses: [err(403, 'permission', 'live_mode_required', 'Creator programmes are live only. Use a live key, or switch the dashboard to Live.')],
+    steps: [{ call: 'creator_programme.link_user', args: { program_id: CPG, partner_id: CPRT, params: { external_user_id: CUSER } }, expect: { error: { class: 'PermissionError', code: 'live_mode_required', http_status: 403 } } }],
+    expect: { requests: [{ method: 'PUT', path: `${CBASE}/partners/${CPRT}/external-user`, json: { external_user_id: CUSER } }], logs_exclude: [CUSER] },
   },
   {
     id: 'creator_programme.reason_codes',
