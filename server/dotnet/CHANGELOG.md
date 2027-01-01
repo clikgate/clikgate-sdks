@@ -8,6 +8,7 @@ All notable changes to these packages, which are released together. The format f
 ### Creator programme
 
 - **Added:** `client.CreatorProgramme` to approve, reject, hold and reverse creator earnings, confirm in-app rewards, link creators to your app's users and add statement notes. Also lists earnings and creators.
+- **Added:** settings and reads: `GetLinkedUserAsync`, `ListStatementAdjustmentsAsync`, `GetDecisionSettingsAsync` / `UpdateDecisionSettingsAsync`, `GetMilestonesAsync` / `UpdateMilestonesAsync`.
 - **Added:** `RejectReason` and `DeliveryFailReason` constants, the parameter records and the `Creator…` records.
 - **Added:** `AsCreatorReward()`, `AsCreatorCommission()`, `AsCreator()`, `AsCreatorUserLink()` and `AsCreatorMilestone()` on webhook events, plus nine new `EventType` constants.
 

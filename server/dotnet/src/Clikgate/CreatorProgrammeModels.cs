@@ -112,6 +112,9 @@ public sealed record CreatorEarning : WireRecord
     /// <summary>The <c>created_at</c> field.</summary>
     public DateTimeOffset? CreatedAt => Time("created_at");
 
+    /// <summary>The creator's name.</summary>
+    public string? PartnerDisplayName => Str("partner_display_name");
+
     /// <summary>The <c>livemode</c> field.</summary>
     public bool? Livemode => Bool("livemode");
 }
@@ -234,6 +237,9 @@ public sealed record CreatorStatementAdjustment : WireRecord
 
     /// <summary>The <c>created_at</c> field.</summary>
     public DateTimeOffset? CreatedAt => Time("created_at");
+
+    /// <summary>Who added the note (in a list).</summary>
+    public string? CreatedBy => Str("created_by");
 
     /// <summary>The <c>livemode</c> field.</summary>
     public bool? Livemode => Bool("livemode");
@@ -529,7 +535,7 @@ public sealed record CreatorCommission : WireRecord
     public DateTimeOffset? ApprovedAt => Time("approved_at");
 }
 
-/// <summary>The <c>data.object</c> of a <c>partner_milestone.*</c> event (<c>object</c> <c>partner_milestone</c>): a creator reached a milestone.</summary>
+/// <summary>The <c>data.object</c> of a <c>partner_milestone.*</c> event (<c>object</c> <c>partner_milestone_award</c>): a creator reached a milestone once.</summary>
 public sealed record CreatorMilestone : WireRecord
 {
     /// <summary>Wraps the object.</summary>
@@ -537,6 +543,9 @@ public sealed record CreatorMilestone : WireRecord
         : base(raw)
     {
     }
+
+    /// <summary>The award (<c>pma_…</c>).</summary>
+    public string? Id => Str("id");
 
     /// <summary><c>pml_…</c></summary>
     public string? MilestoneId => Str("milestone_id");
@@ -558,6 +567,102 @@ public sealed record CreatorMilestone : WireRecord
 
     /// <summary>The milestone reward's earning, or null.</summary>
     public string? EarningId => Str("earning_id");
+
+    /// <summary>The <c>reached_at</c> field.</summary>
+    public DateTimeOffset? ReachedAt => Time("reached_at");
+
+    /// <summary>The <c>livemode</c> field.</summary>
+    public bool? Livemode => Bool("livemode");
+}
+
+/// <summary>A creator programme's decision settings (<c>object</c> <c>partner_decision_settings</c>).</summary>
+public sealed record CreatorDecisionSettings : WireRecord
+{
+    /// <summary>Wraps the object.</summary>
+    public CreatorDecisionSettings(JsonObject? raw)
+        : base(raw)
+    {
+    }
+
+    /// <summary>The <c>program_id</c> field.</summary>
+    public string? ProgramId => Str("program_id");
+
+    /// <summary><c>manual</c>, <c>automatic</c> or <c>business</c> (Business decides).</summary>
+    public string? DecisionMode => Str("decision_mode");
+
+    /// <summary>Business decides: days to decide (1 to 90).</summary>
+    public int? DecisionTimeoutDays => Int("decision_timeout_days");
+
+    /// <summary>Without a decision in time: <c>keep_waiting</c>, <c>approve</c> or <c>reject</c>.</summary>
+    public string? DecisionTimeoutAction => Str("decision_timeout_action");
+
+    /// <summary>Hours before an unconfirmed in-app reward shows as overdue (1 to 720).</summary>
+    public int? DeliveryOverdueHours => Int("delivery_overdue_hours");
+
+    /// <summary>The <c>livemode</c> field.</summary>
+    public bool? Livemode => Bool("livemode");
+}
+
+/// <summary>A milestone's reward beyond cash.</summary>
+public sealed record CreatorMilestoneReward : WireRecord
+{
+    /// <summary>Wraps the object.</summary>
+    public CreatorMilestoneReward(JsonObject? raw)
+        : base(raw)
+    {
+    }
+
+    /// <summary><c>in_app</c> or <c>gift</c>.</summary>
+    public string? Type => Str("type");
+
+    /// <summary>The <c>label</c> field.</summary>
+    public string? Label => Str("label");
+
+    /// <summary>In-app: your key for it.</summary>
+    public string? RewardKey => Str("reward_key");
+
+    /// <summary>The <c>quantity</c> field.</summary>
+    public long? Quantity => Long("quantity");
+
+    /// <summary>For your cost reports only.</summary>
+    public long? ValueMinor => Long("value_minor");
+
+    /// <summary><c>server</c> or <c>manual</c>.</summary>
+    public string? Delivery => Str("delivery");
+}
+
+/// <summary>A milestone of a creator programme's settings (<c>object</c> <c>partner_milestone</c>): after <c>count</c> approved actions of <c>trigger</c>, money or a reward beyond cash, once per creator.</summary>
+public sealed record CreatorMilestoneSetting : WireRecord
+{
+    /// <summary>Wraps the object.</summary>
+    public CreatorMilestoneSetting(JsonObject? raw)
+        : base(raw)
+    {
+    }
+
+    /// <summary><c>pml_…</c></summary>
+    public string? Id => Str("id");
+
+    /// <summary>The <c>program_id</c> field.</summary>
+    public string? ProgramId => Str("program_id");
+
+    /// <summary><c>paid_order</c>, <c>new_paying_customer</c>, <c>goal</c> or <c>install</c>.</summary>
+    public string? Trigger => Str("trigger");
+
+    /// <summary>The <c>goal_key</c> field.</summary>
+    public string? GoalKey => Str("goal_key");
+
+    /// <summary>The <c>count</c> field.</summary>
+    public long? Count => Long("count");
+
+    /// <summary>Money, else null.</summary>
+    public long? AmountMinor => Long("amount_minor");
+
+    /// <summary>A reward beyond cash, else null.</summary>
+    public CreatorMilestoneReward? Reward => Object("reward", o => new CreatorMilestoneReward(o));
+
+    /// <summary>The <c>created_at</c> field.</summary>
+    public DateTimeOffset? CreatedAt => Time("created_at");
 
     /// <summary>The <c>livemode</c> field.</summary>
     public bool? Livemode => Bool("livemode");
@@ -599,4 +704,30 @@ public sealed record CreatorPage : WireRecord
 
     /// <summary>The cursor of the next page (<c>starting_after</c>).</summary>
     public string? NextCursor => Str("next_cursor");
+}
+
+/// <summary>The result of <c>ListStatementAdjustmentsAsync</c> (<c>object: "list"</c>, not paged).</summary>
+public sealed record CreatorStatementAdjustmentList : WireRecord
+{
+    /// <summary>Wraps the object.</summary>
+    public CreatorStatementAdjustmentList(JsonObject? raw)
+        : base(raw)
+    {
+    }
+
+    /// <summary>The items.</summary>
+    public IReadOnlyList<CreatorStatementAdjustment> Data => Objects("data", o => new CreatorStatementAdjustment(o));
+}
+
+/// <summary>The result of <c>GetMilestonesAsync</c> (<c>object: "list"</c>, not paged).</summary>
+public sealed record CreatorMilestoneList : WireRecord
+{
+    /// <summary>Wraps the object.</summary>
+    public CreatorMilestoneList(JsonObject? raw)
+        : base(raw)
+    {
+    }
+
+    /// <summary>The items.</summary>
+    public IReadOnlyList<CreatorMilestoneSetting> Data => Objects("data", o => new CreatorMilestoneSetting(o));
 }

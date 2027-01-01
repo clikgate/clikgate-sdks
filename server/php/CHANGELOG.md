@@ -8,6 +8,7 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 ### Creator programme
 
 - **Added:** `$clikgate->creatorProgramme` to approve, reject, hold and reverse creator earnings, confirm in-app rewards, link creators to your app's users and add statement notes. Also lists earnings and creators.
+- **Added:** settings and reads: `getLinkedUser()`, `listStatementAdjustments()`, `getDecisionSettings()` / `updateDecisionSettings()`, `getMilestones()` / `updateMilestones()`.
 - **Added:** `RejectReason` and `DeliveryFailReason` constants, and the `Creator…` models.
 - **Added:** `asCreatorReward()`, `asCreatorCommission()`, `asCreator()`, `asCreatorUserLink()` and `asCreatorMilestone()` on webhook events, plus nine new `EventType` constants.
 

@@ -9,10 +9,15 @@ import com.clikgate.model.Creator;
 import com.clikgate.model.CreatorEarning;
 import com.clikgate.model.CreatorEarningPage;
 import com.clikgate.model.CreatorPage;
+import com.clikgate.model.CreatorDecisionSettings;
+import com.clikgate.model.CreatorMilestoneList;
 import com.clikgate.model.CreatorStatementAdjustment;
+import com.clikgate.model.CreatorStatementAdjustmentList;
 import com.clikgate.model.CreatorUserLink;
 import com.clikgate.model.Page;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
@@ -463,5 +468,110 @@ public final class CreatorProgramme {
   /** {@link #createTestReward(String)} with per-call options. */
   public CreatorEarning createTestReward(String programId, RequestOptions options) {
     return earningCall(new ApiRequest("POST", base(programId) + "/test-reward"), options);
+  }
+
+  /**
+   * The user of your app a creator is linked to ({@code linked} false when none). Never log the external user ID.
+   *
+   * <pre>{@code
+   * CreatorUserLink link = clikgate.creatorProgramme().getLinkedUser(programId, partnerId);
+   * }</pre>
+   */
+  public CreatorUserLink getLinkedUser(String programId, String partnerId) {
+    return getLinkedUser(programId, partnerId, RequestOptions.NONE);
+  }
+
+  /** {@link #getLinkedUser(String, String)} with per-call options. */
+  public CreatorUserLink getLinkedUser(String programId, String partnerId, RequestOptions options) {
+    return new CreatorUserLink(call(new ApiRequest("GET", partner(programId, partnerId) + "/external-user"), options));
+  }
+
+  /**
+   * The adjustment notes on a creator's statement for one month ({@code YYYY-MM}). Not paged.
+   *
+   * <pre>{@code
+   * for (CreatorStatementAdjustment note : clikgate.creatorProgramme().listStatementAdjustments(programId, partnerId, "2026-12").getData()) { ... }
+   * }</pre>
+   */
+  public CreatorStatementAdjustmentList listStatementAdjustments(String programId, String partnerId, String month) {
+    return listStatementAdjustments(programId, partnerId, month, RequestOptions.NONE);
+  }
+
+  /** {@link #listStatementAdjustments(String, String, String)} with per-call options. */
+  public CreatorStatementAdjustmentList listStatementAdjustments(String programId, String partnerId, String month, RequestOptions options) {
+    String b = base(programId);
+    String p = Requester.encodePathSegment(Requester.requireId(partnerId, "partner_id"));
+    String m = Requester.encodePathSegment(Requester.requireId(month, "month"));
+    return new CreatorStatementAdjustmentList(call(new ApiRequest("GET", b + "/statements/" + m + "/partners/" + p + "/adjustments"), options));
+  }
+
+  /**
+   * The programme's decision settings: the decision mode, the time to decide and what happens without a decision, and
+   * the hours before an unconfirmed in-app reward shows as overdue.
+   */
+  public CreatorDecisionSettings getDecisionSettings(String programId) {
+    return getDecisionSettings(programId, RequestOptions.NONE);
+  }
+
+  /** {@link #getDecisionSettings(String)} with per-call options. */
+  public CreatorDecisionSettings getDecisionSettings(String programId, RequestOptions options) {
+    return new CreatorDecisionSettings(call(new ApiRequest("GET", base(programId) + "/decision-settings"), options));
+  }
+
+  /**
+   * Change the decision settings (live keys and API scope {@code partners:manage}). Only the fields you set are sent.
+   *
+   * <pre>{@code
+   * clikgate.creatorProgramme().updateDecisionSettings(programId,
+   *     UpdateDecisionSettingsParams.builder().decisionMode("business").decisionTimeoutDays(14).build());
+   * }</pre>
+   */
+  public CreatorDecisionSettings updateDecisionSettings(String programId, UpdateDecisionSettingsParams params) {
+    return updateDecisionSettings(programId, params, RequestOptions.NONE);
+  }
+
+  /** {@link #updateDecisionSettings(String, UpdateDecisionSettingsParams)} with per-call options. */
+  public CreatorDecisionSettings updateDecisionSettings(String programId, UpdateDecisionSettingsParams params, RequestOptions options) {
+    String path = base(programId) + "/decision-settings";
+    Map<String, Object> body = params == null ? new LinkedHashMap<>() : params.wire();
+    return new CreatorDecisionSettings(call(new ApiRequest("PUT", path).body(body), options));
+  }
+
+  /** The programme's milestones. */
+  public CreatorMilestoneList getMilestones(String programId) {
+    return getMilestones(programId, RequestOptions.NONE);
+  }
+
+  /** {@link #getMilestones(String)} with per-call options. */
+  public CreatorMilestoneList getMilestones(String programId, RequestOptions options) {
+    return new CreatorMilestoneList(call(new ApiRequest("GET", base(programId) + "/milestones"), options));
+  }
+
+  /**
+   * Replace the programme's milestones (live keys and API scope {@code partners:manage}; up to 20; an empty list
+   * removes them all). Give each one {@code amountMinor} or a {@code reward}.
+   *
+   * <pre>{@code
+   * clikgate.creatorProgramme().updateMilestones(programId,
+   *     Arrays.asList(CreatorMilestoneInput.builder().trigger("paid_order").count(10L).amountMinor(1000000L).build()));
+   * }</pre>
+   */
+  public CreatorMilestoneList updateMilestones(String programId, @Nullable List<CreatorMilestoneInput> milestones) {
+    return updateMilestones(programId, milestones, RequestOptions.NONE);
+  }
+
+  /** {@link #updateMilestones(String, List)} with per-call options. */
+  public CreatorMilestoneList updateMilestones(String programId, @Nullable List<CreatorMilestoneInput> milestones, RequestOptions options) {
+    String path = base(programId) + "/milestones";
+    if (milestones == null) {
+      throw ErrorMapper.local("invalid_argument", "milestones is required (a list; an empty list removes them all).", "milestones");
+    }
+    List<Map<String, Object>> list = new ArrayList<>();
+    for (CreatorMilestoneInput m : milestones) {
+      list.add(m.wire());
+    }
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("milestones", list);
+    return new CreatorMilestoneList(call(new ApiRequest("PUT", path).body(body), options));
   }
 }

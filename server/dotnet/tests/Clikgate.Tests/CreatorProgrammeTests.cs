@@ -194,6 +194,53 @@ public class CreatorProgrammeTests
     }
 
     [Fact]
+    public async Task SettingsLinkedUserAndAdjustmentList()
+    {
+        const string Milestone = "{\"object\":\"partner_milestone\",\"id\":\"pml_1\",\"program_id\":\"ppg_1\",\"trigger\":\"install\",\"goal_key\":null,\"count\":100,\"amount_minor\":null,\"reward\":{\"type\":\"in_app\",\"label\":\"1 month Premium\",\"reward_key\":\"premium_1m\",\"quantity\":1,\"value_minor\":250000,\"delivery\":\"server\"},\"created_at\":\"2027-01-02T09:00:00Z\",\"livemode\":true}";
+        const string Settings = "{\"object\":\"partner_decision_settings\",\"program_id\":\"ppg_1\",\"decision_mode\":\"business\",\"decision_timeout_days\":14,\"decision_timeout_action\":\"reject\",\"delivery_overdue_hours\":72,\"livemode\":true}";
+        var s = new Scripted()
+            .Then(200, "{\"object\":\"partner_user_link\",\"partner_id\":\"prt_1\",\"program_id\":\"ppg_1\",\"linked\":true,\"external_user_id\":\"" + ExternalUserId + "\",\"linked_by\":\"usr_1\",\"livemode\":true}")
+            .Then(200, "{\"object\":\"list\",\"data\":[{\"object\":\"partner_statement_adjustment\",\"id\":\"psa_1\",\"month\":\"2026-12\",\"text\":\"" + Note + "\",\"amount_minor\":-500000,\"created_by\":\"usr_1\"}]}")
+            .Then(200, Settings)
+            .Then(200, Settings)
+            .Then(200, "{\"object\":\"list\",\"data\":[" + Milestone + "]}")
+            .Then(200, "{\"object\":\"list\",\"data\":[" + Milestone + "]}")
+            .Then(200, "{\"object\":\"list\",\"data\":[]}");
+        var logs = new Logs();
+        using var c = Client(s, logs);
+        var cp = c.CreatorProgramme;
+
+        var link = await cp.GetLinkedUserAsync("ppg_1", "prt_1");
+        Assert.Equal(("GET", "/v1/partner-programs/ppg_1/partners/prt_1/external-user", "usr_1"), (s.Method(0), s.Path(0), link.LinkedBy));
+
+        var notes = await cp.ListStatementAdjustmentsAsync("ppg_1", "prt_1", "2026-12");
+        Assert.Equal(("GET", "/v1/partner-programs/ppg_1/statements/2026-12/partners/prt_1/adjustments", "usr_1"), (s.Method(1), s.Path(1), notes.Data[0].CreatedBy));
+
+        Assert.Equal("business", (await cp.GetDecisionSettingsAsync("ppg_1")).DecisionMode);
+        Assert.Equal("/v1/partner-programs/ppg_1/decision-settings", s.Path(2));
+
+        var updated = await cp.UpdateDecisionSettingsAsync("ppg_1", new UpdateDecisionSettingsParams { DecisionMode = "business", DeliveryOverdueHours = 24 });
+        Assert.Equal("PUT", s.Method(3));
+        Assert.True(Same("{\"decision_mode\":\"business\",\"delivery_overdue_hours\":24}", s.Requests[3].Body));
+        Assert.Equal(14, updated.DecisionTimeoutDays);
+
+        var list = await cp.GetMilestonesAsync("ppg_1");
+        Assert.Equal("/v1/partner-programs/ppg_1/milestones", s.Path(4));
+        Assert.Equal(("premium_1m", 100L, (long?)null), (list.Data[0].Reward?.RewardKey, list.Data[0].Count, list.Data[0].AmountMinor));
+
+        await cp.UpdateMilestonesAsync("ppg_1", [new CreatorMilestoneInput { Id = "pml_1", Trigger = "install", Count = 100, Reward = new CreatorMilestoneRewardInput { Type = "in_app", Label = "1 month Premium", RewardKey = "premium_1m", Quantity = 1 } }]);
+        Assert.Equal("PUT", s.Method(5));
+        Assert.True(Same("{\"milestones\":[{\"id\":\"pml_1\",\"trigger\":\"install\",\"count\":100,\"reward\":{\"type\":\"in_app\",\"label\":\"1 month Premium\",\"reward_key\":\"premium_1m\",\"quantity\":1}}]}", s.Requests[5].Body));
+        Assert.Empty((await cp.UpdateMilestonesAsync("ppg_1", [])).Data);
+        Assert.True(Same("{\"milestones\":[]}", s.Requests[6].Body));
+
+        Assert.Equal("milestones", (await Assert.ThrowsAsync<InvalidRequestException>(() => cp.UpdateMilestonesAsync("ppg_1", null))).Param);
+        Assert.Equal("month", (await Assert.ThrowsAsync<InvalidRequestException>(() => cp.ListStatementAdjustmentsAsync("ppg_1", "prt_1", ""))).Param);
+        Assert.Equal(7, s.Requests.Count);
+        Assert.DoesNotContain(logs.Lines, l => l.Contains(ExternalUserId, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task RefusalsAreTypedErrors()
     {
         var s = new Scripted()
@@ -262,8 +309,10 @@ public class CreatorProgrammeTests
         Assert.Equal("prt_1", partner.AsCreator()?.Id);
         Assert.Null(partner.AsCreatorUserLink());
 
-        var milestone = Verify(EventType.PARTNER_MILESTONE_REACHED, "{\"object\":\"partner_milestone\",\"milestone_id\":\"pml_1\",\"trigger\":\"goal\",\"goal_key\":null,\"count\":10,\"earning_id\":null}");
-        Assert.Equal((10L, "goal", (string?)null), (milestone.AsCreatorMilestone()?.Count, milestone.AsCreatorMilestone()?.Trigger, milestone.AsCreatorMilestone()?.GoalKey));
+        var milestone = Verify(EventType.PARTNER_MILESTONE_REACHED, "{\"object\":\"partner_milestone_award\",\"id\":\"pma_1\",\"milestone_id\":\"pml_1\",\"trigger\":\"goal\",\"goal_key\":null,\"count\":10,\"earning_id\":null,\"reached_at\":\"2027-01-02T09:00:00Z\"}");
+        var ma = milestone.AsCreatorMilestone();
+        Assert.Equal((10L, "goal", (string?)null, "pma_1", "pml_1"), (ma?.Count, ma?.Trigger, ma?.GoalKey, ma?.Id, ma?.MilestoneId));
+        Assert.Equal(DateTimeOffset.Parse("2027-01-02T09:00:00Z", System.Globalization.CultureInfo.InvariantCulture), ma?.ReachedAt);
         Assert.Null(milestone.AsCreator());
     }
 }

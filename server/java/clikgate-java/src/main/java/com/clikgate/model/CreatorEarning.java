@@ -160,6 +160,11 @@ public final class CreatorEarning extends WireObject {
     return instant("created_at");
   }
 
+  /** The creator's name. */
+  public @Nullable String getPartnerDisplayName() {
+    return string("partner_display_name");
+  }
+
   public @Nullable Boolean getLivemode() {
     return bool("livemode");
   }
