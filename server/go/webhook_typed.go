@@ -234,3 +234,41 @@ func (m *WebhookEvent) AsPushCredential() *PushCredential {
 func (m *WebhookEvent) AsSendRequestFailure() *SendRequestFailure {
 	return eventObject[SendRequestFailure](m, m != nil && m.Type == EventTypeSendRequestFailed)
 }
+
+// AsCreatorReward is the reward in a partner_reward.* event (an in-app reward to give on
+// partner_reward.delivery_requested, once per IdempotencyKey); nil for any other event type. Don't log
+// ExternalUserID, Partner or CustomerID.
+//
+//	if reward := event.AsCreatorReward(); reward != nil && event.Type == clikgate.EventTypePartnerRewardDeliveryRequested {
+//		// give reward.RewardKey × reward.Quantity to reward.ExternalUserID, then MarkDelivered
+//	}
+func (m *WebhookEvent) AsCreatorReward() *CreatorReward {
+	return eventObject[CreatorReward](m, m != nil && m.inFamily("partner_reward"))
+}
+
+// AsCreatorCommission is the earning in a partner_earning.* event (decide on it after
+// partner_earning.decision_needed); nil for any other event type. Don't log DecisionNote or CustomerID.
+func (m *WebhookEvent) AsCreatorCommission() *CreatorCommission {
+	return eventObject[CreatorCommission](m, m != nil && m.inFamily("partner_earning"))
+}
+
+// AsCreator is the creator in a partner.* event; nil for any other event type and for partner.user_linked and
+// partner.user_unlinked (use AsCreatorUserLink).
+func (m *WebhookEvent) AsCreator() *Creator {
+	return eventObject[Creator](m, m != nil && m.inFamily("partner") && !m.isUserLinkEvent())
+}
+
+// AsCreatorUserLink is the link in a partner.user_linked or partner.user_unlinked event (ExternalUserID is "" on
+// unlink); nil for any other event type. Don't log ExternalUserID.
+func (m *WebhookEvent) AsCreatorUserLink() *CreatorUserLink {
+	return eventObject[CreatorUserLink](m, m != nil && m.isUserLinkEvent())
+}
+
+func (m *WebhookEvent) isUserLinkEvent() bool {
+	return m.Type == EventTypePartnerUserLinked || m.Type == EventTypePartnerUserUnlinked
+}
+
+// AsCreatorMilestone is the milestone in a partner_milestone.* event; nil for any other event type.
+func (m *WebhookEvent) AsCreatorMilestone() *CreatorMilestone {
+	return eventObject[CreatorMilestone](m, m != nil && m.inFamily("partner_milestone"))
+}

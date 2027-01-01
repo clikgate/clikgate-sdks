@@ -78,10 +78,19 @@ const (
 	EventTypeOrganizationFeatureChanged          = "organization.feature_changed"
 	EventTypeOrganizationFeatureDataPurged       = "organization.feature_data_purged"
 	EventTypePartnerApproved                     = "partner.approved"
+	EventTypePartnerUserLinked                   = "partner.user_linked"
+	EventTypePartnerUserUnlinked                 = "partner.user_unlinked"
 	EventTypePartnerEarningApproved              = "partner_earning.approved"
+	EventTypePartnerEarningDecisionNeeded        = "partner_earning.decision_needed"
+	EventTypePartnerEarningHoldExtended          = "partner_earning.hold_extended"
+	EventTypePartnerEarningRejected              = "partner_earning.rejected"
+	EventTypePartnerMilestoneReached             = "partner_milestone.reached"
 	EventTypePartnerPayoutPaid                   = "partner_payout.paid"
 	EventTypePartnerRewardApplied                = "partner_reward.applied"
 	EventTypePartnerRewardApproved               = "partner_reward.approved"
+	EventTypePartnerRewardDeliveryFailed         = "partner_reward.delivery_failed"
+	EventTypePartnerRewardDeliveryOverdue        = "partner_reward.delivery_overdue"
+	EventTypePartnerRewardDeliveryRequested      = "partner_reward.delivery_requested"
 	EventTypePartnerRewardRemoved                = "partner_reward.removed"
 	EventTypePartnerRewardReversed               = "partner_reward.reversed"
 	EventTypePaymentNotConfirmed                 = "payment.not_confirmed"
@@ -194,10 +203,19 @@ var eventTypes = []string{
 	EventTypeOrganizationFeatureChanged,
 	EventTypeOrganizationFeatureDataPurged,
 	EventTypePartnerApproved,
+	EventTypePartnerUserLinked,
+	EventTypePartnerUserUnlinked,
 	EventTypePartnerEarningApproved,
+	EventTypePartnerEarningDecisionNeeded,
+	EventTypePartnerEarningHoldExtended,
+	EventTypePartnerEarningRejected,
+	EventTypePartnerMilestoneReached,
 	EventTypePartnerPayoutPaid,
 	EventTypePartnerRewardApplied,
 	EventTypePartnerRewardApproved,
+	EventTypePartnerRewardDeliveryFailed,
+	EventTypePartnerRewardDeliveryOverdue,
+	EventTypePartnerRewardDeliveryRequested,
 	EventTypePartnerRewardRemoved,
 	EventTypePartnerRewardReversed,
 	EventTypePaymentNotConfirmed,
