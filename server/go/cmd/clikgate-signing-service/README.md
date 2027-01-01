@@ -223,7 +223,7 @@ docker run -d --name clikgate-signing --restart unless-stopped --read-only \
   -e CLIKGATE_API_KEY -e CLIKGATE_SIGNING_KEY -e CLIKGATE_SIGNING_TEST_KEY \
   -e CLIKGATE_SIGNING_RULES=/config/clikgate-signing.yaml \
   -v "$PWD/clikgate-signing.yaml:/config/clikgate-signing.yaml:ro" \
-  ghcr.io/clikgate/clikgate-signing-service:1.0.0@sha256:RELEASE_IMAGE_DIGEST
+  ghcr.io/clikgate/clikgate-signing-service:1.0.0@sha256:5c29d3ff4c011fccca8ba77868739265fd617873fabba0a9ca485060b6da1861
 ```
 
 The image has no shell and no package manager, runs as a non-root user and needs no writable disk.
@@ -286,7 +286,7 @@ publishes the archives only if they are the same bytes. Turn on **immutable rele
    docker buildx imagetools inspect ghcr.io/clikgate/clikgate-signing-service:1.0.0   # Digest: sha256:…
    ```
 
-4. Put the digest in place of `RELEASE_IMAGE_DIGEST` in this README and the deploy files, then build again (the
+4. Put the digest in the image lines of this README and the deploy files (a placeholder until the first release), then build again (the
    README is inside the archives) and check the two builds agree:
 
    ```bash

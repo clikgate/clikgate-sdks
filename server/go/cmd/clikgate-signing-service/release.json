@@ -1,6 +1,13 @@
 {
   "version": "1.0.0",
-  "go": "",
-  "image_digest": "",
-  "files": {}
+  "go": "go1.27.5",
+  "image_digest": "sha256:5c29d3ff4c011fccca8ba77868739265fd617873fabba0a9ca485060b6da1861",
+  "files": {
+    "clikgate-signing-service-1.0.0-darwin-amd64.tar.gz": "a1a9d02448b5794b9a89fa7b201b4e41012cfcdc0378133b30f79f8b10f4f6b4",
+    "clikgate-signing-service-1.0.0-darwin-arm64.tar.gz": "38606a8e6c754e17aaeeb2990de3b6779c2f34338ecf0ae6e79dc3bedd8c4af8",
+    "clikgate-signing-service-1.0.0-linux-amd64.tar.gz": "9deafdfb718cf5950d192fa996de7669464ba8407fe01b4b688105c8f62ca39a",
+    "clikgate-signing-service-1.0.0-linux-arm64.tar.gz": "e8656f859d88884479b09922540c1da718ee04a157fbcf25f81bff4539a7801f",
+    "clikgate-signing-service-1.0.0-windows-amd64.zip": "67891c68aa490d79da427d56133042bd3404353cc77a1397809f3e07cce5f2b1",
+    "clikgate-signing-service-1.0.0-windows-arm64.zip": "e94ce397e88d3ac69a9a21f1fbbf6790eade9c1bb2a947d6422a41b7fd09faa5"
+  }
 }

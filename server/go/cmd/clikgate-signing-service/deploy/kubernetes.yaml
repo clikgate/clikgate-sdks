@@ -29,7 +29,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: clikgate-signing-service
-          image: ghcr.io/clikgate/clikgate-signing-service:1.0.0@sha256:RELEASE_IMAGE_DIGEST
+          image: ghcr.io/clikgate/clikgate-signing-service:1.0.0@sha256:5c29d3ff4c011fccca8ba77868739265fd617873fabba0a9ca485060b6da1861
           args: ["run"]
           envFrom:
             - secretRef:
