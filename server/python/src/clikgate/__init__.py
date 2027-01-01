@@ -32,6 +32,7 @@ from ._click_ids import (
 )
 from ._client import AsyncClikgate, Clikgate, PersonIdentified
 from ._core import ErrorContext, OnError
+from ._creator_programme import AsyncCreatorProgramme, CreatorProgramme, DeliveryFailReason, RejectReason
 from ._currency import currency_exponent, minor_to_amount
 from ._customer_id import CUSTOMER_ID_MAX_LENGTH, canonical_customer_id, customer_id_warning
 from ._customers import AsyncCustomers, AsyncQuestionAnswers, AsyncSegments, Customers, QuestionAnswers, Segments
@@ -114,6 +115,19 @@ from ._models import (
     CartEventsResult,
     CodeRedemption,
     ConversionObject,
+    Creator,
+    CreatorAction,
+    CreatorChecks,
+    CreatorCommission,
+    CreatorContact,
+    CreatorEarning,
+    CreatorEarningPage,
+    CreatorMilestone,
+    CreatorOrder,
+    CreatorPage,
+    CreatorReward,
+    CreatorStatementAdjustment,
+    CreatorUserLink,
     Customer,
     CustomerDeletion,
     CustomerFilters,
@@ -447,6 +461,23 @@ __all__ = [
     "ReferralCodeRevenue",
     "ReferralCodeStats",
     "ReferralCodeSuggestion",
+    "Creator",
+    "CreatorAction",
+    "CreatorChecks",
+    "CreatorCommission",
+    "CreatorContact",
+    "CreatorEarning",
+    "CreatorEarningPage",
+    "CreatorMilestone",
+    "CreatorOrder",
+    "CreatorPage",
+    "CreatorReward",
+    "CreatorStatementAdjustment",
+    "CreatorUserLink",
+    "CreatorProgramme",
+    "AsyncCreatorProgramme",
+    "RejectReason",
+    "DeliveryFailReason",
     "ReferralPage",
     "ReferralProgram",
     "ReferralStep",

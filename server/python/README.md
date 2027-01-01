@@ -440,6 +440,48 @@ fresh = clikgate.referral_codes.suggest()["code"]
   (`InvalidRequestError`, `invalid_argument`). The SDK never logs customer IDs or owner display names. All of it is on
   `AsyncClikgate` too (`await`, `async for`).
 
+## Creator programme: decisions and rewards
+
+```python
+from clikgate import DeliveryFailReason, EventType, RejectReason, webhooks
+
+event = webhooks.verify(request.body, request.headers.get("Clikgate-Signature"), WEBHOOK_SECRET)
+
+earning = event.as_creator_commission()          # partner_earning.* (None for other events)
+if earning is not None and event.type == EventType.PARTNER_EARNING_DECISION_NEEDED:
+    if kyc_passed(earning.get("customer_id")):
+        clikgate.creator_programme.approve(earning["program_id"], earning["id"])
+    else:
+        clikgate.creator_programme.hold(earning["program_id"], earning["id"], days=30, reason_code=RejectReason.OTHER, note="Waiting for KYC")
+
+reward = event.as_creator_reward()               # partner_reward.*
+if reward is not None and event.type == EventType.PARTNER_REWARD_DELIVERY_REQUESTED:
+    user = reward.get("external_user_id") or find_user_by_creator_email((reward.get("partner") or {}).get("email"))
+    if user is None:
+        clikgate.creator_programme.mark_delivery_failed(reward["program_id"], reward["earning_id"], reason=DeliveryFailReason.USER_NOT_FOUND)
+    else:
+        grant = grant_once(reward["idempotency_key"], user, reward["reward_key"], reward.get("quantity") or 1)  # once per key
+        clikgate.creator_programme.mark_delivered(reward["program_id"], reward["earning_id"], reference=grant.id)
+
+clikgate.creator_programme.link_user(program_id, partner_id, external_user_id=user.id)   # or unlink_user
+for e in clikgate.creator_programme.list_earnings(program_id, status="awaiting_decision"):
+    print(e["id"], e.get("decision_due_at"))
+```
+
+- **Decisions:** `approve`, `reject` and `reverse` (a `reason_code` from `RejectReason` and an optional `note`, up to
+  300 characters, that creators never see), `hold` (1 to 90 more days, at most 90 extra in all). Clikgate's own checks
+  come first (`ConflictError`, `invalid_status`); after an earning is paid or its reward given, `reverse` raises
+  `settled_use_adjustment`: use `add_statement_adjustment(program_id, partner_id, month="2026-12", text=...)`.
+- **Delivery:** `mark_delivered` (idempotent), `mark_delivery_failed` (`DeliveryFailReason`), `retry_delivery` (the
+  same `idempotency_key` again) and `mark_given` for a reward given by hand. Without a linked user the reward event
+  carries the creator's `partner` (`id`, `code`, `display_name`, `email`) for your server to match.
+- **Reads:** `list_earnings` / `list_earnings_page`, `list_creators` / `list_creators_page`, `get_creator`, and
+  `add_creator` with an optional `external_user_id`. `create_test_reward(program_id)` (test key) makes a test in-app
+  reward. Every method is on `AsyncClikgate` too.
+- API keys need the `partners` scope, plus `partners:decide` for decisions, delivery, links and adjustments; creator
+  rewards automation must be turned on for your organisation (else `creator_rewards_automation_unavailable`). External
+  user IDs, emails and notes are never logged. Clikgate records; you give: nothing here moves money.
+
 ## Privacy, people, installs and codes
 
 ```python
