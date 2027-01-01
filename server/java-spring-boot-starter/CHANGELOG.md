@@ -4,10 +4,9 @@ All notable changes to these artifacts, which are released together. The format 
 
 ## [Unreleased]
 
-- **Added:** the `Clikgate` bean has `referralCodes()`: custom referral codes (`create`, `list`, `listPage`, `get`, `update`, `disable`, `enable`, `check`, `suggest`) from `com.clikgate:clikgate-java` (see its changelog). Customer IDs and display names are never logged.
-
 ## [2.8.0] - 2027-01-01
 
+- **Added:** the `Clikgate` bean has `referralCodes()`: custom referral codes (`create`, `list`, `listPage`, `get`, `update`, `disable`, `enable`, `check`, `suggest`) from `com.clikgate:clikgate-java` (see its changelog). Customer IDs and display names are never logged.
 - **Changed:** needs `com.clikgate:clikgate-java` 2.8.0, which adds rich push from your own server (see its changelog). 2.7.0 was not published to Maven Central: 2.8.0 is the first release with its changes, listed under 2.7.0 below.
 
 ## [2.7.0] - 2026-12-29
