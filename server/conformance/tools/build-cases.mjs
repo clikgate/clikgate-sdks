@@ -5983,8 +5983,11 @@ add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent
   typed('creator_user_link.mismatch', 'asCreatorUserLink on partner.approved gives null', typedEvent('partner.approved', { object: 'partner', id: 'prt_1' }), 'creator_user_link', { result: null }),
   typed('creator.approved', 'asCreator works for every partner.* event (partner.approved)', typedEvent('partner.approved', { object: 'partner', id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', program_id: 'ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP', display_name: 'Tola Styles', status: 'active' }), 'creator', { result: { id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', display_name: 'Tola Styles' } }),
   typed('creator.not_partner_reward', 'asCreator on partner_reward.* gives null (the family is partner., not partner_)', typedEvent('partner_reward.delivery_requested', CREATOR_REWARD), 'creator', { result: null }),
-  typed('creator_milestone', 'asCreatorMilestone on partner_milestone.reached gives the milestone and the reward\'s earning', typedEvent('partner_milestone.reached', { object: 'partner_milestone', milestone_id: 'pml_01JCK8Z9V7Q4M2N6P8R0S2T4ML', program_id: 'ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP', partner_id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', trigger: 'goal', goal_key: 'signed_up', count: 10, earning_id: 'pen_m1', livemode: true }), 'creator_milestone', {
-    result: { object: 'partner_milestone', milestone_id: 'pml_01JCK8Z9V7Q4M2N6P8R0S2T4ML', trigger: 'goal', goal_key: 'signed_up', count: 10, earning_id: 'pen_m1' },
+  typed('creator_milestone', 'asCreatorMilestone on partner_milestone.reached gives the award, its milestone and the reward\'s earning', typedEvent('partner_milestone.reached', { object: 'partner_milestone_award', id: 'pma_01JCK8Z9V7Q4M2N6P8R0S2T4MA', milestone_id: 'pml_01JCK8Z9V7Q4M2N6P8R0S2T4ML', program_id: 'ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP', partner_id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', trigger: 'goal', goal_key: 'signed_up', count: 10, earning_id: 'pen_m1', reached_at: '2027-01-02T09:00:00Z', livemode: true }), 'creator_milestone', {
+    result: { object: 'partner_milestone_award', id: 'pma_01JCK8Z9V7Q4M2N6P8R0S2T4MA', milestone_id: 'pml_01JCK8Z9V7Q4M2N6P8R0S2T4ML', trigger: 'goal', goal_key: 'signed_up', count: 10, earning_id: 'pen_m1', reached_at: '2027-01-02T09:00:00Z' },
+  }),
+  typed('creator_milestone.any_goal', 'asCreatorMilestone keeps a null goal_key (any goal) and a null earning_id', typedEvent('partner_milestone.reached', { object: 'partner_milestone_award', id: 'pma_01JCK8Z9V7Q4M2N6P8R0S2T4MB', milestone_id: 'pml_01JCK8Z9V7Q4M2N6P8R0S2T4ML', program_id: 'ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP', partner_id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', trigger: 'goal', goal_key: null, count: 25, earning_id: null, reached_at: '2026-10-26T12:00:00Z', livemode: false }), 'creator_milestone', {
+    result: { id: 'pma_01JCK8Z9V7Q4M2N6P8R0S2T4MB', goal_key: null, count: 25, earning_id: null },
   }),
   typed('creator_milestone.mismatch', 'asCreatorMilestone on partner.approved gives null', typedEvent('partner.approved', { object: 'partner', id: 'prt_1' }), 'creator_milestone', { result: null }),
   typed('data_object_not_an_object', 'An accessor gives null when data.object is not an object', typedEvent('referral.created', 'ref_1'), 'referral', { result: null }),
@@ -6922,7 +6925,7 @@ const earningWire = (extra = {}) => ({
   goal_key: 'signed_up', goal_event_id: 'gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE', link_id: LINK, reason_code: null, decision_note: null,
   hold_until: '2027-01-10T00:00:00Z', hold_extended_days: 0, decision_due_at: '2027-02-09T00:00:00Z', delivery: 'server', delivery_status: null,
   delivery_requested_at: null, delivery_reference: null, delivery_fail_reason: null, delivery_overdue_at: null, milestone_id: null,
-  counted_at: '2026-12-31T09:00:00Z', approved_at: null, paid_at: null, applied_at: null, created_at: '2026-12-31T09:00:00Z', livemode: true, ...extra,
+  counted_at: '2026-12-31T09:00:00Z', approved_at: null, paid_at: null, applied_at: null, created_at: '2026-12-31T09:00:00Z', partner_display_name: 'Tola Styles', livemode: true, ...extra,
 });
 const creatorWire = (extra = {}) => ({
   object: 'partner', id: CPRT, program_id: CPG, group_id: 'pgr_01JCK8Z9V7Q4M2N6P8R0S2T4GR', status: 'active', display_name: 'Tola Styles',
@@ -6930,6 +6933,8 @@ const creatorWire = (extra = {}) => ({
   joined_at: '2026-12-01T10:00:00Z', created_at: '2026-12-01T09:00:00Z', livemode: true, ...extra,
 });
 const linkWire = (extra = {}) => ({ object: 'partner_user_link', partner_id: CPRT, program_id: CPG, linked: true, external_user_id: CUSER, person_id: PERSON, linked_at: '2027-01-02T09:00:00Z', livemode: true, ...extra });
+const decisionSettingsWire = (extra = {}) => ({ object: 'partner_decision_settings', program_id: CPG, decision_mode: 'automatic', decision_timeout_days: 30, decision_timeout_action: 'keep_waiting', delivery_overdue_hours: 72, livemode: true, ...extra });
+const milestoneSettingWire = (extra = {}) => ({ object: 'partner_milestone', id: 'pml_01JCK8Z9V7Q4M2N6P8R0S2T4ML', program_id: CPG, trigger: 'goal', goal_key: 'first_deposit', count: 50, amount_minor: null, reward: { type: 'gift', label: 'Branded hoodie', reward_key: null, quantity: null, value_minor: 1500000, delivery: 'manual' }, created_at: '2027-01-02T09:00:00Z', livemode: true, ...extra });
 const adjWire = { object: 'partner_statement_adjustment', id: 'psa_01JCK8Z9V7Q4M2N6P8R0S2T4SA', program_id: CPG, partner_id: CPRT, month: '2026-12', text: 'December sign-up bonus was counted twice; corrected here.', amount_minor: -500000, currency: 'NGN', created_at: '2027-01-02T09:00:00Z', livemode: true };
 
 add('creator_programme', 'Creator programme: earnings and creators, decisions, reward delivery, user links, statement adjustments and test rewards (SPEC 44)', [
@@ -6937,7 +6942,7 @@ add('creator_programme', 'Creator programme: earnings and creators, decisions, r
     id: 'creator_programme.list_earnings',
     description: 'list_earnings pages with starting_after = next_cursor and keeps status, partner_id, reward_type and limit on every page',
     responses: [ok(listOf([earningWire(), earningWire({ id: 'pen_2' })], true, 'pen_2')), ok(listOf([earningWire({ id: 'pen_3', reward_type: 'money', amount_minor: 150000, reward_label: null, reward_key: null, quantity: null, delivery: null })]))],
-    steps: [{ call: 'creator_programme.list_earnings', args: { program_id: CPG, params: { status: 'awaiting_decision', partner_id: CPRT, reward_type: 'in_app', limit: 2 } }, expect: { result: { items: [{ object: 'partner_earning', id: CEARN, reward_key: 'premium_1m', quantity: 1, value_minor: 250000, decision_due_at: '2027-02-09T00:00:00Z' }, { id: 'pen_2' }, { id: 'pen_3', reward_type: 'money', amount_minor: 150000 }] } } }],
+    steps: [{ call: 'creator_programme.list_earnings', args: { program_id: CPG, params: { status: 'awaiting_decision', partner_id: CPRT, reward_type: 'in_app', limit: 2 } }, expect: { result: { items: [{ object: 'partner_earning', id: CEARN, partner_display_name: 'Tola Styles', reward_key: 'premium_1m', quantity: 1, value_minor: 250000, decision_due_at: '2027-02-09T00:00:00Z' }, { id: 'pen_2' }, { id: 'pen_3', reward_type: 'money', amount_minor: 150000 }] } } }],
     expect: {
       requests: [
         { method: 'GET', path: `${CBASE}/earnings`, query: { status: 'awaiting_decision', partner_id: CPRT, reward_type: 'in_app', limit: '2' }, no_body: true },
@@ -7157,6 +7162,76 @@ add('creator_programme', 'Creator programme: earnings and creators, decisions, r
   },
   noArg('creator_programme.add_statement_adjustment', { program_id: CPG, partner_id: CPRT, params: { month: '', text: 'x' } }, 'month'),
   noArg('creator_programme.add_statement_adjustment', { program_id: CPG, partner_id: CPRT, params: { month: '2026-12', text: '' } }, 'text'),
+  { ...simple('creator_programme.get_linked_user', 'GET', `${CBASE}/partners/${CPRT}/external-user`, ok(linkWire({ linked_by: 'usr_01JCK8Z9V7Q4M2N6P8R0S2T4US' })), { program_id: CPG, partner_id: CPRT }, { object: 'partner_user_link', linked: true, external_user_id: CUSER, person_id: PERSON, linked_by: 'usr_01JCK8Z9V7Q4M2N6P8R0S2T4US' }), expect: { requests: [{ method: 'GET', path: `${CBASE}/partners/${CPRT}/external-user`, query: {}, no_body: true }], logs_exclude: [CUSER] } },
+  { ...simple('creator_programme.get_linked_user', 'GET', `${CBASE}/partners/${CPRT}/external-user`, ok(linkWire({ linked: false, external_user_id: null, person_id: null, linked_at: null })), { program_id: CPG, partner_id: CPRT }, { linked: false, external_user_id: null }), id: 'creator_programme.get_linked_user.none', description: 'get_linked_user for a creator with no linked user gives linked false' },
+  noArg('creator_programme.get_linked_user', { program_id: CPG, partner_id: '' }, 'partner_id'),
+  simple('creator_programme.list_statement_adjustments', 'GET', `${CBASE}/statements/2026-12/partners/${CPRT}/adjustments`, ok({ object: 'list', data: [{ ...adjWire, created_by: 'usr_01JCK8Z9V7Q4M2N6P8R0S2T4US' }] }), { program_id: CPG, partner_id: CPRT, month: '2026-12' }, { object: 'list', data: [{ object: 'partner_statement_adjustment', id: adjWire.id, month: '2026-12', amount_minor: -500000, created_by: 'usr_01JCK8Z9V7Q4M2N6P8R0S2T4US' }] }),
+  noArg('creator_programme.list_statement_adjustments', { program_id: CPG, partner_id: CPRT, month: '' }, 'month'),
+  noArg('creator_programme.list_statement_adjustments', { program_id: CPG, partner_id: '', month: '2026-12' }, 'partner_id'),
+  simple('creator_programme.get_decision_settings', 'GET', `${CBASE}/decision-settings`, ok(decisionSettingsWire()), { program_id: CPG }, { object: 'partner_decision_settings', program_id: CPG, decision_mode: 'automatic', decision_timeout_days: 30, decision_timeout_action: 'keep_waiting', delivery_overdue_hours: 72 }),
+  noArg('creator_programme.get_decision_settings', { program_id: '' }, 'program_id'),
+  {
+    id: 'creator_programme.update_decision_settings',
+    description: 'update_decision_settings sends only the fields given (PUT) and returns the settings',
+    responses: [ok(decisionSettingsWire({ decision_mode: 'business', decision_timeout_days: 14, decision_timeout_action: 'reject' }))],
+    steps: [{ call: 'creator_programme.update_decision_settings', args: { program_id: CPG, params: { decision_mode: 'business', decision_timeout_days: 14, decision_timeout_action: 'reject' } }, expect: { result: { decision_mode: 'business', decision_timeout_days: 14, decision_timeout_action: 'reject', delivery_overdue_hours: 72 } } }],
+    expect: { requests: [{ method: 'PUT', path: `${CBASE}/decision-settings`, query: {}, json: { decision_mode: 'business', decision_timeout_days: 14, decision_timeout_action: 'reject' } }] },
+  },
+  {
+    id: 'creator_programme.update_decision_settings.overdue_only',
+    description: 'update_decision_settings with one field sends just that field',
+    responses: [ok(decisionSettingsWire({ delivery_overdue_hours: 24 }))],
+    steps: [{ call: 'creator_programme.update_decision_settings', args: { program_id: CPG, params: { delivery_overdue_hours: 24 } }, expect: { result: { delivery_overdue_hours: 24 } } }],
+    expect: { requests: [{ method: 'PUT', path: `${CBASE}/decision-settings`, json: { delivery_overdue_hours: 24 } }] },
+  },
+  {
+    id: 'creator_programme.update_decision_settings.test_key',
+    description: 'Settings are changed with a live key only: a PermissionError (live_mode_required)',
+    client: { max_retries: 0 },
+    responses: [err(403, 'permission', 'live_mode_required', 'Creator programmes are live only. Use a live key, or switch the dashboard to Live.')],
+    steps: [{ call: 'creator_programme.update_decision_settings', args: { program_id: CPG, params: { decision_mode: 'automatic' } }, expect: { error: { class: 'PermissionError', code: 'live_mode_required', http_status: 403 } } }],
+    expect: { requests: [{ method: 'PUT', path: `${CBASE}/decision-settings`, json: { decision_mode: 'automatic' } }] },
+  },
+  noArg('creator_programme.update_decision_settings', { program_id: '', params: { decision_mode: 'automatic' } }, 'program_id'),
+  simple('creator_programme.get_milestones', 'GET', `${CBASE}/milestones`, ok({ object: 'list', data: [milestoneSettingWire(), milestoneSettingWire({ id: 'pml_2', trigger: 'paid_order', goal_key: null, count: 10, amount_minor: 1000000, reward: null })] }), { program_id: CPG }, { object: 'list', data: [{ object: 'partner_milestone', id: 'pml_01JCK8Z9V7Q4M2N6P8R0S2T4ML', trigger: 'goal', goal_key: 'first_deposit', count: 50, amount_minor: null, reward: { type: 'gift', label: 'Branded hoodie', value_minor: 1500000 } }, { id: 'pml_2', amount_minor: 1000000, reward: null }] }),
+  noArg('creator_programme.get_milestones', { program_id: '' }, 'program_id'),
+  {
+    id: 'creator_programme.update_milestones',
+    description: 'update_milestones replaces the whole list (PUT {milestones}) with the milestones as given, money or a reward beyond cash',
+    responses: [ok({ object: 'list', data: [milestoneSettingWire(), milestoneSettingWire({ id: 'pml_3', trigger: 'install', goal_key: null, count: 100, reward: { type: 'in_app', label: '1 month Premium', reward_key: 'premium_1m', quantity: 1, value_minor: 250000, delivery: 'server' } })] })],
+    steps: [{ call: 'creator_programme.update_milestones', args: { program_id: CPG, milestones: [
+      { id: 'pml_01JCK8Z9V7Q4M2N6P8R0S2T4ML', trigger: 'goal', goal_key: 'first_deposit', count: 50, reward: { type: 'gift', label: 'Branded hoodie', value_minor: 1500000 } },
+      { trigger: 'install', count: 100, reward: { type: 'in_app', label: '1 month Premium', reward_key: 'premium_1m', quantity: 1, value_minor: 250000, delivery: 'server' } },
+    ] }, expect: { result: { object: 'list', data: [{ id: 'pml_01JCK8Z9V7Q4M2N6P8R0S2T4ML' }, { id: 'pml_3', trigger: 'install', reward: { type: 'in_app', reward_key: 'premium_1m', delivery: 'server' } }] } } }],
+    expect: { requests: [{ method: 'PUT', path: `${CBASE}/milestones`, query: {}, json: { milestones: [
+      { id: 'pml_01JCK8Z9V7Q4M2N6P8R0S2T4ML', trigger: 'goal', goal_key: 'first_deposit', count: 50, reward: { type: 'gift', label: 'Branded hoodie', value_minor: 1500000 } },
+      { trigger: 'install', count: 100, reward: { type: 'in_app', label: '1 month Premium', reward_key: 'premium_1m', quantity: 1, value_minor: 250000, delivery: 'server' } },
+    ] } }] },
+  },
+  {
+    id: 'creator_programme.update_milestones.money',
+    description: 'A money milestone sends amount_minor and no reward',
+    responses: [ok({ object: 'list', data: [milestoneSettingWire({ id: 'pml_2', trigger: 'paid_order', goal_key: null, count: 10, amount_minor: 1000000, reward: null })] })],
+    steps: [{ call: 'creator_programme.update_milestones', args: { program_id: CPG, milestones: [{ trigger: 'paid_order', count: 10, amount_minor: 1000000 }] }, expect: { result: { data: [{ id: 'pml_2', amount_minor: 1000000, reward: null }] } } }],
+    expect: { requests: [{ method: 'PUT', path: `${CBASE}/milestones`, json: { milestones: [{ trigger: 'paid_order', count: 10, amount_minor: 1000000 }] } }] },
+  },
+  {
+    id: 'creator_programme.update_milestones.empty',
+    description: 'An empty list removes every milestone (PUT {milestones: []})',
+    responses: [ok({ object: 'list', data: [] })],
+    steps: [{ call: 'creator_programme.update_milestones', args: { program_id: CPG, milestones: [] }, expect: { result: { object: 'list', data: [] } } }],
+    expect: { requests: [{ method: 'PUT', path: `${CBASE}/milestones`, json: { milestones: [] } }] },
+  },
+  {
+    id: 'creator_programme.update_milestones.unknown',
+    description: 'An id the programme doesn\'t have is an InvalidRequestError (unknown_milestone)',
+    client: { max_retries: 0 },
+    responses: [err(422, 'invalid_request', 'unknown_milestone', 'That milestone isn\'t in this programme.', 'milestones')],
+    steps: [{ call: 'creator_programme.update_milestones', args: { program_id: CPG, milestones: [{ id: 'pml_x', trigger: 'install', count: 5, amount_minor: 100000 }] }, expect: { error: { class: 'InvalidRequestError', code: 'unknown_milestone', http_status: 422 } } }],
+    expect: { requests: [{ method: 'PUT', path: `${CBASE}/milestones`, json: { milestones: [{ id: 'pml_x', trigger: 'install', count: 5, amount_minor: 100000 }] } }] },
+  },
+  { ...noArg('creator_programme.update_milestones', { program_id: CPG, milestones: null }, 'milestones'), languages: ['node', 'python', 'php', 'java', 'dotnet'] },
+  noArg('creator_programme.update_milestones', { program_id: '', milestones: [] }, 'program_id'),
   { ...simple('creator_programme.create_test_reward', 'POST', `${CBASE}/test-reward`, ok(earningWire({ livemode: false, status: 'earned' }), 201), { program_id: CPG }, { id: CEARN, livemode: false, reward_type: 'in_app' }, { no_body: true }) },
   {
     id: 'creator_programme.create_test_reward.live_key',

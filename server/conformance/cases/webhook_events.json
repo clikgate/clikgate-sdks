@@ -1688,13 +1688,13 @@
     },
     {
       "id": "webhook_events.creator_milestone",
-      "description": "asCreatorMilestone on partner_milestone.reached gives the milestone and the reward's earning",
+      "description": "asCreatorMilestone on partner_milestone.reached gives the award, its milestone and the reward's earning",
       "steps": [
         {
           "call": "webhooks.typed",
           "args": {
-            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"partner_milestone.reached\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"partner_milestone\",\"milestone_id\":\"pml_01JCK8Z9V7Q4M2N6P8R0S2T4ML\",\"program_id\":\"ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP\",\"partner_id\":\"prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR\",\"trigger\":\"goal\",\"goal_key\":\"signed_up\",\"count\":10,\"earning_id\":\"pen_m1\",\"livemode\":true},\"previous_attributes\":null}}",
-            "header": "t=1793016000,v1=feeb082c58a42a016720bded14f101b53e9d74f6566397f81c0ced7c16b76652",
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"partner_milestone.reached\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"partner_milestone_award\",\"id\":\"pma_01JCK8Z9V7Q4M2N6P8R0S2T4MA\",\"milestone_id\":\"pml_01JCK8Z9V7Q4M2N6P8R0S2T4ML\",\"program_id\":\"ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP\",\"partner_id\":\"prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR\",\"trigger\":\"goal\",\"goal_key\":\"signed_up\",\"count\":10,\"earning_id\":\"pen_m1\",\"reached_at\":\"2027-01-02T09:00:00Z\",\"livemode\":true},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=5b7bfd026b249f93c978ad01249d9aedac7a6d02d17de957848fdebfade36e19",
             "secret": "whsec_test_5f2bc1d0a9e84f7b",
             "now": 1793016000,
             "tolerance": 300,
@@ -1702,12 +1702,43 @@
           },
           "expect": {
             "result": {
-              "object": "partner_milestone",
+              "object": "partner_milestone_award",
+              "id": "pma_01JCK8Z9V7Q4M2N6P8R0S2T4MA",
               "milestone_id": "pml_01JCK8Z9V7Q4M2N6P8R0S2T4ML",
               "trigger": "goal",
               "goal_key": "signed_up",
               "count": 10,
-              "earning_id": "pen_m1"
+              "earning_id": "pen_m1",
+              "reached_at": "2027-01-02T09:00:00Z"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.creator_milestone.any_goal",
+      "description": "asCreatorMilestone keeps a null goal_key (any goal) and a null earning_id",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"partner_milestone.reached\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"partner_milestone_award\",\"id\":\"pma_01JCK8Z9V7Q4M2N6P8R0S2T4MB\",\"milestone_id\":\"pml_01JCK8Z9V7Q4M2N6P8R0S2T4ML\",\"program_id\":\"ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP\",\"partner_id\":\"prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR\",\"trigger\":\"goal\",\"goal_key\":null,\"count\":25,\"earning_id\":null,\"reached_at\":\"2026-10-26T12:00:00Z\",\"livemode\":false},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=ab1ca4d031d399f20b5136aeada8b3166f5ca18acbe1adc583381952c7d5e526",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "creator_milestone"
+          },
+          "expect": {
+            "result": {
+              "id": "pma_01JCK8Z9V7Q4M2N6P8R0S2T4MB",
+              "goal_key": null,
+              "count": 25,
+              "earning_id": null
             }
           }
         }
