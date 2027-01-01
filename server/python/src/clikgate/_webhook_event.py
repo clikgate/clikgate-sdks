@@ -11,6 +11,7 @@ from ._models import (
     CreatorCommission,
     CreatorMilestone,
     CreatorReward,
+    CreatorUserLink,
     CustomerStatusChange,
     DeviceChange,
     FlowAction,
@@ -30,6 +31,9 @@ from ._models import (
 )
 
 __all__ = ["TypedWebhookEvent", "WebhookEvent"]
+
+
+_USER_LINK_TYPES = ("partner.user_linked", "partner.user_unlinked")
 
 
 class WebhookEvent(Dict[str, Any]):
@@ -206,11 +210,18 @@ class WebhookEvent(Dict[str, Any]):
         return cast(Optional[CreatorCommission], self._object("partner_earning"))
 
     def as_creator(self) -> Optional[Creator]:
-        """``partner.*``: the creator (with ``external_user_id`` on ``partner.user_linked``); else ``None``."""
+        """``partner.*`` except ``partner.user_linked`` / ``partner.user_unlinked``: the creator; else ``None``."""
+        if self.get("type") in _USER_LINK_TYPES:
+            return None
         return cast(Optional[Creator], self._object("partner"))
 
+    def as_creator_user_link(self) -> Optional[CreatorUserLink]:
+        """``partner.user_linked`` / ``partner.user_unlinked``: the creator's link to a user of your app
+        (``external_user_id`` is ``None`` on unlink); else ``None``. Never log ``external_user_id``."""
+        return cast(Optional[CreatorUserLink], self._typed_object(*_USER_LINK_TYPES))
+
     def as_creator_milestone(self) -> Optional[CreatorMilestone]:
-        """``partner_milestone.*``: a creator's milestone award; else ``None``."""
+        """``partner_milestone.*``: a milestone a creator reached; else ``None``."""
         return cast(Optional[CreatorMilestone], self._object("partner_milestone"))
 
     def typed(self) -> TypedWebhookEvent:
@@ -614,16 +625,34 @@ class CreatorEventData(TypedDict, total=False):
 
 
 class CreatorWebhookEvent(TypedDict, total=False):
-    """A ``partner.*`` event."""
+    """A ``partner.*`` event other than ``partner.user_linked`` / ``partner.user_unlinked``."""
 
     id: str
     object: Literal["event"]
-    type: Literal["partner.approved", "partner.user_linked", "partner.user_unlinked"]
+    type: Literal["partner.approved"]
     api_version: str
     created_at: str
     organization_id: str
     livemode: bool
     data: CreatorEventData
+
+
+class CreatorUserLinkEventData(TypedDict, total=False):
+    object: CreatorUserLink
+    previous_attributes: Optional[Dict[str, Any]]
+
+
+class CreatorUserLinkWebhookEvent(TypedDict, total=False):
+    """A ``partner.user_linked`` or ``partner.user_unlinked`` event."""
+
+    id: str
+    object: Literal["event"]
+    type: Literal["partner.user_linked", "partner.user_unlinked"]
+    api_version: str
+    created_at: str
+    organization_id: str
+    livemode: bool
+    data: CreatorUserLinkEventData
 
 
 class CreatorMilestoneEventData(TypedDict, total=False):
@@ -757,6 +786,7 @@ TypedWebhookEvent = Union[
     CreatorRewardWebhookEvent,
     CreatorCommissionWebhookEvent,
     CreatorWebhookEvent,
+    CreatorUserLinkWebhookEvent,
     CreatorMilestoneWebhookEvent,
     OtherWebhookEvent,
 ]

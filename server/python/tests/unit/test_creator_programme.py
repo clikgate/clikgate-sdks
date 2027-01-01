@@ -224,19 +224,29 @@ def test_typed_reward_events() -> None:
     assert reward.as_creator_commission() is None
     assert reward.as_creator() is None
     decision = verify(
-        "partner_earning.decision_needed", {"object": "partner_commission", "id": EARNING, "decision_due_at": "2027-02-09T00:00:00Z"}
+        "partner_earning.decision_needed",
+        {"object": "partner_commission", "earning_id": EARNING, "decision_due_at": "2027-02-09T00:00:00Z"},
     )
     d = decision.as_creator_commission()
     assert d is not None
     assert d["decision_due_at"] == "2027-02-09T00:00:00Z"
-    linked = verify("partner.user_linked", {"object": "partner", "id": PARTNER, "external_user_id": USER_ID}).as_creator()
-    assert linked is not None
-    assert linked["external_user_id"] == USER_ID
+    assert d["earning_id"] == EARNING
+    linked_event = verify(
+        "partner.user_linked",
+        {"object": "partner_user_link", "partner_id": PARTNER, "program_id": "ppg_1", "external_user_id": USER_ID, "livemode": True},
+    )
+    link = linked_event.as_creator_user_link()
+    assert link is not None
+    assert link["external_user_id"] == USER_ID
+    assert linked_event.as_creator() is None
+    assert verify("partner.approved", {"object": "partner", "id": PARTNER}).as_creator_user_link() is None
     milestone = verify(
-        "partner_milestone.reached", {"object": "partner_milestone_award", "id": "pma_1", "count": 10}
+        "partner_milestone.reached",
+        {"object": "partner_milestone", "milestone_id": "pml_1", "trigger": "goal", "goal_key": None, "count": 10, "earning_id": "pen_m1"},
     ).as_creator_milestone()
     assert milestone is not None
     assert milestone["count"] == 10
+    assert milestone["milestone_id"] == "pml_1"
     assert EventType.PARTNER_EARNING_HOLD_EXTENDED == "partner_earning.hold_extended"
     assert RejectReason.NOT_ELIGIBLE == "not_eligible"
     assert str(DeliveryFailReason.USER_NOT_FOUND) == "user_not_found"

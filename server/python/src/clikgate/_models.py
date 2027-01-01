@@ -153,7 +153,7 @@ __all__ = [
     "CreatorEarning",
     "CreatorEarningPage",
     "CreatorMilestone",
-    "CreatorOrder",
+    "CreatorDecisionFields",
     "CreatorPage",
     "CreatorReward",
     "CreatorStatementAdjustment",
@@ -2119,7 +2119,9 @@ class Creator(TypedDict, total=False):
 
 
 class CreatorUserLink(TypedDict, total=False):
-    """A creator's link to a user of your app (``object: "partner_user_link"``)."""
+    """A creator's link to a user of your app (``object: "partner_user_link"``). The ``partner.user_linked`` /
+    ``partner.user_unlinked`` events carry ``partner_id``, ``program_id``, ``external_user_id``, ``linked_at`` and
+    ``livemode``."""
 
     object: Literal["partner_user_link"]
     partner_id: str
@@ -2128,6 +2130,7 @@ class CreatorUserLink(TypedDict, total=False):
     external_user_id: Optional[str]
     person_id: Optional[str]
     linked_at: Optional[str]
+    linked_by: Optional[str]
     livemode: bool
 
 
@@ -2175,7 +2178,8 @@ class CreatorContact(TypedDict, total=False):
 
 
 class CreatorAction(TypedDict, total=False):
-    """What the creator's customer did (``kind``: ``order``, ``goal`` or ``install``)."""
+    """What the creator's customer did, or the milestone behind a milestone reward (``kind``: ``order``, ``goal``,
+    ``install`` or ``milestone``)."""
 
     kind: str
     order_id: Optional[str]
@@ -2183,6 +2187,7 @@ class CreatorAction(TypedDict, total=False):
     goal_key: Optional[str]
     goal_event_id: Optional[str]
     install_id: Optional[str]
+    milestone_id: Optional[str]
 
 
 class CreatorChecks(TypedDict, total=False):
@@ -2192,36 +2197,29 @@ class CreatorChecks(TypedDict, total=False):
     category: Optional[str]
 
 
-class CreatorOrder(TypedDict, total=False):
-    """The store order behind an earning."""
+class CreatorDecisionFields(TypedDict, total=False):
+    """The fields of a commission or reward your server decides on or delivers (SPEC 44.3). Never log
+    ``external_user_id``, ``partner``, ``customer_id`` or ``decision_note``."""
 
-    platform_order_id: Optional[str]
-    amount_minor: Optional[int]
-    currency: Optional[str]
-
-
-class CreatorReward(TypedDict, total=False):
-    """A reward event's object (``partner_reward.*``, SPEC 44.3). Give an in-app reward once per ``idempotency_key``."""
-
-    object: Literal["partner_reward"]
     earning_id: str
+    #: Give an in-app reward once per key.
     idempotency_key: str
     program_id: str
     partner_id: str
     partner_reference: Optional[str]
+    #: ``money``, ``in_app``, ``gift`` or ``credit``.
     reward_type: str
+    #: Money only; ``None`` otherwise.
+    amount_minor: Optional[int]
     reward_label: Optional[str]
     reward_key: Optional[str]
+    #: ``None`` for money.
     quantity: Optional[int]
+    #: The value you entered, for your cost reports only.
     value_minor: Optional[int]
-    amount_minor: Optional[int]
     currency: Optional[str]
-    gift_name: Optional[str]
     status: str
-    reason_code: Optional[str]
     trigger: Optional[str]
-    goal_key: Optional[str]
-    goal_event_id: Optional[str]
     #: The linked user of your app, or ``None``.
     external_user_id: Optional[str]
     #: Only when no user is linked.
@@ -2230,58 +2228,56 @@ class CreatorReward(TypedDict, total=False):
     #: Your customer ID when you sent one.
     customer_id: Optional[str]
     checks: Optional[CreatorChecks]
+    reason_code: Optional[str]
+    #: Your own note (only ever sent to you).
+    decision_note: Optional[str]
     counted_at: Optional[str]
     hold_until: Optional[str]
     decision_due_at: Optional[str]
     delivery_status: Optional[str]
+    delivery_fail_reason: Optional[str]
     livemode: bool
 
 
-class CreatorCommission(TypedDict, total=False):
-    """An earning event's object (``partner_earning.*``, ``object: "partner_commission"``, SPEC 44.3)."""
+class CreatorReward(CreatorDecisionFields, total=False):
+    """A reward event's object (``partner_reward.*``, SPEC 44.3). Give an in-app reward once per ``idempotency_key``.
+    The earlier ``partner_reward.*`` events carry the gift fields and ``reward_batch_id``."""
 
-    object: Literal["partner_commission"]
+    object: Literal["partner_reward"]
+    gift_name: Optional[str]
+    gift_value_minor: Optional[int]
+    goal_key: Optional[str]
+    goal_event_id: Optional[str]
+    reward_batch_id: Optional[str]
+
+
+class CreatorCommission(CreatorDecisionFields, total=False):
+    """An earning event's object (``partner_earning.*``, SPEC 44.3): ``partner_commission`` on the decision events,
+    ``partner_earning`` (with ``id``, ``kind`` and ``approved_at``) on ``partner_earning.approved``."""
+
+    object: Literal["partner_commission", "partner_earning"]
+    #: The earning ID (``partner_earning.approved``).
     id: str
-    program_id: str
-    partner_id: str
-    partner_reference: Optional[str]
     partner_display_name: Optional[str]
     kind: str
-    amount_minor: int
-    currency: str
-    status: str
-    reason_code: Optional[str]
-    decision_note: Optional[str]
     goal_key: Optional[str]
+    goal_event_id: Optional[str]
     link_id: Optional[str]
-    counted_at: Optional[str]
-    hold_until: Optional[str]
-    decision_due_at: Optional[str]
+    post_tag_id: Optional[str]
     approved_at: Optional[str]
-    paid_at: Optional[str]
-    order: Optional[CreatorOrder]
-    reward_type: Optional[str]
-    reward_label: Optional[str]
-    reward_key: Optional[str]
-    quantity: Optional[int]
-    value_minor: Optional[int]
-    external_user_id: Optional[str]
-    partner: Optional[CreatorContact]
-    action: Optional[CreatorAction]
-    customer_id: Optional[str]
-    checks: Optional[CreatorChecks]
-    livemode: bool
 
 
 class CreatorMilestone(TypedDict, total=False):
-    """A milestone award (``partner_milestone.reached``, ``object: "partner_milestone_award"``)."""
+    """A milestone a creator reached (``partner_milestone.reached``, ``object: "partner_milestone"``)."""
 
-    object: Literal["partner_milestone_award"]
-    id: str
+    object: Literal["partner_milestone"]
     milestone_id: str
     program_id: str
     partner_id: str
+    trigger: str
+    #: ``None`` = any goal.
+    goal_key: Optional[str]
     count: int
+    #: The milestone reward's earning.
     earning_id: Optional[str]
-    reached_at: str
     livemode: bool

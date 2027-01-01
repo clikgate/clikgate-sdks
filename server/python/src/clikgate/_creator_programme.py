@@ -292,7 +292,7 @@ class CreatorProgramme:
         return cast(Creator, self._send(req, request_options))
 
     def approve(self, program_id: str, earning_id: str, *, request_options: Optional[RequestOptions] = None) -> CreatorEarning:
-        """Approve an earning now. Clikgate's own checks still apply (``ConflictError``, ``invalid_status``)."""
+        """Approve an earning now. Clikgate's own checks still apply (``ConflictError``, ``clikgate_checks_flagged``)."""
         return cast(CreatorEarning, self._send(ApiRequest("POST", _earning(program_id, earning_id, "approve")), request_options))
 
     def reject(
@@ -322,7 +322,7 @@ class CreatorProgramme:
         note: Optional[str] = None,
         request_options: Optional[RequestOptions] = None,
     ) -> CreatorEarning:
-        """Hold an earning for 1 to 90 more days (at most 90 extra in all, else ``ConflictError``, ``hold_limit_reached``)."""
+        """Hold an earning for 1 to 90 more days (at most 90 extra in all, else ``InvalidRequestError``, ``hold_extension_limit``)."""
         return cast(CreatorEarning, self._send(_hold(program_id, earning_id, days, reason_code, note), request_options))
 
     def reverse(

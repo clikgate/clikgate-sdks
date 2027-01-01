@@ -435,6 +435,7 @@ _ACCESSORS = {
     "creator_commission": "as_creator_commission",
     "creator": "as_creator",
     "creator_milestone": "as_creator_milestone",
+    "creator_user_link": "as_creator_user_link",
 }
 
 
