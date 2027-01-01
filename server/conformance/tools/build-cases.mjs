@@ -5809,8 +5809,9 @@ const EVENT_TYPES = [
   'installation.uninstall_check_requested', 'invoice.issued', 'invoice.paid', 'invoice.voided', 'job.completed', 'leaderboard.period_closed', 'leaderboard.period_finalized', 'leaderboard.rank_changed',
   'leaderboard.target_reached', 'leaderboard.target_revoked', 'link.archived', 'link.created', 'link.destination_changed', 'link.expired', 'link.flagged',
   'link.paused', 'link.resumed', 'link.stats.hourly', 'link.updated', 'organization.deleted', 'organization.feature_changed', 'organization.feature_data_purged',
-  'partner.approved', 'partner_earning.approved', 'partner_payout.paid', 'partner_reward.applied', 'partner_reward.approved', 'partner_reward.removed',
-  'partner_reward.reversed', 'payment.not_confirmed', 'payment.refunded', 'payment.rejected', 'payment.verified', 'person.device_changed',
+  'partner.approved', 'partner.user_linked', 'partner.user_unlinked', 'partner_earning.approved', 'partner_earning.decision_needed', 'partner_earning.hold_extended',
+  'partner_earning.rejected', 'partner_milestone.reached', 'partner_payout.paid', 'partner_reward.applied', 'partner_reward.approved', 'partner_reward.delivery_failed',
+  'partner_reward.delivery_overdue', 'partner_reward.delivery_requested', 'partner_reward.removed', 'partner_reward.reversed', 'payment.not_confirmed', 'payment.refunded', 'payment.rejected', 'payment.verified', 'person.device_changed',
   'privacy.request_completed', 'receipt.issued', 'referral.already_referred', 'referral.created', 'referral.disqualified', 'referral.holding', 'referral.qualified',
   'referral.referee_uninstalled', 'referral.rejected', 'referral.step_completed', 'referrer.blocked', 'referrer.created', 'referrer.quality_changed',
   'referrer.unblocked', 'sale.matched', 'sale.refunded', 'segment.entered', 'segment.left', 'send_request.created', 'send_request.failed', 'skan.postback_received', 'subscription.activated', 'subscription.cancelled', 'subscription.changed',
@@ -5818,10 +5819,21 @@ const EVENT_TYPES = [
   'subscription.trial_extended', 'subscription.trial_started', 'subscription.updated', 'usage.threshold_reached', 'webhook.test', 'webhook_endpoint.disabled',
   'whatsapp.conversation_attributed',
 ];
+const SWITCHED_EVENT_TYPES = [
+  'partner.user_linked', 'partner.user_unlinked', 'partner_earning.decision_needed', 'partner_earning.hold_extended', 'partner_earning.rejected',
+  'partner_milestone.reached', 'partner_reward.delivery_failed', 'partner_reward.delivery_overdue', 'partner_reward.delivery_requested',
+];
 {
-  // EVENT_TYPES must equal the webhooks the vendored public OpenAPI publishes (fails on drift)
+  // EVENT_TYPES must equal the webhooks the vendored public OpenAPI publishes (fails on drift), plus the creator
+  // rewards automation types (SPEC 44.3), which are sent only while that is on for the organisation and must not be
+  // published yet: once the public OpenAPI lists them, move them out of SWITCHED_EVENT_TYPES.
   const published = Object.keys(JSON.parse(readFileSync(join(here, '..', '..', 'openapi', 'openapi-public.json'), 'utf8')).webhooks ?? {}).sort();
-  if (published.length && JSON.stringify(published) !== JSON.stringify([...EVENT_TYPES].sort())) {
+  const early = SWITCHED_EVENT_TYPES.filter((t) => published.includes(t) || !EVENT_TYPES.includes(t));
+  if (early.length) {
+    console.error(`SWITCHED_EVENT_TYPES must be in EVENT_TYPES and not yet in server/openapi/openapi-public.json: ${early.join(', ')}`);
+    process.exit(1);
+  }
+  if (published.length && JSON.stringify(published) !== JSON.stringify(EVENT_TYPES.filter((t) => !SWITCHED_EVENT_TYPES.includes(t)).sort())) {
     console.error('EVENT_TYPES differs from the webhooks in server/openapi/openapi-public.json; update it, SPEC 29.1 and every SDK\'s EventType.');
     process.exit(1);
   }
@@ -5835,7 +5847,25 @@ const typed = (id, description, body, as, expectation) => ({
   expect: { requests: [] },
 });
 const SEND_FAILURE = { object: 'send_request', id: 'srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR', channel: 'email', status: 'failed', code: 'provider_rejected', flow_id: 'flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL', step_id: 'stp_mail_1', failed_at: '2026-10-26T12:00:00Z', livemode: false };
-add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred, asCustomerStatusChange, asSegmentMembership, asFlowEntry, asFlowConversion, asFlowStepFailure, asFlowAction, asUninstallCheckRequest, asPushCredential, asSendRequestFailure and EventType (SPEC 29, 34.3, 36.3, 37.3, 39.3, 40.7)', [
+const CREATOR_REWARD = {
+  object: 'partner_reward', earning_id: 'pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE', idempotency_key: 'pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE', program_id: 'ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP',
+  partner_id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', partner_reference: 'ACC-0042', reward_type: 'in_app', reward_label: '1 month Premium', reward_key: 'premium_1m', quantity: 1,
+  value_minor: 250000, amount_minor: null, currency: 'NGN', gift_name: null, status: 'approved', reason_code: null, trigger: 'goal', goal_key: 'signed_up',
+  goal_event_id: 'gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE', external_user_id: 'app-user-7781', partner: null,
+  action: { kind: 'goal', order_id: null, amount_minor: null, goal_key: 'signed_up', goal_event_id: 'gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE', install_id: null },
+  customer_id: null, checks: { result: 'passed', category: null }, counted_at: '2026-12-31T09:00:00Z', hold_until: '2027-01-10T00:00:00Z', decision_due_at: null,
+  delivery_status: 'requested', livemode: true,
+};
+const CREATOR_COMMISSION = {
+  object: 'partner_commission', id: 'pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE', program_id: 'ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP', partner_id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR',
+  partner_reference: 'ACC-0042', partner_display_name: 'Tola Styles', kind: 'rule', amount_minor: 450000, currency: 'NGN', status: 'pending', reason_code: null,
+  decision_note: null, goal_key: 'order_paid', link_id: 'lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA', counted_at: '2026-12-31T09:00:00Z', hold_until: '2027-01-10T00:00:00Z',
+  decision_due_at: '2027-02-09T00:00:00Z', approved_at: null, paid_at: null, order: { platform_order_id: '#1042', amount_minor: 4500000, currency: 'NGN' },
+  reward_type: 'money', reward_label: null, reward_key: null, quantity: null, value_minor: null, external_user_id: null, partner: null,
+  action: { kind: 'order', order_id: '#1042', amount_minor: 4500000, goal_key: null, goal_event_id: null, install_id: null }, customer_id: 'CUS-1042',
+  checks: { result: 'passed', category: null }, livemode: true,
+};
+add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred, asCustomerStatusChange, asSegmentMembership, asFlowEntry, asFlowConversion, asFlowStepFailure, asFlowAction, asUninstallCheckRequest, asPushCredential, asSendRequestFailure, asCreatorReward, asCreatorCommission, asCreator, asCreatorMilestone and EventType (SPEC 29, 34.3, 36.3, 37.3, 39.3, 40.7, 44.3)', [
   typed('referral', 'asReferral on referral.qualified gives the typed referral, with reward amounts', typedEvent('referral.qualified', referralWire()), 'referral', {
     result: { id: REFERRAL, object: 'referral', status: 'qualified', referrer: { customer_user_id: 'user-42' }, reward_snapshot: REWARD_TYPED },
   }),
@@ -5924,6 +5954,32 @@ add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent
   typed('send_request_failure.no_customer_id', 'asSendRequestFailure on an event without a customer ID (private mode, or a person without one) still gives the message', typedEvent('send_request.failed', SEND_FAILURE), 'send_request_failure', { result: SEND_FAILURE }),
   typed('send_request_failure.mismatch', 'asSendRequestFailure on send_request.created gives null (only send_request.failed)', typedEvent('send_request.created', { object: 'send_request', id: SEND_FAILURE.id, channel: 'email', livemode: false }), 'send_request_failure', { result: null }),
   typed('install.uninstall_source', 'asInstall on install.uninstalled keeps uninstall_source', typedEvent('install.uninstalled', { object: 'install', id: 'ins_01JCK8Z9V7Q4M2N6P8R0S2T4IN', app_id: APP, installation_id: INST, uninstall_status: 'uninstalled', uninstall_source: 'server_report', livemode: false }), 'install', { result: { id: 'ins_01JCK8Z9V7Q4M2N6P8R0S2T4IN', uninstall_status: 'uninstalled', uninstall_source: 'server_report' } }),
+  typed('creator_reward.delivery_requested', 'asCreatorReward on partner_reward.delivery_requested gives the in-app reward to give, with its idempotency key, the linked user and the action', typedEvent('partner_reward.delivery_requested', CREATOR_REWARD), 'creator_reward', {
+    result: { object: 'partner_reward', earning_id: 'pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE', idempotency_key: 'pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE', reward_key: 'premium_1m', quantity: 1, external_user_id: 'app-user-7781', partner: null, action: { kind: 'goal', goal_key: 'signed_up' }, checks: { result: 'passed', category: null }, delivery_status: 'requested' },
+  }),
+  typed('creator_reward.unlinked', 'asCreatorReward without a linked user gives the creator\'s ID, code, name and email to match', typedEvent('partner_reward.delivery_requested', { ...CREATOR_REWARD, external_user_id: null, partner: { id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', code: 'TOLA', display_name: 'Tola Styles', email: 'tola@example.com' } }), 'creator_reward', {
+    result: { external_user_id: null, partner: { id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', code: 'TOLA', display_name: 'Tola Styles', email: 'tola@example.com' } },
+  }),
+  typed('creator_reward.applied', 'asCreatorReward works for the earlier partner_reward.* events too (applied = delivered)', typedEvent('partner_reward.applied', { object: 'partner_reward', earning_id: 'pen_9', program_id: 'ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP', partner_id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', partner_reference: 'ACC-0042', reward_type: 'gift', amount_minor: null, currency: 'NGN', gift_name: 'Hamper', gift_value_minor: 1500000, status: 'applied', reason_code: null, goal_key: 'order_paid', goal_event_id: 'gev_9', counted_at: '2026-12-20T10:00:00Z', reward_batch_id: null, livemode: true, idempotency_key: 'partner_reward.applied:pen_9' }), 'creator_reward', {
+    result: { earning_id: 'pen_9', reward_type: 'gift', gift_name: 'Hamper', gift_value_minor: 1500000, status: 'applied', idempotency_key: 'partner_reward.applied:pen_9' },
+  }),
+  typed('creator_reward.mismatch', 'asCreatorReward on a partner_earning event gives null', typedEvent('partner_earning.decision_needed', CREATOR_COMMISSION), 'creator_reward', { result: null }),
+  typed('creator_commission.decision_needed', 'asCreatorCommission on partner_earning.decision_needed gives the earning to decide on, with its due date, checks and reward', typedEvent('partner_earning.decision_needed', CREATOR_COMMISSION), 'creator_commission', {
+    result: { object: 'partner_commission', id: 'pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE', status: 'pending', decision_due_at: '2027-02-09T00:00:00Z', customer_id: 'CUS-1042', checks: { result: 'passed' }, order: { platform_order_id: '#1042', amount_minor: 4500000, currency: 'NGN' }, reward_type: 'money' },
+  }),
+  typed('creator_commission.rejected', 'asCreatorCommission on partner_earning.rejected keeps the reason code and the note', typedEvent('partner_earning.rejected', { ...CREATOR_COMMISSION, status: 'reversed', reason_code: 'not_eligible', decision_note: 'KYC not passed yet' }), 'creator_commission', {
+    result: { status: 'reversed', reason_code: 'not_eligible', decision_note: 'KYC not passed yet' },
+  }),
+  typed('creator_commission.mismatch', 'asCreatorCommission on partner_reward.* gives null', typedEvent('partner_reward.delivery_requested', CREATOR_REWARD), 'creator_commission', { result: null }),
+  typed('creator.user_linked', 'asCreator on partner.user_linked gives the creator with the linked user ID', typedEvent('partner.user_linked', { object: 'partner', id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', program_id: 'ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP', display_name: 'Tola Styles', handle: 'tolastyles', external_ref: 'ACC-0042', group_id: 'pgr_1', status: 'active', joined_at: '2026-12-01T10:00:00Z', email: 'tola@example.com', external_user_id: 'app-user-7781' }), 'creator', {
+    result: { object: 'partner', id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', status: 'active', external_user_id: 'app-user-7781' },
+  }),
+  typed('creator.approved', 'asCreator works for every partner.* event (partner.approved)', typedEvent('partner.approved', { object: 'partner', id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', program_id: 'ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP', display_name: 'Tola Styles', status: 'active' }), 'creator', { result: { id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', display_name: 'Tola Styles' } }),
+  typed('creator.not_partner_reward', 'asCreator on partner_reward.* gives null (the family is partner., not partner_)', typedEvent('partner_reward.delivery_requested', CREATOR_REWARD), 'creator', { result: null }),
+  typed('creator_milestone', 'asCreatorMilestone on partner_milestone.reached gives the award and the reward\'s earning', typedEvent('partner_milestone.reached', { object: 'partner_milestone_award', id: 'pma_01JCK8Z9V7Q4M2N6P8R0S2T4MA', milestone_id: 'pml_01JCK8Z9V7Q4M2N6P8R0S2T4ML', program_id: 'ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP', partner_id: 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR', count: 10, earning_id: 'pen_m1', reached_at: '2027-01-02T09:00:00Z', livemode: true }), 'creator_milestone', {
+    result: { object: 'partner_milestone_award', id: 'pma_01JCK8Z9V7Q4M2N6P8R0S2T4MA', milestone_id: 'pml_01JCK8Z9V7Q4M2N6P8R0S2T4ML', count: 10, earning_id: 'pen_m1' },
+  }),
+  typed('creator_milestone.mismatch', 'asCreatorMilestone on partner.approved gives null', typedEvent('partner.approved', { object: 'partner', id: 'prt_1' }), 'creator_milestone', { result: null }),
   typed('data_object_not_an_object', 'An accessor gives null when data.object is not an object', typedEvent('referral.created', 'ref_1'), 'referral', { result: null }),
   {
     id: 'webhook_events.event_types',
@@ -6842,6 +6898,257 @@ add('referral_codes', 'Custom referral codes: create, list, fetch, update, disab
   },
   noArg('referral_codes.check', { code: '' }, 'code'),
   { ...simple('referral_codes.suggest', 'POST', '/v1/referral-codes/generate', ok({ object: 'referral_code_suggestion', code: 'K7M2QX9A', livemode: false }), {}, { object: 'referral_code_suggestion', code: 'K7M2QX9A' }, { no_body: true }) },
+]);
+
+// ---------------------------------------------------------------------------------------------
+// Creator programme decisions and rewards (SPEC 44)
+const CPG = 'ppg_01JCK8Z9V7Q4M2N6P8R0S2T4CP';
+const CPRT = 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4CR';
+const CEARN = 'pen_01JCK8Z9V7Q4M2N6P8R0S2T4CE';
+const CBASE = `/v1/partner-programs/${CPG}`;
+const CEP = `${CBASE}/earnings/${CEARN}`;
+const CUSER = 'app-user-7781';
+const CNOTE = 'KYC not passed yet';
+const earningWire = (extra = {}) => ({
+  object: 'partner_earning', id: CEARN, program_id: CPG, partner_id: CPRT, kind: 'rule', status: 'earned', reward_type: 'in_app',
+  amount_minor: 0, currency: 'NGN', reward_label: '1 month Premium', reward_key: 'premium_1m', quantity: 1, value_minor: 250000, gift_name: null,
+  goal_key: 'signed_up', goal_event_id: 'gev_01JCK8Z9V7Q4M2N6P8R0S2T4GE', link_id: LINK, reason_code: null, decision_note: null,
+  hold_until: '2027-01-10T00:00:00Z', hold_extended_days: 0, decision_due_at: '2027-02-09T00:00:00Z', delivery: 'server', delivery_status: null,
+  delivery_requested_at: null, delivery_reference: null, delivery_fail_reason: null, delivery_overdue_at: null, milestone_id: null,
+  counted_at: '2026-12-31T09:00:00Z', approved_at: null, paid_at: null, applied_at: null, created_at: '2026-12-31T09:00:00Z', livemode: true, ...extra,
+});
+const creatorWire = (extra = {}) => ({
+  object: 'partner', id: CPRT, program_id: CPG, group_id: 'pgr_01JCK8Z9V7Q4M2N6P8R0S2T4GR', status: 'active', display_name: 'Tola Styles',
+  email: 'tola@example.com', handle: 'tolastyles', external_ref: 'ACC-0042', code: 'TOLA', link_url: 'https://ciz.to/tola', external_user_id: null,
+  joined_at: '2026-12-01T10:00:00Z', created_at: '2026-12-01T09:00:00Z', livemode: true, ...extra,
+});
+const linkWire = (extra = {}) => ({ object: 'partner_user_link', partner_id: CPRT, program_id: CPG, linked: true, external_user_id: CUSER, person_id: PERSON, linked_at: '2027-01-02T09:00:00Z', livemode: true, ...extra });
+const adjWire = { object: 'partner_statement_adjustment', id: 'psa_01JCK8Z9V7Q4M2N6P8R0S2T4SA', program_id: CPG, partner_id: CPRT, month: '2026-12', text: 'December sign-up bonus was counted twice; corrected here.', amount_minor: -500000, currency: 'NGN', created_at: '2027-01-02T09:00:00Z', livemode: true };
+
+add('creator_programme', 'Creator programme: earnings and creators, decisions, reward delivery, user links, statement adjustments and test rewards (SPEC 44)', [
+  {
+    id: 'creator_programme.list_earnings',
+    description: 'list_earnings pages with starting_after = next_cursor and keeps status, partner_id, reward_type and limit on every page',
+    responses: [ok(listOf([earningWire(), earningWire({ id: 'pen_2' })], true, 'pen_2')), ok(listOf([earningWire({ id: 'pen_3', reward_type: 'money', amount_minor: 150000, reward_label: null, reward_key: null, quantity: null, delivery: null })]))],
+    steps: [{ call: 'creator_programme.list_earnings', args: { program_id: CPG, params: { status: 'awaiting_decision', partner_id: CPRT, reward_type: 'in_app', limit: 2 } }, expect: { result: { items: [{ object: 'partner_earning', id: CEARN, reward_key: 'premium_1m', quantity: 1, value_minor: 250000, decision_due_at: '2027-02-09T00:00:00Z' }, { id: 'pen_2' }, { id: 'pen_3', reward_type: 'money', amount_minor: 150000 }] } } }],
+    expect: {
+      requests: [
+        { method: 'GET', path: `${CBASE}/earnings`, query: { status: 'awaiting_decision', partner_id: CPRT, reward_type: 'in_app', limit: '2' }, no_body: true },
+        { method: 'GET', path: `${CBASE}/earnings`, query: { status: 'awaiting_decision', partner_id: CPRT, reward_type: 'in_app', limit: '2', starting_after: 'pen_2' }, no_body: true },
+      ],
+    },
+  },
+  {
+    id: 'creator_programme.list_earnings.lazy',
+    description: 'Pages are fetched lazily: taking 1 earning makes 1 request',
+    responses: [ok(listOf([earningWire(), earningWire({ id: 'pen_2' })], true, 'pen_2'))],
+    steps: [{ call: 'creator_programme.list_earnings', args: { program_id: CPG, params: { status: 'delivery_failed' }, max_items: 1 }, expect: { result: { items: [{ id: CEARN }] } } }],
+    expect: { requests: [{ method: 'GET', path: `${CBASE}/earnings`, query: { status: 'delivery_failed' }, no_body: true }] },
+  },
+  {
+    id: 'creator_programme.list_earnings_page',
+    description: 'list_earnings_page returns one page and sends starting_after and ending_before as given',
+    responses: [ok(listOf([earningWire({ status: 'approved', delivery_status: 'overdue', delivery_overdue_at: '2027-01-05T09:00:00Z' })], true, CEARN))],
+    steps: [{ call: 'creator_programme.list_earnings_page', args: { program_id: CPG, params: { status: 'delivery_overdue', limit: 1, starting_after: 'pen_0' } }, expect: { result: { object: 'list', has_more: true, next_cursor: CEARN, data: [{ id: CEARN, delivery_status: 'overdue' }] } } }],
+    expect: { requests: [{ method: 'GET', path: `${CBASE}/earnings`, query: { status: 'delivery_overdue', limit: '1', starting_after: 'pen_0' }, no_body: true }] },
+  },
+  noArg('creator_programme.list_earnings_page', { program_id: '' }, 'program_id'),
+  {
+    id: 'creator_programme.list_creators',
+    description: 'list_creators pages with starting_after = next_cursor and keeps status, search and group_id',
+    responses: [ok(listOf([creatorWire()], true, CPRT)), ok(listOf([creatorWire({ id: 'prt_2', external_user_id: CUSER })]))],
+    steps: [{ call: 'creator_programme.list_creators', args: { program_id: CPG, params: { status: 'active', search: 'tola', group_id: 'pgr_01JCK8Z9V7Q4M2N6P8R0S2T4GR', limit: 1 } }, expect: { result: { items: [{ object: 'partner', id: CPRT, code: 'TOLA', external_user_id: null }, { id: 'prt_2', external_user_id: CUSER }] } } }],
+    expect: {
+      requests: [
+        { method: 'GET', path: `${CBASE}/partners`, query: { status: 'active', search: 'tola', group_id: 'pgr_01JCK8Z9V7Q4M2N6P8R0S2T4GR', limit: '1' }, no_body: true },
+        { method: 'GET', path: `${CBASE}/partners`, query: { status: 'active', search: 'tola', group_id: 'pgr_01JCK8Z9V7Q4M2N6P8R0S2T4GR', limit: '1', starting_after: CPRT }, no_body: true },
+      ],
+      logs_exclude: [CUSER, 'tola@example.com'],
+    },
+  },
+  {
+    id: 'creator_programme.list_creators_page',
+    description: 'list_creators_page returns one page',
+    responses: [ok(listOf([creatorWire()]))],
+    steps: [{ call: 'creator_programme.list_creators_page', args: { program_id: CPG, params: { ending_before: 'prt_9' } }, expect: { result: { object: 'list', has_more: false, next_cursor: null, data: [{ id: CPRT }] } } }],
+    expect: { requests: [{ method: 'GET', path: `${CBASE}/partners`, query: { ending_before: 'prt_9' }, no_body: true }] },
+  },
+  simple('creator_programme.get_creator', 'GET', `${CBASE}/partners/${CPRT}`, ok(creatorWire({ external_user_id: CUSER, future_field: { a: 1 } })), { program_id: CPG, partner_id: CPRT }, { object: 'partner', id: CPRT, display_name: 'Tola Styles', external_ref: 'ACC-0042', external_user_id: CUSER, future_field: { a: 1 } }),
+  noArg('creator_programme.get_creator', { program_id: CPG, partner_id: '' }, 'partner_id'),
+  {
+    id: 'creator_programme.add_creator',
+    description: 'add_creator posts the creator with external_user_id (linked as it is added); 201 gives the creator; the user ID and email are never logged',
+    responses: [ok(creatorWire({ status: 'invited', external_user_id: CUSER, joined_at: null }), 201)],
+    steps: [{ call: 'creator_programme.add_creator', args: { program_id: CPG, params: { display_name: 'Tola Styles', email: 'tola@example.com', handles: ['@tolastyles'], code: 'TOLA', send_invitation: false, external_user_id: CUSER } }, expect: { result: { object: 'partner', id: CPRT, status: 'invited', external_user_id: CUSER } } }],
+    expect: {
+      requests: [{ method: 'POST', path: `${CBASE}/partners`, query: {}, json: { display_name: 'Tola Styles', email: 'tola@example.com', handles: ['@tolastyles'], code: 'TOLA', send_invitation: false, external_user_id: CUSER } }],
+      logs_exclude: [CUSER, 'tola@example.com'],
+    },
+  },
+  noArg('creator_programme.add_creator', { program_id: '', params: { display_name: 'Tola Styles', email: 'tola@example.com' } }, 'program_id'),
+  { ...simple('creator_programme.approve', 'POST', `${CEP}/approve`, ok(earningWire({ status: 'approved', approved_at: '2027-01-02T09:00:00Z', delivery_status: 'requested', delivery_requested_at: '2027-01-02T09:00:00Z' })), { program_id: CPG, earning_id: CEARN }, { id: CEARN, status: 'approved', delivery_status: 'requested' }, { no_body: true }) },
+  noArg('creator_programme.approve', { program_id: CPG, earning_id: '' }, 'earning_id'),
+  noArg('creator_programme.approve', { program_id: '', earning_id: CEARN }, 'program_id'),
+  {
+    id: 'creator_programme.approve.unavailable',
+    description: 'Creator rewards automation not turned on is a PermissionError (creator_rewards_automation_unavailable)',
+    client: { max_retries: 0 },
+    responses: [err(403, 'permission', 'creator_rewards_automation_unavailable', 'Creator rewards automation is not turned on for your organization.')],
+    steps: [{ call: 'creator_programme.approve', args: { program_id: CPG, earning_id: CEARN }, expect: { error: { class: 'PermissionError', code: 'creator_rewards_automation_unavailable', http_status: 403 } } }],
+    expect: { requests: [{ method: 'POST', path: `${CEP}/approve`, no_body: true }] },
+  },
+  {
+    id: 'creator_programme.approve.flagged',
+    description: 'An earning Clikgate flagged can\'t be approved here: a ConflictError (invalid_status)',
+    client: { max_retries: 0 },
+    responses: [err(409, 'conflict', 'invalid_status', 'Clikgate is checking this earning. Decide on it in the dashboard.')],
+    steps: [{ call: 'creator_programme.approve', args: { program_id: CPG, earning_id: CEARN }, expect: { error: { class: 'ConflictError', code: 'invalid_status', http_status: 409 } } }],
+    expect: { requests: [{ method: 'POST', path: `${CEP}/approve` }] },
+  },
+  {
+    id: 'creator_programme.approve.retry_reuses_key',
+    description: 'approve uses the shared retry and idempotency rules: a 503 is retried with the same key',
+    responses: [srv(), ok(earningWire({ status: 'approved' }))],
+    steps: [{ call: 'creator_programme.approve', args: { program_id: CPG, earning_id: CEARN }, expect: { result: { status: 'approved' } } }],
+    expect: { sleeps_ms: [250], requests: [{ method: 'POST', path: `${CEP}/approve` }, { method: 'POST', path: `${CEP}/approve`, idempotency_key_same_as: 0 }] },
+  },
+  {
+    id: 'creator_programme.reject',
+    description: 'reject posts the reason code and the note; the note is never logged',
+    responses: [ok(earningWire({ status: 'removed', reason_code: 'not_eligible', decision_note: CNOTE }))],
+    steps: [{ call: 'creator_programme.reject', args: { program_id: CPG, earning_id: CEARN, params: { reason_code: 'not_eligible', note: CNOTE } }, expect: { result: { status: 'removed', reason_code: 'not_eligible', decision_note: CNOTE } } }],
+    expect: { requests: [{ method: 'POST', path: `${CEP}/reject`, query: {}, json: { reason_code: 'not_eligible', note: CNOTE } }], logs_exclude: [CNOTE] },
+  },
+  {
+    id: 'creator_programme.reject.no_note',
+    description: 'reject without a note sends the reason code only',
+    responses: [ok(earningWire({ status: 'removed', reason_code: 'duplicate_customer' }))],
+    steps: [{ call: 'creator_programme.reject', args: { program_id: CPG, earning_id: CEARN, params: { reason_code: 'duplicate_customer' } }, expect: { result: { reason_code: 'duplicate_customer' } } }],
+    expect: { requests: [{ method: 'POST', path: `${CEP}/reject`, json: { reason_code: 'duplicate_customer' } }] },
+  },
+  noArg('creator_programme.reject', { program_id: CPG, earning_id: CEARN, params: {} }, 'reason_code'),
+  noArg('creator_programme.reject', { program_id: CPG, earning_id: '', params: { reason_code: 'other' } }, 'earning_id'),
+  {
+    id: 'creator_programme.hold',
+    description: 'hold posts the extra days, the reason code and the note',
+    responses: [ok(earningWire({ status: 'on_hold', hold_until: '2027-02-09T00:00:00Z', hold_extended_days: 30, reason_code: 'other', decision_note: 'Waiting for the first repayment' }))],
+    steps: [{ call: 'creator_programme.hold', args: { program_id: CPG, earning_id: CEARN, params: { days: 30, reason_code: 'other', note: 'Waiting for the first repayment' } }, expect: { result: { status: 'on_hold', hold_until: '2027-02-09T00:00:00Z', hold_extended_days: 30 } } }],
+    expect: { requests: [{ method: 'POST', path: `${CEP}/hold`, json: { days: 30, reason_code: 'other', note: 'Waiting for the first repayment' } }], logs_exclude: ['Waiting for the first repayment'] },
+  },
+  {
+    id: 'creator_programme.hold.limit',
+    description: 'More than 90 extra days in all is a ConflictError (hold_limit_reached)',
+    client: { max_retries: 0 },
+    responses: [err(409, 'conflict', 'hold_limit_reached', 'This earning has already been held 90 extra days.', 'days')],
+    steps: [{ call: 'creator_programme.hold', args: { program_id: CPG, earning_id: CEARN, params: { days: 10, reason_code: 'other' } }, expect: { error: { class: 'ConflictError', code: 'hold_limit_reached', param: 'days', http_status: 409 } } }],
+    expect: { requests: [{ method: 'POST', path: `${CEP}/hold`, json: { days: 10, reason_code: 'other' } }] },
+  },
+  noArg('creator_programme.hold', { program_id: CPG, earning_id: CEARN, params: { reason_code: 'other' } }, 'days'),
+  noArg('creator_programme.hold', { program_id: CPG, earning_id: CEARN, params: { days: 30 } }, 'reason_code'),
+  {
+    id: 'creator_programme.reverse',
+    description: 'reverse posts the reason code and the note',
+    responses: [ok(earningWire({ status: 'reversed', reason_code: 'refunded' }))],
+    steps: [{ call: 'creator_programme.reverse', args: { program_id: CPG, earning_id: CEARN, params: { reason_code: 'refunded', note: 'Order refunded' } }, expect: { result: { status: 'reversed', reason_code: 'refunded' } } }],
+    expect: { requests: [{ method: 'POST', path: `${CEP}/reverse`, json: { reason_code: 'refunded', note: 'Order refunded' } }] },
+  },
+  {
+    id: 'creator_programme.reverse.settled',
+    description: 'Reversing after paid or given is a ConflictError (settled_use_adjustment)',
+    client: { max_retries: 0 },
+    responses: [err(409, 'conflict', 'settled_use_adjustment', 'This reward was already given. Add an adjustment note to the next statement instead.')],
+    steps: [{ call: 'creator_programme.reverse', args: { program_id: CPG, earning_id: CEARN, params: { reason_code: 'refunded' } }, expect: { error: { class: 'ConflictError', code: 'settled_use_adjustment', http_status: 409 } } }],
+    expect: { requests: [{ method: 'POST', path: `${CEP}/reverse`, json: { reason_code: 'refunded' } }] },
+  },
+  noArg('creator_programme.reverse', { program_id: CPG, earning_id: CEARN, params: { reason_code: '' } }, 'reason_code'),
+  {
+    id: 'creator_programme.mark_delivered',
+    description: 'mark_delivered posts the reference and gives the earning as delivered',
+    responses: [ok(earningWire({ status: 'applied', delivery_status: 'delivered', delivery_reference: 'GRANT-991', applied_at: '2027-01-02T09:05:00Z' }))],
+    steps: [{ call: 'creator_programme.mark_delivered', args: { program_id: CPG, earning_id: CEARN, params: { reference: 'GRANT-991' } }, expect: { result: { status: 'applied', delivery_status: 'delivered', delivery_reference: 'GRANT-991' } } }],
+    expect: { requests: [{ method: 'POST', path: `${CEP}/delivered`, query: {}, json: { reference: 'GRANT-991' } }] },
+  },
+  {
+    id: 'creator_programme.mark_delivered.no_reference',
+    description: 'mark_delivered without a reference sends an empty JSON object',
+    responses: [ok(earningWire({ status: 'applied', delivery_status: 'delivered' }))],
+    steps: [{ call: 'creator_programme.mark_delivered', args: { program_id: CPG, earning_id: CEARN }, expect: { result: { delivery_status: 'delivered' } } }],
+    expect: { requests: [{ method: 'POST', path: `${CEP}/delivered`, json: {} }] },
+  },
+  noArg('creator_programme.mark_delivered', { program_id: CPG, earning_id: '' }, 'earning_id'),
+  {
+    id: 'creator_programme.mark_delivery_failed',
+    description: 'mark_delivery_failed posts the reason and the note',
+    responses: [ok(earningWire({ status: 'approved', delivery_status: 'failed', delivery_fail_reason: 'user_not_found' }))],
+    steps: [{ call: 'creator_programme.mark_delivery_failed', args: { program_id: CPG, earning_id: CEARN, params: { reason: 'user_not_found', note: 'No account for this creator' } }, expect: { result: { delivery_status: 'failed', delivery_fail_reason: 'user_not_found' } } }],
+    expect: { requests: [{ method: 'POST', path: `${CEP}/delivery-failed`, json: { reason: 'user_not_found', note: 'No account for this creator' } }], logs_exclude: ['No account for this creator'] },
+  },
+  noArg('creator_programme.mark_delivery_failed', { program_id: CPG, earning_id: CEARN, params: {} }, 'reason'),
+  { ...simple('creator_programme.retry_delivery', 'POST', `${CEP}/retry-delivery`, ok(earningWire({ status: 'approved', delivery_status: 'requested' })), { program_id: CPG, earning_id: CEARN }, { delivery_status: 'requested' }, { no_body: true }) },
+  noArg('creator_programme.retry_delivery', { program_id: CPG, earning_id: '' }, 'earning_id'),
+  {
+    id: 'creator_programme.mark_given',
+    description: 'mark_given posts the reference (a reward given by hand)',
+    responses: [ok(earningWire({ status: 'applied', delivery: 'manual', delivery_reference: 'HAND-12' }))],
+    steps: [{ call: 'creator_programme.mark_given', args: { program_id: CPG, earning_id: CEARN, params: { reference: 'HAND-12' } }, expect: { result: { status: 'applied', delivery: 'manual' } } }],
+    expect: { requests: [{ method: 'POST', path: `${CEP}/mark-given`, json: { reference: 'HAND-12' } }] },
+  },
+  {
+    id: 'creator_programme.mark_given.no_reference',
+    description: 'mark_given without a reference sends an empty JSON object',
+    responses: [ok(earningWire({ status: 'applied' }))],
+    steps: [{ call: 'creator_programme.mark_given', args: { program_id: CPG, earning_id: CEARN, params: {} }, expect: { result: { status: 'applied' } } }],
+    expect: { requests: [{ method: 'POST', path: `${CEP}/mark-given`, json: {} }] },
+  },
+  {
+    id: 'creator_programme.link_user',
+    description: 'link_user puts the external user ID and the person ID; the user ID is never logged',
+    responses: [ok(linkWire())],
+    steps: [{ call: 'creator_programme.link_user', args: { program_id: CPG, partner_id: CPRT, params: { external_user_id: CUSER, person_id: PERSON } }, expect: { result: { object: 'partner_user_link', partner_id: CPRT, linked: true, external_user_id: CUSER, person_id: PERSON } } }],
+    expect: { requests: [{ method: 'PUT', path: `${CBASE}/partners/${CPRT}/external-user`, query: {}, json: { external_user_id: CUSER, person_id: PERSON } }], logs_exclude: [CUSER] },
+  },
+  {
+    id: 'creator_programme.link_user.id_only',
+    description: 'link_user without a person ID sends the external user ID only',
+    responses: [ok(linkWire({ person_id: null }))],
+    steps: [{ call: 'creator_programme.link_user', args: { program_id: CPG, partner_id: CPRT, params: { external_user_id: CUSER } }, expect: { result: { linked: true, person_id: null } } }],
+    expect: { requests: [{ method: 'PUT', path: `${CBASE}/partners/${CPRT}/external-user`, json: { external_user_id: CUSER } }], logs_exclude: [CUSER] },
+  },
+  noArg('creator_programme.link_user', { program_id: CPG, partner_id: CPRT, params: { external_user_id: '' } }, 'external_user_id'),
+  noArg('creator_programme.link_user', { program_id: CPG, partner_id: '', params: { external_user_id: CUSER } }, 'partner_id'),
+  simple('creator_programme.unlink_user', 'DELETE', `${CBASE}/partners/${CPRT}/external-user`, ok(linkWire({ linked: false, external_user_id: null, person_id: null, linked_at: null })), { program_id: CPG, partner_id: CPRT }, { object: 'partner_user_link', linked: false, external_user_id: null }),
+  noArg('creator_programme.unlink_user', { program_id: CPG, partner_id: '' }, 'partner_id'),
+  {
+    id: 'creator_programme.add_statement_adjustment',
+    description: 'add_statement_adjustment posts the text and the signed amount under the statement month; the text is never logged',
+    responses: [ok(adjWire, 201)],
+    steps: [{ call: 'creator_programme.add_statement_adjustment', args: { program_id: CPG, partner_id: CPRT, params: { month: '2026-12', text: adjWire.text, amount_minor: -500000 } }, expect: { result: { object: 'partner_statement_adjustment', id: adjWire.id, month: '2026-12', amount_minor: -500000 } } }],
+    expect: { requests: [{ method: 'POST', path: `${CBASE}/statements/2026-12/partners/${CPRT}/adjustments`, query: {}, json: { text: adjWire.text, amount_minor: -500000 } }], logs_exclude: [adjWire.text] },
+  },
+  {
+    id: 'creator_programme.add_statement_adjustment.text_only',
+    description: 'add_statement_adjustment without an amount sends the text only',
+    responses: [ok({ ...adjWire, amount_minor: null }, 201)],
+    steps: [{ call: 'creator_programme.add_statement_adjustment', args: { program_id: CPG, partner_id: CPRT, params: { month: '2026-12', text: 'Premium month given on 3 January.' } }, expect: { result: { amount_minor: null } } }],
+    expect: { requests: [{ method: 'POST', path: `${CBASE}/statements/2026-12/partners/${CPRT}/adjustments`, json: { text: 'Premium month given on 3 January.' } }] },
+  },
+  noArg('creator_programme.add_statement_adjustment', { program_id: CPG, partner_id: CPRT, params: { month: '', text: 'x' } }, 'month'),
+  noArg('creator_programme.add_statement_adjustment', { program_id: CPG, partner_id: CPRT, params: { month: '2026-12', text: '' } }, 'text'),
+  { ...simple('creator_programme.create_test_reward', 'POST', `${CBASE}/test-reward`, ok(earningWire({ livemode: false, status: 'earned' }), 201), { program_id: CPG }, { id: CEARN, livemode: false, reward_type: 'in_app' }, { no_body: true }) },
+  {
+    id: 'creator_programme.create_test_reward.live_key',
+    description: 'The test reward call with a live key is refused by the API: a PermissionError (live_mode_required)',
+    client: { max_retries: 0 },
+    responses: [err(403, 'permission', 'live_mode_required', 'Use a test key to make a test reward.')],
+    steps: [{ call: 'creator_programme.create_test_reward', args: { program_id: CPG }, expect: { error: { class: 'PermissionError', code: 'live_mode_required', http_status: 403 } } }],
+    expect: { requests: [{ method: 'POST', path: `${CBASE}/test-reward` }] },
+  },
+  {
+    id: 'creator_programme.reason_codes',
+    description: 'RejectReason and DeliveryFailReason list the reason codes as plain strings',
+    steps: [{ call: 'creator_programme.reason_codes', args: {}, expect: { result: { reject: ['duplicate_customer', 'refunded', 'account_closed', 'terms_broken', 'not_eligible', 'other'], delivery_failed: ['user_not_found', 'account_closed', 'not_eligible', 'other'] } } }],
+    expect: { requests: [] },
+  },
 ]);
 
 const problems = [];

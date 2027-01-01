@@ -52,6 +52,7 @@ Contents:
 41. [Provider connectors: `clikgate.connectors`](#41-provider-connectors-clikgateconnectors)
 42. [Rich push from your own server](#42-rich-push-from-your-own-server)
 43. [Custom referral codes: `clikgate.referral_codes`](#43-custom-referral-codes-clikgatereferral_codes)
+44. [Creator programme decisions and rewards: `clikgate.creator_programme`](#44-creator-programme-decisions-and-rewards-clikgatecreator_programme)
 
 ---
 
@@ -251,6 +252,9 @@ ClikgateError
   | `code_or_generate`, `invalid_owner`, `invalid_validity`, `invalid_platforms`, `invalid_countries`, `invalid_update` | 422 → `InvalidRequestError` | — | a custom referral code request the API refuses (section 43) |
   | `owner_code_limit`, `code_locked`, `partner_in_other_program`, `program_code_read_only` | 409 → `ConflictError` | — | custom referral code limits and locks (section 43) |
   | `daily_code_limit` | 429 → `RateLimitError` | — | the organisation made the most new custom referral codes for one day (section 43) |
+  | `creator_rewards_automation_unavailable` | 403 → `PermissionError` | — | creator rewards automation is not turned on for the organisation (section 44) |
+  | `live_mode_required` | 403 → `PermissionError` | — | a test key on a creator programme write other than a test reward (section 44) |
+  | `invalid_status`, `hold_limit_reached`, `settled_use_adjustment` | 409 → `ConflictError` | — | a decision the earning's state doesn't allow; more than 90 extra hold days; reversing after paid or given (section 44) |
   | `program_paused`, `program_archived` | 409 → `ConflictError` | — | a paused or archived referral programme takes no new referrers (section 28) |
   | `no_destination` | 409 → `ConflictError` | — | the organisation has neither a website nor an app, so a referral link has nowhere to send people (section 28) |
   | `default_program` | 409 → `ConflictError` (param `id`) | — | the organisation's default programme, or an app's default, can't be archived (section 28) |
@@ -1519,6 +1523,7 @@ working). It gains typed accessors that read `data.object`:
 | `as_uninstall_check_request()` | `installation.uninstall_check_requested` | `UninstallCheckRequest` (section 37.3) |
 | `as_push_credential()` | `app.push_credentials_invalid` | `PushCredential` (section 39.3) |
 | `as_send_request_failure()` | `send_request.failed` | `SendRequestFailure` (section 40.7) |
+| `as_creator_reward()`, `as_creator_commission()`, `as_creator()`, `as_creator_milestone()` | `partner_reward.*`; `partner_earning.*`; `partner.*`; `partner_milestone.*` | `CreatorReward`, `CreatorCommission`, `Creator`, `CreatorMilestone` (section 44.3) |
 
 - **Matching** is by the type's family prefix (`referral.`, `referrer.`, `goal.`, `install.`, `payment.`,
   `conversion.`), so a newer type in a family (one this SDK release doesn't list) still gives the object. `app.reengaged`
@@ -1561,7 +1566,7 @@ upper-cased with `.` and `_` as word breaks (`link.stats.hourly` → `LINK_STATS
 itself stays a plain string (PHP `$event->type`, Python `event.type` and `event["type"]`), so an event type added later
 is never an error.
 
-The list (112 types; `build-cases.mjs` fails when it differs from the `webhooks` of the vendored public OpenAPI): `ab_test.likely_winner`, `alert.resolved`, `alert.triggered`, `app.push_credentials_invalid`,
+The list (121 types: the 112 webhooks of the vendored public OpenAPI, where `build-cases.mjs` fails on any difference, plus the nine creator rewards automation types of section 44.3, which it checks are not yet published there): `ab_test.likely_winner`, `alert.resolved`, `alert.triggered`, `app.push_credentials_invalid`,
 `app.reengaged`, `app_banner.paused`, `app_banner.published`, `campaign.paused`, `campaign.resumed`,
 `challenge.cancelled`, `challenge.ended`, `challenge.finalized`, `challenge.scheduled`, `challenge.started`,
 `click.created`, `code.redeemed`, `conversion.attributed`, `conversion.reversed`, `conversion.unattributed`,
@@ -1572,9 +1577,11 @@ The list (112 types; `build-cases.mjs` fails when it differs from the `webhooks`
 `leaderboard.period_closed`, `leaderboard.period_finalized`, `leaderboard.rank_changed`, `leaderboard.target_reached`,
 `leaderboard.target_revoked`, `link.archived`, `link.created`, `link.destination_changed`, `link.expired`,
 `link.flagged`, `link.paused`, `link.resumed`, `link.stats.hourly`, `link.updated`, `organization.deleted`,
-`organization.feature_changed`, `organization.feature_data_purged`, `partner.approved`, `partner_earning.approved`,
-`partner_payout.paid`, `partner_reward.applied`, `partner_reward.approved`, `partner_reward.removed`,
-`partner_reward.reversed`, `payment.not_confirmed`, `payment.refunded`, `payment.rejected`, `payment.verified`,
+`organization.feature_changed`, `organization.feature_data_purged`, `partner.approved`, `partner.user_linked`,
+`partner.user_unlinked`, `partner_earning.approved`, `partner_earning.decision_needed`, `partner_earning.hold_extended`,
+`partner_earning.rejected`, `partner_milestone.reached`, `partner_payout.paid`, `partner_reward.applied`,
+`partner_reward.approved`, `partner_reward.delivery_failed`, `partner_reward.delivery_overdue`,
+`partner_reward.delivery_requested`, `partner_reward.removed`, `partner_reward.reversed`, `payment.not_confirmed`, `payment.refunded`, `payment.rejected`, `payment.verified`,
 `person.device_changed`, `privacy.request_completed`, `receipt.issued`, `referral.already_referred`, `referral.created`, `referral.disqualified`,
 `referral.holding`, `referral.qualified`, `referral.referee_uninstalled`, `referral.rejected`,
 `referral.step_completed`, `referrer.blocked`, `referrer.created`, `referrer.quality_changed`, `referrer.unblocked`,
@@ -1590,7 +1597,7 @@ Suite `webhook_events`:
 
 | `call` | `args` | Canonical result |
 |---|---|---|
-| `webhooks.typed` | the `webhooks.verify` args + `as` (`referral` \| `referrer` \| `goal_event` \| `install` \| `payment` \| `conversion` \| `device_change` \| `already_referred` \| `customer_status_change` \| `segment_membership` \| `flow_entry` \| `flow_conversion` \| `flow_step_failure` \| `flow_action` \| `uninstall_check_request` \| `push_credential` \| `send_request_failure`) | the typed object as wire JSON (with `amount`), or `null` on a mismatch |
+| `webhooks.typed` | the `webhooks.verify` args + `as` (`referral` \| `referrer` \| `goal_event` \| `install` \| `payment` \| `conversion` \| `device_change` \| `already_referred` \| `customer_status_change` \| `segment_membership` \| `flow_entry` \| `flow_conversion` \| `flow_step_failure` \| `flow_action` \| `uninstall_check_request` \| `push_credential` \| `send_request_failure` \| `creator_reward` \| `creator_commission` \| `creator` \| `creator_milestone`) | the typed object as wire JSON (with `amount`), or `null` on a mismatch |
 | `webhooks.event_types` | — | `{"value": [every EventType wire string, sorted]}` |
 
 ## 30. Privacy requests: `clikgate.privacy`
@@ -3627,3 +3634,189 @@ Suite `referral_codes`:
 | `referral_codes.update` | `code_id`, `params` (the update fields; a `null` value is sent as `null`) | the code |
 | `referral_codes.check` | `code` | the check |
 | `referral_codes.suggest` | — | the suggestion |
+
+## 44. Creator programme decisions and rewards: `clikgate.creator_programme`
+
+A business with a creator programme can let its own server take part: read the creators and what they earned,
+**approve, reject or hold** an earning when the programme's decision mode is "Business decides", **confirm an in-app
+reward** it has given (or say it couldn't), **link a creator to a user** of its own app, and add an **adjustment note**
+to a creator's next statement. Clikgate records; the business gives: nothing here moves money, issues credit or holds
+value.
+
+Wire names stay as the API's (`/v1/partner-programs`, `partner_id`, `partner_earning`). The SDK calls the resource
+`creator_programme` and its objects `Creator…`, as the dashboard and the docs do.
+
+**Who may call.** The reads need API scope `partners`. The decision, delivery, link and adjustment writes need
+`partners` **and** `partners:decide`. Every call except `list_earnings`, `list_creators`, `get_creator` and
+`add_creator` needs creator rewards automation turned on for the organisation, else
+`403 creator_rewards_automation_unavailable` (a `PermissionError`). Creator programme writes take live keys only
+(`403 live_mode_required`), except that a test key may act on the test rewards `create_test_reward` makes.
+
+### 44.1 Methods
+
+Base path `/v1/partner-programs/{program_id}`:
+
+| Canonical | HTTP | Returns |
+|---|---|---|
+| `creator_programme.list_earnings(program_id, {status?, partner_id?, reward_type?, limit?})` | `GET /earnings` | an auto-paging iterator of `CreatorEarning` (section 11 pagination: `starting_after = next_cursor`) |
+| `creator_programme.list_earnings_page(program_id, same, plus starting_after?, ending_before?)` | `GET /earnings` | one page, `CreatorEarningPage` |
+| `creator_programme.list_creators(program_id, {status?, search?, group_id?, limit?})` | `GET /partners` | an auto-paging iterator of `Creator` |
+| `creator_programme.list_creators_page(program_id, same, plus starting_after?, ending_before?)` | `GET /partners` | one page, `CreatorPage` |
+| `creator_programme.get_creator(program_id, partner_id)` | `GET /partners/{partner_id}` | `Creator` |
+| `creator_programme.add_creator(program_id, {display_name, email, handles?, code?, send_invitation?, group_id?, external_user_id?})` | `POST /partners` | `Creator` (`201`) |
+| `creator_programme.approve(program_id, earning_id)` | `POST /earnings/{earning_id}/approve` (no body) | `CreatorEarning` |
+| `creator_programme.reject(program_id, earning_id, {reason_code, note?})` | `POST /earnings/{earning_id}/reject` | `CreatorEarning` |
+| `creator_programme.hold(program_id, earning_id, {days, reason_code, note?})` | `POST /earnings/{earning_id}/hold` | `CreatorEarning` |
+| `creator_programme.reverse(program_id, earning_id, {reason_code, note?})` | `POST /earnings/{earning_id}/reverse` | `CreatorEarning` |
+| `creator_programme.mark_delivered(program_id, earning_id, {reference?})` | `POST /earnings/{earning_id}/delivered` (body `{}` without a reference) | `CreatorEarning` |
+| `creator_programme.mark_delivery_failed(program_id, earning_id, {reason, note?})` | `POST /earnings/{earning_id}/delivery-failed` | `CreatorEarning` |
+| `creator_programme.retry_delivery(program_id, earning_id)` | `POST /earnings/{earning_id}/retry-delivery` (no body) | `CreatorEarning` |
+| `creator_programme.mark_given(program_id, earning_id, {reference?})` | `POST /earnings/{earning_id}/mark-given` (body `{}` without a reference) | `CreatorEarning` |
+| `creator_programme.link_user(program_id, partner_id, {external_user_id, person_id?})` | `PUT /partners/{partner_id}/external-user` | `CreatorUserLink` |
+| `creator_programme.unlink_user(program_id, partner_id)` | `DELETE /partners/{partner_id}/external-user` | `CreatorUserLink` (`linked: false`) |
+| `creator_programme.add_statement_adjustment(program_id, partner_id, {month, text, amount_minor?})` | `POST /statements/{month}/partners/{partner_id}/adjustments` `{text, amount_minor?}` | `CreatorStatementAdjustment` (`201`) |
+| `creator_programme.create_test_reward(program_id)` | `POST /test-reward` (no body; test keys only) | `CreatorEarning` (`201`, `livemode: false`) |
+
+| Language | Example |
+|---|---|
+| Node | `await clikgate.creatorProgramme.reject(programId, earningId, { reasonCode: 'not_eligible', note: 'KYC not passed' })` |
+| Python | `clikgate.creator_programme.reject(program_id, earning_id, reason_code="not_eligible", note="KYC not passed")` (also async) |
+| PHP | `$clikgate->creatorProgramme->reject($programId, $earningId, ['reasonCode' => 'not_eligible', 'note' => 'KYC not passed'])` |
+| Laravel | `Clikgate::creatorProgramme()->reject($programId, $earningId, [...])` |
+| Java | `clikgate.creatorProgramme().reject(programId, earningId, RejectEarningParams.builder().reasonCode("not_eligible").note("KYC not passed").build())` |
+| .NET | `await clikgate.CreatorProgramme.RejectAsync(programId, earningId, new RejectEarningParams { ReasonCode = "not_eligible", Note = "KYC not passed" })` |
+| Go | `client.CreatorProgramme.Reject(ctx, programID, earningID, clikgate.CreatorRejectParams{ReasonCode: "not_eligible", Note: "KYC not passed"})` |
+
+- **Statuses.** `list_earnings` `status` takes the earning statuses (`on_hold`, `earned`, `needs_decision`,
+  `approved`, `paid`, `applied`, `removed`, `reversed`) and the work lists `awaiting_decision`, `waiting_for_link`,
+  `delivery_failed` and `delivery_overdue`. `reward_type` is `money`, `credit`, `gift` or `in_app`. The SDK sends
+  them as given and checks none; newer values pass through. `list_creators` `status` is `invited`, `applied`,
+  `active`, `paused` or `removed`.
+- **Reason codes** (`reject`, `hold`, `reverse`): `duplicate_customer`, `refunded`, `account_closed`, `terms_broken`,
+  `not_eligible`, `other`. The `note` is up to 300 characters and stays with the business: creators never see it.
+  **Delivery failure reasons** (`mark_delivery_failed`): `user_not_found`, `account_closed`, `not_eligible`, `other`.
+  Each SDK offers both lists as plain string constants (as `EventType`, section 29.1): Node `RejectReason.NotEligible`
+  / `DeliveryFailReason.UserNotFound`, Python `RejectReason.NOT_ELIGIBLE` (a `str` enum), PHP
+  `RejectReason::NotEligible`, Java and .NET `RejectReason.NOT_ELIGIBLE`, Go `clikgate.RejectReasonNotEligible` /
+  `clikgate.DeliveryFailReasonUserNotFound` (untyped string constants). The parameters stay plain strings, so a code
+  added later is never an SDK error.
+- **`hold`** pushes the end of the hold back by `days` (1 to 90; an integer). An earning can be held at most 90 extra
+  days in all (`409 hold_limit_reached`).
+- **Clikgate's own checks come first.** An earning Clikgate flagged (`needs_decision`) or already removed, reversed,
+  paid or given can't be approved or rejected here (`409 invalid_status`). After an earning is marked paid or its
+  reward given, `reverse` is `409 settled_use_adjustment`: add an adjustment note instead.
+- **Delivery.** An in-app reward the server should give arrives as `partner_reward.delivery_requested` (section
+  44.3). `mark_delivered` confirms it (idempotent: a second call answers `200` with the same earning);
+  `mark_delivery_failed` says why it couldn't; `retry_delivery` asks Clikgate to send the same request again, with
+  the same `idempotency_key`; `mark_given` records a reward the business gave by hand. `reference` is up to 100
+  characters (your own voucher or grant ID).
+- **Linking** a creator to a user of the business's app: `external_user_id` is the business's own user ID (1 to 128
+  characters), never an email or phone number. `person_id` (`per_…`, optional) ties it to a person Clikgate knows. One
+  link per creator: `link_user` replaces it. Without a link, the delivery webhook carries the creator's ID, code,
+  name and email so the server can match the creator itself.
+- **Adjustment notes** (`add_statement_adjustment`): `month` is the statement month (`YYYY-MM`) the note is about;
+  `text` is up to 300 characters; `amount_minor` (optional, signed, minor units of the programme currency) is shown
+  on the statement only: nothing is collected or paid.
+- **`add_creator`** takes the creator's name, email, handles, code and group, plus `external_user_id`, which links
+  the user as it adds the creator.
+  `send_invitation` defaults to true on the API.
+- **Other refusals** (section 5): `404 not_found` (programme, creator or earning not in this organisation and mode),
+  `403 live_mode_required`, `422` for a value the API can't take (`invalid_reason_code`, `invalid_days`, …).
+- **Local checks** (`InvalidRequestError` `invalid_argument`, `http_status` null, nothing sent): an empty
+  `program_id`, `earning_id` or `partner_id` (that param); `reject`, `hold` or `reverse` without a `reason_code`
+  (param `reason_code`); `hold` without `days` (param `days`); `mark_delivery_failed` without a `reason` (param
+  `reason`); `link_user` with an empty `external_user_id` (param `external_user_id`); `add_statement_adjustment` with
+  an empty `month` (param `month`) or `text` (param `text`).
+- **Never logged:** external user IDs, customer IDs, emails, notes and adjustment texts.
+- **Java and .NET parameter types:** `ListCreatorEarningsParams`, `ListCreatorsParams` (also for the `_page` calls,
+  with `startingAfter` / `endingBefore`), `AddCreatorParams`, `RejectEarningParams`, `HoldEarningParams`,
+  `ReverseEarningParams`, `MarkDeliveredParams`, `MarkDeliveryFailedParams`, `LinkCreatorUserParams`,
+  `AddStatementAdjustmentParams`. Go: `CreatorEarningListParams`, `CreatorListParams`, `CreatorAddParams`,
+  `CreatorRejectParams`, `CreatorHoldParams`, `CreatorReverseParams`, `CreatorDeliveredParams`,
+  `CreatorDeliveryFailedParams`, `CreatorLinkUserParams`, `CreatorAdjustmentParams`. PHP and Node take a map with
+  camelCase keys, Python keyword arguments with the canonical names.
+
+### 44.2 Models
+
+**`CreatorEarning`** (`object: "partner_earning"`): `id`, `program_id`, `partner_id`, `kind` (`rule`, `bonus`,
+`deduction`, `clawback`, `milestone`, …), `status`, `reward_type` (`money`, `credit`, `gift`, `in_app`),
+`amount_minor`, `currency`, `reward_label`, `reward_key`, `quantity`, `value_minor` (the value the business entered,
+for reports only), `gift_name`, `goal_key`, `goal_event_id`, `link_id`, `reason_code`, `decision_note`, `hold_until`,
+`hold_extended_days`, `decision_due_at`, `delivery` (`server` \| `manual`), `delivery_status` (`requested` \|
+`delivered` \| `failed` \| `overdue`, null for money and gifts), `delivery_requested_at`, `delivery_reference`,
+`delivery_fail_reason`, `delivery_overdue_at`, `milestone_id`, `counted_at`, `approved_at`, `paid_at`, `applied_at`,
+`created_at`, `livemode`. Every other field the API sends is kept (section 28).
+
+**`Creator`** (`object: "partner"`): `id`, `program_id`, `group_id`, `status`, `display_name`, `email`, `handle`,
+`external_ref` (the business's accounting reference, not the linked user), `code`, `link_url`, `external_user_id`
+(the linked user, or null), `joined_at`, `created_at`, `livemode`. Other fields are kept.
+
+**`CreatorUserLink`** (`object: "partner_user_link"`): `partner_id`, `program_id`, `linked`, `external_user_id`,
+`person_id`, `linked_at`, `livemode`.
+
+**`CreatorStatementAdjustment`** (`object: "partner_statement_adjustment"`): `id` (`psa_…`), `program_id`,
+`partner_id`, `month`, `text`, `amount_minor`, `currency`, `created_at`, `livemode`.
+
+**`CreatorEarningPage`**, **`CreatorPage`** (`object: "list"`): `data`, `has_more`, `next_cursor`.
+
+Amounts stay in minor units as on the wire. `status` and the other enumerations stay plain strings.
+
+### 44.3 Webhook events
+
+| Event | `data.object` | Accessor (section 29) |
+|---|---|---|
+| `partner_earning.decision_needed`, `partner_earning.hold_extended`, `partner_earning.rejected` (and every `partner_earning.*`) | `partner_commission` | `as_creator_commission()` → **`CreatorCommission`** |
+| `partner_reward.delivery_requested`, `partner_reward.delivery_failed`, `partner_reward.delivery_overdue`, and the earlier `partner_reward.approved`, `.applied` (= delivered), `.removed`, `.reversed` | `partner_reward` | `as_creator_reward()` → **`CreatorReward`** |
+| `partner.user_linked`, `partner.user_unlinked` (and every `partner.*`) | `partner` | `as_creator()` → **`Creator`** (the fields the event carries) |
+| `partner_milestone.reached` (every `partner_milestone.*`) | `partner_milestone_award` | `as_creator_milestone()` → **`CreatorMilestone`** |
+
+- **`CreatorReward`** (`object: "partner_reward"`): `earning_id`, `idempotency_key` (the same on every retry and
+  `retry_delivery` of one delivery request: store it and give the reward once), `program_id`, `partner_id`,
+  `partner_reference`, `reward_type`, `reward_label`, `reward_key`, `quantity`, `value_minor`, `amount_minor`,
+  `currency`, `gift_name`, `status`, `reason_code`, `trigger`, `goal_key`, `goal_event_id`, `external_user_id` (the
+  linked user, or null), `partner` (only when no user is linked: **`CreatorContact`** `id`, `code`, `display_name`,
+  `email`; else null), `action` (**`CreatorAction`**: `kind` (`order` \| `goal` \| `install`), `order_id`,
+  `amount_minor`, `goal_key`, `goal_event_id`, `install_id`), `customer_id` (the business's customer ID when it sent
+  one, else null), `checks` (**`CreatorChecks`**: `result` (`passed` \| `flagged`), `category`), `counted_at`,
+  `hold_until`, `decision_due_at`, `delivery_status`, `livemode`.
+- **`CreatorCommission`** (`object: "partner_commission"`): `id` (the earning ID), `program_id`, `partner_id`,
+  `partner_reference`, `partner_display_name`, `kind`, `amount_minor`, `currency`, `status`, `reason_code`,
+  `decision_note`, `goal_key`, `link_id`, `counted_at`, `hold_until`, `decision_due_at`, `approved_at`, `paid_at`,
+  `order` (`platform_order_id`, `amount_minor`, `currency`, or null), plus the `CreatorReward` fields
+  `reward_type`, `reward_label`, `reward_key`, `quantity`, `value_minor`, `external_user_id`, `partner`, `action`,
+  `customer_id`, `checks` when the event carries them.
+- **`CreatorMilestone`** (`object: "partner_milestone_award"`): `id` (`pma_…`), `milestone_id` (`pml_…`),
+  `program_id`, `partner_id`, `count`, `earning_id` (the reward's earning), `reached_at`, `livemode`.
+- **Matching** is by family prefix (`partner_earning.`, `partner_reward.`, `partner.`, `partner_milestone.`), as
+  section 29 says; `partner.` never matches `partner_reward.*` or `partner_earning.*`. A mismatch gives null.
+- **Names:** Node `event.asCreatorReward()`, Python `event.as_creator_reward()`, PHP `$event->asCreatorReward()`,
+  Java `event.asCreatorReward()`, .NET `event.AsCreatorReward()`, Go `event.AsCreatorReward()` (`(*CreatorReward,
+  bool)`). The same for the other three.
+- The nine new event types are in `EventType` (section 29.1). They are sent only while creator rewards automation is
+  on for the organisation, and the public OpenAPI lists them once they are published for everyone, so
+  `build-cases.mjs` holds them in its own list until then.
+
+### 44.4 Conformance
+
+Suite `creator_programme`:
+
+| Call | Args | Result |
+|---|---|---|
+| `creator_programme.list_earnings` | `program_id`, `params?` (`status`, `partner_id`, `reward_type`, `limit`), `max_items?` | `{"items": [earning, …]}` |
+| `creator_programme.list_earnings_page` | `program_id`, `params?` (the same plus `starting_after`, `ending_before`) | the page |
+| `creator_programme.list_creators` | `program_id`, `params?` (`status`, `search`, `group_id`, `limit`), `max_items?` | `{"items": [creator, …]}` |
+| `creator_programme.list_creators_page` | `program_id`, `params?` (the same plus `starting_after`, `ending_before`) | the page |
+| `creator_programme.get_creator` | `program_id`, `partner_id` | the creator |
+| `creator_programme.add_creator` | `program_id`, `params` (`display_name`, `email`, `handles?`, `code?`, `send_invitation?`, `group_id?`, `external_user_id?`) | the creator |
+| `creator_programme.approve`, `creator_programme.retry_delivery` | `program_id`, `earning_id` | the earning |
+| `creator_programme.reject`, `creator_programme.reverse` | `program_id`, `earning_id`, `params` (`reason_code`, `note?`) | the earning |
+| `creator_programme.hold` | `program_id`, `earning_id`, `params` (`days`, `reason_code`, `note?`) | the earning |
+| `creator_programme.mark_delivered`, `creator_programme.mark_given` | `program_id`, `earning_id`, `params?` (`reference?`) | the earning |
+| `creator_programme.mark_delivery_failed` | `program_id`, `earning_id`, `params` (`reason`, `note?`) | the earning |
+| `creator_programme.link_user` | `program_id`, `partner_id`, `params` (`external_user_id`, `person_id?`) | the link |
+| `creator_programme.unlink_user` | `program_id`, `partner_id` | the link |
+| `creator_programme.add_statement_adjustment` | `program_id`, `partner_id`, `params` (`month`, `text`, `amount_minor?`) | the adjustment |
+| `creator_programme.create_test_reward` | `program_id` | the earning |
+| `creator_programme.reason_codes` | — | `{"reject": [RejectReason values], "delivery_failed": [DeliveryFailReason values]}` (in the order of 44.1) |
+
+Suite `webhook_events` gains `as` values `creator_reward`, `creator_commission`, `creator` and `creator_milestone`.
