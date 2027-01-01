@@ -7,16 +7,16 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## [2.9.0] - 2027-01-01
 
-### Custom referral codes
+### Added
 
-- **Added:** `clikgate.referral_codes` (`ReferralCodes`, `AsyncReferralCodes`): `create`, `list` (every page, lazily), `list_page`, `get`, `update`, `disable`, `enable`, `check` and `suggest`. Make a code by hand for one of your customers (by your customer ID, sent as `customer_user_id`), a referrer, a partner or a campaign, with its own short link and QR code, optional dates, a use limit, platforms, countries and a label. `update` sends only the arguments given, and `None` clears `valid_from`, `valid_until`, `max_uses` or `label`.
-- **Added:** the typed models `ReferralCode`, `ReferralCodeOwnerInfo`, `ReferralCodeCreator`, `ReferralCodeStats`, `ReferralCodeRevenue`, `ReferralCodePage`, `ReferralCodeCheck`, `ReferralCodeSuggestion`, and `ReferralCodeOwner` for the owner you pass.
-- **Added:** empty code IDs, a missing owner, an empty owner customer ID and an empty code for `check` are refused before anything is sent (`invalid_argument`). The SDK never logs customer IDs or owner display names.
+- Add `clikgate.referral_codes` (sync and async) to create, list, get, update, disable, enable, check and suggest custom referral codes. A code can belong to one of your customers (by your customer ID), a referrer, a partner or a campaign.
+- `update` sends only the arguments you pass; `None` clears `valid_from`, `valid_until`, `max_uses` or `label`.
+- Add typed models for referral codes. Empty IDs or owners are rejected before a request is sent, and customer IDs and owner names are never logged.
+- Add `message.push.rich` and `clikgate.rich_push_data(message)` for sending rich pushes from your own server.
 
-### Rich push from your own server
+### Changed
 
-- **Added:** `message.push.rich` (`RichPush`): the rich push design of a push your server sends, with the values your server filled for it; `None` for a plain push. `clikgate.rich_push_data(message)` gives the add-on's data fields, the APNs keys and the collapse ID for a send function of your own.
-- **Changed:** the `fcm` and `apns` connectors send a rich push when `message.push.rich` is set: an Android data message when every Android device of the person can draw it (else the plain alert), and an alert with the add-on's keys on an iPhone, with the push's group as the APNs collapse ID. A plain push is sent exactly as before.
+- The `fcm` and `apns` connectors send a rich push when `message.push.rich` is set, and fall back to the plain alert on Android devices that can't show it. Plain pushes are unchanged.
 
 ## [2.8.0] - 2026-12-29
 

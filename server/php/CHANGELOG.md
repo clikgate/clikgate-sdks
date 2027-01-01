@@ -7,16 +7,16 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## [2.8.0] - 2027-01-01
 
-### Custom referral codes
+### Added
 
-- **Added:** `$clikgate->referralCodes`: `create()`, `list()` (a generator over every page), `listPage()`, `get()`, `update()`, `disable()`, `enable()`, `check()` and `suggest()`. The owner is a person by your customer ID (sent as `customer_user_id`), an existing referrer, a partner or a campaign; `update()` sends only the keys given, and `null` for `validFrom`, `validUntil`, `maxUses` or `label` clears it. Customer IDs and owner display names are never logged.
-- **Added:** typed models in `Clikgate\Model`: `ReferralCode`, `ReferralCodeOwnerInfo`, `ReferralCodeCreator`, `ReferralCodeStats`, `ReferralCodeRevenue`, `ReferralCodePage`, `ReferralCodeCheck` and `ReferralCodeSuggestion`.
-- **Changed:** an empty code ID, programme ID, owner, owner `customerId` or code to check is refused before anything is sent (`InvalidRequestException`, `invalid_argument`).
+- Add `$clikgate->referralCodes` to create, list, get, update, disable, enable, check and suggest custom referral codes, with typed models in `Clikgate\Model`. A code can belong to one of your customers (by your customer ID), a referrer, a partner or a campaign.
+- `update()` sends only the keys you pass; `null` clears `validFrom`, `validUntil`, `maxUses` or `label`. Customer IDs and owner names are never logged.
+- Add `$message->push->rich` and `RichPush::data($message)` for sending rich pushes from your own server.
 
-### Rich push from your own server
+### Changed
 
-- **Added:** `$message->push->rich` (`Clikgate\Messages\RichPush`): the rich push design of a push your server sends, with the values your server filled for it; null for a plain push. `RichPush::data($message)` gives the add-on's data fields, the APNs keys and the collapse ID (a `RichPushData`) for a send function of your own.
-- **Changed:** the `fcm` and `apns` connectors send a rich push when `$message->push->rich` is set: an Android data message when every Android device of the person can draw it (else the plain alert), and an alert with the add-on's keys on an iPhone, with the push's group as the APNs collapse ID. A plain push is sent exactly as before.
+- Empty IDs, owners or codes are rejected with `InvalidRequestException` before a request is sent.
+- The `fcm` and `apns` connectors send a rich push when `$message->push->rich` is set, and fall back to the plain alert on Android devices that can't show it. Plain pushes are unchanged.
 
 ## [2.7.0] - 2026-12-29
 

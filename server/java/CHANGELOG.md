@@ -7,49 +7,29 @@ All notable changes to these artifacts, which are released together. The format 
 
 ## [2.8.0] - 2027-01-01
 
-2.7.0 was not published to Maven Central: 2.8.0 is the first release with its changes (listed under 2.7.0 below) and adds rich push from your own server.
+### Added
 
-### Custom referral codes
+- Add `clikgate.referralCodes()` to create, list, get, update, disable, enable, check and suggest custom referral codes, with typed models. Customer IDs and display names are never logged.
+- Add `message.getPush().getRich()` and `RichPush.data(message)` for sending rich pushes from your own server.
+- Sign your organisation's delivery settings: daily, weekly and per-session limits, quiet screens and allowed web domains. Set the most your server will sign under `delivery` in the signing settings.
+- Sign a withdrawal notice when a message is ended or archived, so apps stop showing it for good. Cap them with `limits.withdrawals_per_hour` (60 by default).
+- In `approval` mode, sign renewals where only the end date changed without asking again. Set `approval.renew_unchanged: false` to turn this off.
+- Add `inAppMessages().fetchInAppMessageWithdrawal(messageId)` and `endInAppMessage` / `archiveInAppMessage` overloads that take `confirm_used_in_flows`. These need Clikgate API 1.10.0 or later.
+- Add `inbound()` methods to rotate an endpoint token and set or remove its signing secret.
+- Support `attestation` `{"require": true}` in `apps().updateSdkSettings`.
+- Add generated types for goal trust and link open source.
 
-- **Added:** `clikgate.referralCodes()`: `create(CreateReferralCodeParams)`, `list(ListReferralCodesParams)` (every page) and `listPage(…)` (`ReferralCodePage`), `get`, `update(id, UpdateReferralCodeParams)`, `disable`, `enable`, `check(code)` and `suggest()`. Codes you make by hand inside a referral programme, for a person by your customer ID, a partner or a campaign, each with its own short link, dates, use limit, platforms and countries.
-- **Added:** `ReferralCodeOwner.customer(customerId[, displayName])` (sent as `customer_user_id`), `referrer(id)`, `partner(id)`, `campaign(name)` and `campaignReferrer(id)`. Customer IDs and display names are never logged, and `toString()` leaves them out.
-- **Added:** `UpdateReferralCodeParams` sends only the fields you set; `validFrom(null)`, `validUntil(null)`, `maxUses(null)` and `label(null)` send null and clear them.
-- **Added:** typed models `ReferralCode`, `ReferralCodeOwnerInfo`, `ReferralCodeCreator`, `ReferralCodeStats`, `ReferralCodeRevenue` (minor units), `ReferralCodePage`, `ReferralCodeCheck` and `ReferralCodeSuggestion`. A code in use is `ConflictException` `code_taken`, with three free codes in `getRaw().get("suggestions")`.
+### Changed
 
-### Rich push from your own server
+- Show delivery settings on the review page the same way as messages.
+- Reject bad idempotency keys (must be 1 to 255 visible ASCII characters) and the IDs `.` and `..` before sending a request.
+- Keep the API key, identity secret and proxy password out of `toString()`.
+- Reject control characters in headers and cap responses at 32 MB in the built-in HTTP client.
+- Older signers answer the new signing requests as unknown. Messages are still signed, and the dashboard says the signer needs an update.
 
-- **Added:** `message.getPush().getRich()` (`RichPush`): the rich push design of a push your server sends, with the values your server filled for it; `null` for a plain push. `RichPush.data(message)` gives the add-on's data fields, the APNs keys and the collapse ID (a `RichPushData`) for your send function. A plain push is unchanged.
+### Fixed
 
-## [2.7.0] - 2026-12-29
-
-### Signing: delivery settings, ended messages and renewals
-
-- **Added:** your signer now signs your organisation's delivery settings: how many messages one person sees in a day, in a week and in one session, the screens where pop-ups stay quiet, and the web domains a message may open. An app that holds valid signed settings uses them whole, and nothing unsigned can replace or widen them. No code is needed: the signer answers the new request like any other.
-- **Added:** `delivery` in the signing settings (file or object) is the most your server signs for those settings, in every mode: `max_per_day` (1 to 50), `max_per_week` (1 to 200), `max_overlays_per_session` (1 to 5) and `allow_quiet_defaults_off` (false when left out). Settings above a ceiling are refused with `limit_too_high`; settings that turn the built-in quiet words off without `allow_quiet_defaults_off: true` are refused with `quiet_defaults_required`; settings that open every web domain while your rules list domains are refused with `domain_not_allowed`.
-- **Added:** your signer signs a withdrawal notice when a message is ended or archived, so an app that receives it refuses that message for good. It signs one only for a version it signed itself: the request carries that signed message as proof, and without it the answer is `withdrawal_not_proven`. `limits.withdrawals_per_hour` (60 when left out, 0 for no limit) is the most it signs in an hour; over it the answer is `rate_limited`. `approval.withdrawals: true` has a person see each one in `approval` mode.
-- **Added:** in `approval` mode, a renewal of what your server already signed is signed without asking a person again, when nothing changed but the end date, the earlier signature hasn't run out and the text still passes your rules. Set `approval.renew_unchanged: false` to be asked for every renewal.
-- **Changed:** the review page shows delivery settings (limits, quiet screens and words, web domains) the way it shows a message.
-- **Note:** a signer older than this release answers the new requests as unknown. Messages keep being signed and shown as before, and the dashboard says the signer needs an update.
-
-### In-app messages: ending, withdrawal state and flows
-
-These methods need Clikgate API 1.10.0 or later.
-
-- **Added:** `clikgate.api().inAppMessages().fetchInAppMessageWithdrawal(messageId)`: whether an ended or archived message's withdrawal notice is signed. `state` is `none`, `waiting_for_signature`, `waiting_for_approval`, `signed`, `refused` or `signer_needs_update`; a value this release doesn't list is kept as sent.
-- **Added:** ending or archiving a message that running flows still use answers `409 inapp_message_used_in_flows` (a conflict error; the flows are in the error's raw body under `flows`). `endInAppMessage` and `archiveInAppMessage` have new overloads that take a `query` map with `confirm_used_in_flows`; the existing overloads are unchanged. Ending and archiving are permanent on phones once the withdrawal notice is signed; pausing is the one that can be undone.
-- **Added:** a message's own limit above the organisation's is `422 limit_above_organisation` on create and update.
-- **Added:** `clikgate.api().inbound()`: `rotateInboundEndpointToken(endpointId)`, `setInboundSigningSecret(endpointId)` and `removeInboundSigningSecret(endpointId)`.
-- **Added:** require attestation for an app with `clikgate.api().apps().updateSdkSettings(appId, …)` with `attestation` `{"require": true}`: the API merges it into the app's other attestation settings.
-- **Added:** generated types for goal trust (`goal_trust`, `goal_source`) on earnings and the customer trail, and for the app that sent a link open (`open_source_kind`). Values a release doesn't list are kept as sent.
-
-### Hardening
-
-- **Changed:** an idempotency key of your own must be 1 to 255 visible ASCII characters, with no space or line break. Any other key is refused with `invalid_argument` (param `idempotency_key`) before a request is sent. Keys the SDK makes itself already fit.
-- **Changed:** an ID passed to a method can't be `.` or `..`: it is refused with `invalid_argument` before a request is sent, because an HTTP client or a proxy would resolve it to another endpoint.
-- **Changed:** `toString()` of a client, its options and its parts never shows the API key, an identity secret or a proxy password.
-- **Changed:** the built-in HTTP client refuses a header name or value with a line break or another control character, and reads an answer of at most 32 MB.
-- **Fixed:** the Spring Boot starter's signing route joins a header that arrived on several lines (a proxy's own `X-Forwarded-For` line). Before, only the first line was read.
-- **Docs:** put `cg_click_id` in the payment gateway's metadata when you start each payment, so the gateway's own confirmation names the click and a report from a website or an app can't claim someone else's payment. The end-to-end samples do this.
+- Read headers that arrive on several lines (such as a proxy's `X-Forwarded-For`) in the Spring Boot starter's signing route.
 
 ## [2.6.0] - 2026-12-21
 

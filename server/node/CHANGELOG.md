@@ -7,16 +7,16 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## [2.9.0] - 2027-01-01
 
-### Custom referral codes
+### Added
 
-- **Added:** `clikgate.referralCodes`: `create`, `list` (auto-paging) and `listPage`, `get`, `update`, `disable`, `enable`, `check` and `suggest`. Make a code by hand in a referral programme for a person (by your customer ID, sent as `customer_user_id`), an existing referrer, a partner or a campaign, with your own code or a generated one, optional dates (`Date` or RFC 3339), a use limit, platforms, countries and a label. `update` sends only the fields given, and `null` clears `validFrom`, `validUntil`, `maxUses` and `label`. Customer IDs and owner display names are never logged.
-- **Added:** typed models `ReferralCode`, `ReferralCodeOwnerInfo`, `ReferralCodeCreator`, `ReferralCodeStats`, `ReferralCodeRevenue`, `ReferralCodePage`, `ReferralCodeCheck` and `ReferralCodeSuggestion`, and the option types `ReferralCodeOwner`, `ReferralCodeCreateParams`, `ReferralCodeUpdateParams` and `ReferralCodeListParams`.
-- **Added:** `KnownErrorCode` gains `custom_referral_codes_unavailable`, `code_or_generate`, `invalid_owner`, `invalid_validity`, `invalid_platforms`, `invalid_countries`, `invalid_update`, `owner_code_limit`, `code_locked`, `partner_in_other_program`, `program_code_read_only` and `daily_code_limit`.
+- Add `clikgate.referralCodes` to create, list, get, update, disable, enable, check and suggest custom referral codes. A code can belong to one of your customers (by your customer ID), a referrer, a partner or a campaign.
+- `update` sends only the fields you pass; `null` clears `validFrom`, `validUntil`, `maxUses` or `label`.
+- Add typed models and error codes for referral codes. Customer IDs and owner names are never logged.
+- Add `message.push.rich` and `richPushData(message)` for sending rich pushes from your own server.
 
-### Rich push from your own server
+### Changed
 
-- **Added:** `message.push.rich` (`RichPush`): the rich push design of a push your server sends, with the values your server filled for it; `null` for a plain push. `richPushData(message)` gives the add-on's data fields, the APNs keys and the collapse ID for a send function of your own.
-- **Changed:** the `fcm` and `apns` connectors send a rich push when `message.push.rich` is set: an Android data message when every Android device of the person can draw it (else the plain alert), and an alert with the add-on's keys on an iPhone, with the push's group as the APNs collapse ID. A plain push is sent exactly as before.
+- The `fcm` and `apns` connectors send a rich push when `message.push.rich` is set, and fall back to the plain alert on Android devices that can't show it. Plain pushes are unchanged.
 
 ## [2.8.0] - 2026-12-29
 
