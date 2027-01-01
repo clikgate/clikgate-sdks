@@ -198,13 +198,22 @@ public class CreatorProgrammeTests
     {
         var s = new Scripted()
             .Then(403, "{\"error\":{\"type\":\"permission\",\"code\":\"creator_rewards_automation_unavailable\",\"message\":\"Not on.\"}}")
+            .Then(409, "{\"error\":{\"type\":\"conflict\",\"code\":\"clikgate_checks_flagged\",\"message\":\"Flagged.\"}}")
             .Then(409, "{\"error\":{\"type\":\"conflict\",\"code\":\"settled_use_adjustment\",\"message\":\"Paid.\"}}")
-            .Then(403, "{\"error\":{\"type\":\"permission\",\"code\":\"live_mode_required\",\"message\":\"Test keys only.\"}}");
+            .Then(422, "{\"error\":{\"type\":\"invalid_request\",\"code\":\"hold_extension_limit\",\"param\":\"days\",\"message\":\"Too long.\"}}")
+            .Then(422, "{\"error\":{\"type\":\"invalid_request\",\"code\":\"test_mode_required\",\"message\":\"Test keys only.\"}}")
+            .Then(403, "{\"error\":{\"type\":\"permission\",\"code\":\"live_mode_required\",\"message\":\"Live keys only.\"}}");
         using var c = Client(s);
         Assert.Equal("creator_rewards_automation_unavailable", (await Assert.ThrowsAsync<PermissionException>(() => c.CreatorProgramme.ApproveAsync("ppg_1", "pen_1"))).Code);
+        Assert.Equal("clikgate_checks_flagged", (await Assert.ThrowsAsync<ConflictException>(() => c.CreatorProgramme.ApproveAsync("ppg_1", "pen_1"))).Code);
         Assert.Equal("settled_use_adjustment", (await Assert.ThrowsAsync<ConflictException>(() => c.CreatorProgramme.ReverseAsync("ppg_1", "pen_1", new ReverseEarningParams { ReasonCode = "refunded" }))).Code);
-        Assert.Equal("live_mode_required", (await Assert.ThrowsAsync<PermissionException>(() => c.CreatorProgramme.CreateTestRewardAsync("ppg_1"))).Code);
-        Assert.Equal("/v1/partner-programs/ppg_1/test-reward", s.Path(2));
+        var hold = await Assert.ThrowsAsync<InvalidRequestException>(() => c.CreatorProgramme.HoldAsync("ppg_1", "pen_1", new HoldEarningParams { Days = 30, ReasonCode = "other" }));
+        Assert.Equal(("hold_extension_limit", "days"), (hold.Code, hold.Param));
+        Assert.Equal("test_mode_required", (await Assert.ThrowsAsync<InvalidRequestException>(() => c.CreatorProgramme.CreateTestRewardAsync("ppg_1"))).Code);
+        var live = await Assert.ThrowsAsync<PermissionException>(() => c.CreatorProgramme.LinkUserAsync("ppg_1", "prt_1", new LinkCreatorUserParams { ExternalUserId = ExternalUserId }));
+        Assert.Equal("live_mode_required", live.Code);
+        Assert.DoesNotContain(ExternalUserId, live.Message, StringComparison.Ordinal);
+        Assert.Equal("/v1/partner-programs/ppg_1/test-reward", s.Path(4));
     }
 
     [Fact]
@@ -234,16 +243,27 @@ public class CreatorProgrammeTests
         Assert.Null(reward.AsCreator());
         Assert.Null(reward.AsCreatorCommission());
 
-        var commission = Verify(EventType.PARTNER_EARNING_DECISION_NEEDED, "{\"object\":\"partner_commission\",\"id\":\"pen_1\",\"status\":\"pending\",\"order\":{\"platform_order_id\":\"#1\",\"amount_minor\":4500000,\"currency\":\"NGN\"}}");
-        Assert.Equal("#1", commission.AsCreatorCommission()?.Order?.PlatformOrderId);
+        var commission = Verify(EventType.PARTNER_EARNING_DECISION_NEEDED, "{\"object\":\"partner_commission\",\"earning_id\":\"pen_1\",\"idempotency_key\":\"partner_earning.decision_needed:pen_1\",\"status\":\"needs_decision\",\"action\":{\"kind\":\"order\",\"order_id\":\"#1\",\"amount_minor\":4500000},\"delivery_fail_reason\":null}");
+        var cm = commission.AsCreatorCommission();
+        Assert.Equal(("pen_1", "#1", (string?)null), (cm?.EarningId, cm?.Action?.OrderId, cm?.Id));
         Assert.Null(commission.AsCreatorReward());
 
-        var linked = Verify(EventType.PARTNER_USER_LINKED, "{\"object\":\"partner\",\"id\":\"prt_1\",\"external_user_id\":\"u1\"}");
-        Assert.Equal("u1", linked.AsCreator()?.ExternalUserId);
-        Assert.Null(linked.AsCreatorMilestone());
+        var approved = Verify(EventType.PARTNER_EARNING_APPROVED, "{\"object\":\"partner_earning\",\"id\":\"pen_2\",\"kind\":\"rule\",\"post_tag_id\":\"ptg_1\",\"approved_at\":\"2027-01-02T09:00:00Z\"}");
+        Assert.Equal(("pen_2", "ptg_1"), (approved.AsCreatorCommission()?.Id, approved.AsCreatorCommission()?.PostTagId));
 
-        var milestone = Verify(EventType.PARTNER_MILESTONE_REACHED, "{\"object\":\"partner_milestone_award\",\"id\":\"pma_1\",\"milestone_id\":\"pml_1\",\"count\":10}");
-        Assert.Equal(10L, milestone.AsCreatorMilestone()?.Count);
+        var linked = Verify(EventType.PARTNER_USER_LINKED, "{\"object\":\"partner_user_link\",\"partner_id\":\"prt_1\",\"program_id\":\"ppg_1\",\"external_user_id\":\"u1\",\"linked_at\":\"2027-01-02T09:00:00Z\",\"livemode\":true}");
+        Assert.Equal("u1", linked.AsCreatorUserLink()?.ExternalUserId);
+        Assert.Null(linked.AsCreator());
+        Assert.Null(linked.AsCreatorMilestone());
+        var unlinked = Verify(EventType.PARTNER_USER_UNLINKED, "{\"object\":\"partner_user_link\",\"partner_id\":\"prt_1\",\"program_id\":\"ppg_1\",\"external_user_id\":null,\"linked_at\":null,\"livemode\":true}");
+        Assert.Equal(("prt_1", (string?)null), (unlinked.AsCreatorUserLink()?.PartnerId, unlinked.AsCreatorUserLink()?.ExternalUserId));
+        Assert.Null(unlinked.AsCreator());
+        var partner = Verify("partner.approved", "{\"object\":\"partner\",\"id\":\"prt_1\"}");
+        Assert.Equal("prt_1", partner.AsCreator()?.Id);
+        Assert.Null(partner.AsCreatorUserLink());
+
+        var milestone = Verify(EventType.PARTNER_MILESTONE_REACHED, "{\"object\":\"partner_milestone\",\"milestone_id\":\"pml_1\",\"trigger\":\"goal\",\"goal_key\":null,\"count\":10,\"earning_id\":null}");
+        Assert.Equal((10L, "goal", (string?)null), (milestone.AsCreatorMilestone()?.Count, milestone.AsCreatorMilestone()?.Trigger, milestone.AsCreatorMilestone()?.GoalKey));
         Assert.Null(milestone.AsCreator());
     }
 }

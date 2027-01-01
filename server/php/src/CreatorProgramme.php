@@ -22,9 +22,10 @@ use Clikgate\Model\CreatorUserLink;
  *
  * The reads need API scope `partners`; the writes need `partners` and `partners:decide`. Every call except
  * `listEarnings`, `listCreators`, `getCreator` and `addCreator` needs creator rewards automation turned on for your
- * organisation (else a `PermissionException`, `creator_rewards_automation_unavailable`). Writes take live keys only
- * (`live_mode_required`), except on the test rewards `createTestReward()` makes. External user IDs, customer IDs,
- * emails, notes and adjustment texts are sent in the request only and never logged.
+ * organisation (else a `PermissionException`, `creator_rewards_automation_unavailable`). Decisions and delivery calls
+ * act on your key's own environment (a test key on test earnings); user links and statement adjustments take live keys
+ * only (`live_mode_required`), and `createTestReward()` takes test keys only (`test_mode_required`). External user
+ * IDs, customer IDs, emails, notes and adjustment texts are sent in the request only and never logged.
  *
  * @phpstan-type EarningListParams array{status?: ?string, partnerId?: ?string, rewardType?: ?string, limit?: ?int, startingAfter?: ?string, endingBefore?: ?string}
  * @phpstan-type CreatorListParams array{status?: ?string, search?: ?string, groupId?: ?string, limit?: ?int, startingAfter?: ?string, endingBefore?: ?string}
@@ -189,8 +190,9 @@ final class CreatorProgramme
     }
 
     /**
-     * Approve an earning early (decision mode "Business decides"). Clikgate's own checks come first: an earning it
-     * flagged, or one already removed, reversed, paid or given, throws a `ConflictException` (`invalid_status`).
+     * Approve an earning early (decision mode "Business decides"). Clikgate's own checks come first: an earning they
+     * flagged or are holding throws a `ConflictException` (`clikgate_checks_flagged`); a rejected or reversed one
+     * `earning_not_decidable`.
      *
      * ```php
      * $earning = $clikgate->creatorProgramme->approve('ppg_01J…', 'pen_01J…');
@@ -205,7 +207,8 @@ final class CreatorProgramme
 
     /**
      * Reject an earning with a reason code (`RejectReason`) and an optional note (up to 300 characters; creators never
-     * see it).
+     * see it). An approved earning is reversed instead (`ConflictException` `earning_approved_use_reverse`); a rejected
+     * or reversed one is `earning_not_decidable`.
      *
      * ```php
      * $clikgate->creatorProgramme->reject('ppg_01J…', 'pen_01J…', ['reasonCode' => RejectReason::NotEligible, 'note' => 'KYC not passed']);
@@ -223,7 +226,8 @@ final class CreatorProgramme
 
     /**
      * Hold an earning longer: pushes the end of the hold back by `days` (1 to 90). An earning can be held at most 90
-     * extra days in all (`ConflictException` `hold_limit_reached`).
+     * extra days in all (`InvalidRequestException` `hold_extension_limit`, param `days`). An earning Clikgate's checks
+     * flagged is `ConflictException` `clikgate_checks_flagged`.
      *
      * ```php
      * $clikgate->creatorProgramme->hold('ppg_01J…', 'pen_01J…', ['days' => 30, 'reasonCode' => RejectReason::Other, 'note' => 'Waiting for the first repayment']);
@@ -246,8 +250,9 @@ final class CreatorProgramme
     }
 
     /**
-     * Reverse an earning before it is paid or its reward given. After that it throws a `ConflictException`
-     * (`settled_use_adjustment`): add a statement adjustment note instead.
+     * Reverse an approved earning before it is paid or its reward given (not approved yet: `ConflictException`
+     * `earning_not_approved_use_reject`; already reversed: `earning_not_reversible`). After it is paid or given it
+     * throws `settled_use_adjustment`: add a statement adjustment note instead.
      *
      * ```php
      * $clikgate->creatorProgramme->reverse('ppg_01J…', 'pen_01J…', ['reasonCode' => RejectReason::Refunded]);
@@ -265,7 +270,8 @@ final class CreatorProgramme
 
     /**
      * Confirm you gave an in-app reward (after `partner_reward.delivery_requested`). Idempotent: a second call answers
-     * with the same earning. `reference` is your own voucher or grant ID (up to 100 characters).
+     * with the same earning. `reference` is your own voucher or grant ID (up to 100 characters). Delivery calls need an
+     * approved earning (`ConflictException` `earning_not_approved`).
      *
      * ```php
      * $clikgate->creatorProgramme->markDelivered($reward->programId, $reward->earningId, ['reference' => $grant->id]);
@@ -282,7 +288,8 @@ final class CreatorProgramme
     }
 
     /**
-     * Say an in-app reward couldn't be given, with a reason (`DeliveryFailReason`) and an optional note.
+     * Say an in-app reward couldn't be given, with a reason (`DeliveryFailReason`) and an optional note. A reward
+     * already confirmed as given is `ConflictException` `reward_given`.
      *
      * ```php
      * $clikgate->creatorProgramme->markDeliveryFailed($programId, $earningId, ['reason' => DeliveryFailReason::UserNotFound]);
@@ -397,8 +404,8 @@ final class CreatorProgramme
     }
 
     /**
-     * Make one test in-app reward (test keys only; `livemode` false, never counted) that your webhook handler can
-     * approve and confirm.
+     * Make one test in-app reward (test keys only, else `InvalidRequestException` `test_mode_required`; `livemode`
+     * false, never counted) that your webhook handler can approve and confirm.
      *
      * ```php
      * $earning = $testClient->creatorProgramme->createTestReward('ppg_01J…');

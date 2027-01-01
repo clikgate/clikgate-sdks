@@ -25,9 +25,10 @@ import org.jspecify.annotations.Nullable;
  * <p>The reads need API scope {@code partners}; the writes need {@code partners} and {@code partners:decide}. Every
  * call except {@code listEarnings}, {@code listCreators}, {@code getCreator} and {@code addCreator} needs creator
  * rewards automation turned on for your organisation (else a {@code PermissionException} with
- * {@code creator_rewards_automation_unavailable}). Writes take live keys only ({@code live_mode_required}), except on
- * the test rewards {@link #createTestReward(String)} makes. External user IDs, customer IDs, emails, notes and
- * adjustment texts are never logged.
+ * {@code creator_rewards_automation_unavailable}). Decisions and delivery calls act on your key's own environment (a
+ * test key on test earnings); user links and statement adjustments take live keys only ({@code live_mode_required}),
+ * and {@link #createTestReward(String)} takes test keys only ({@code test_mode_required}). External user IDs, customer
+ * IDs, emails, notes and adjustment texts are never logged.
  */
 public final class CreatorProgramme {
   private final Core core;
@@ -207,9 +208,9 @@ public final class CreatorProgramme {
   }
 
   /**
-   * Approve an earning early (decision mode "Business decides"). Clikgate's own checks come first: an earning it
-   * flagged, or one already removed, reversed, paid or given, throws a {@code ConflictException}
-   * ({@code invalid_status}).
+   * Approve an earning early (decision mode "Business decides"). Clikgate's own checks come first: an earning they
+   * flagged or are holding throws a {@code ConflictException} ({@code clikgate_checks_flagged}); a rejected or reversed
+   * one {@code earning_not_decidable}.
    *
    * <pre>{@code
    * CreatorEarning earning = clikgate.creatorProgramme().approve(programId, earningId);
@@ -226,7 +227,8 @@ public final class CreatorProgramme {
 
   /**
    * Reject an earning with a reason code ({@code RejectReason}) and an optional note (up to 300 characters; creators
-   * never see it).
+   * never see it). An approved earning is reversed instead ({@code ConflictException}
+   * {@code earning_approved_use_reverse}); a rejected or reversed one is {@code earning_not_decidable}.
    *
    * <pre>{@code
    * clikgate.creatorProgramme().reject(programId, earningId,
@@ -246,7 +248,8 @@ public final class CreatorProgramme {
 
   /**
    * Hold an earning longer: pushes the end of the hold back by {@code days} (1 to 90). An earning can be held at most
-   * 90 extra days in all ({@code ConflictException} {@code hold_limit_reached}).
+   * 90 extra days in all ({@code InvalidRequestException} {@code hold_extension_limit}, param {@code days}). An
+   * earning Clikgate's checks flagged is {@code ConflictException} {@code clikgate_checks_flagged}.
    *
    * <pre>{@code
    * clikgate.creatorProgramme().hold(programId, earningId,
@@ -271,8 +274,9 @@ public final class CreatorProgramme {
   }
 
   /**
-   * Reverse an earning before it is paid or its reward given. After that it throws a {@code ConflictException}
-   * ({@code settled_use_adjustment}): add a statement adjustment note instead.
+   * Reverse an approved earning before it is paid or its reward given (not approved yet: {@code ConflictException}
+   * {@code earning_not_approved_use_reject}; already reversed: {@code earning_not_reversible}). After it is paid or
+   * given it throws {@code settled_use_adjustment}: add a statement adjustment note instead.
    *
    * <pre>{@code
    * clikgate.creatorProgramme().reverse(programId, earningId, ReverseEarningParams.builder().reasonCode(RejectReason.REFUNDED).build());
@@ -291,7 +295,8 @@ public final class CreatorProgramme {
 
   /**
    * Confirm you gave an in-app reward (after {@code partner_reward.delivery_requested}). Idempotent: a second call
-   * answers with the same earning.
+   * answers with the same earning. Delivery calls need an approved earning ({@code ConflictException}
+   * {@code earning_not_approved}).
    *
    * <pre>{@code
    * CreatorReward reward = event.asCreatorReward();
@@ -315,7 +320,8 @@ public final class CreatorProgramme {
   }
 
   /**
-   * Say an in-app reward couldn't be given, with a reason ({@code DeliveryFailReason}) and an optional note.
+   * Say an in-app reward couldn't be given, with a reason ({@code DeliveryFailReason}) and an optional note. A reward
+   * already confirmed as given is {@code ConflictException} {@code reward_given}.
    *
    * <pre>{@code
    * clikgate.creatorProgramme().markDeliveryFailed(programId, earningId,
@@ -443,8 +449,8 @@ public final class CreatorProgramme {
   }
 
   /**
-   * Make one test in-app reward (test keys only; {@code livemode} false, never counted) that your webhook handler can
-   * approve and confirm.
+   * Make one test in-app reward (test keys only, else {@code InvalidRequestException} {@code test_mode_required};
+   * {@code livemode} false, never counted) that your webhook handler can approve and confirm.
    *
    * <pre>{@code
    * CreatorEarning earning = testClient.creatorProgramme().createTestReward(programId);

@@ -168,7 +168,7 @@ public sealed record Creator : WireRecord
     public bool? Livemode => Bool("livemode");
 }
 
-/// <summary>The link between a creator and a user of your app (<c>object</c> <c>partner_user_link</c>).</summary>
+/// <summary>The link between a creator and a user of your app (<c>object</c> <c>partner_user_link</c>). The <c>partner.user_linked</c> and <c>partner.user_unlinked</c> events carry <c>partner_id</c>, <c>program_id</c>, <c>external_user_id</c> (null on unlink), <c>linked_at</c> and <c>livemode</c>.</summary>
 public sealed record CreatorUserLink : WireRecord
 {
     /// <summary>Wraps the object.</summary>
@@ -194,6 +194,9 @@ public sealed record CreatorUserLink : WireRecord
 
     /// <summary>The <c>linked_at</c> field.</summary>
     public DateTimeOffset? LinkedAt => Time("linked_at");
+
+    /// <summary>The <c>linked_by</c> field.</summary>
+    public string? LinkedBy => Str("linked_by");
 
     /// <summary>The <c>livemode</c> field.</summary>
     public bool? Livemode => Bool("livemode");
@@ -258,7 +261,7 @@ public sealed record CreatorContact : WireRecord
     public string? Email => Str("email");
 }
 
-/// <summary>What the creator's customer did to earn the reward.</summary>
+/// <summary>What the creator's customer did to earn the reward, or the milestone behind a milestone reward.</summary>
 public sealed record CreatorAction : WireRecord
 {
     /// <summary>Wraps the object.</summary>
@@ -267,7 +270,7 @@ public sealed record CreatorAction : WireRecord
     {
     }
 
-    /// <summary><c>order</c>, <c>goal</c> or <c>install</c>.</summary>
+    /// <summary><c>order</c>, <c>goal</c>, <c>install</c> or <c>milestone</c>.</summary>
     public string? Kind => Str("kind");
 
     /// <summary>The <c>order_id</c> field.</summary>
@@ -284,6 +287,9 @@ public sealed record CreatorAction : WireRecord
 
     /// <summary>The <c>install_id</c> field.</summary>
     public string? InstallId => Str("install_id");
+
+    /// <summary>The <c>milestone_id</c> field.</summary>
+    public string? MilestoneId => Str("milestone_id");
 }
 
 /// <summary>The result of Clikgate's own checks, which always run first.</summary>
@@ -302,26 +308,7 @@ public sealed record CreatorChecks : WireRecord
     public string? Category => Str("category");
 }
 
-/// <summary>The order behind a commission event.</summary>
-public sealed record CreatorOrder : WireRecord
-{
-    /// <summary>Wraps the object.</summary>
-    public CreatorOrder(JsonObject? raw)
-        : base(raw)
-    {
-    }
-
-    /// <summary>The <c>platform_order_id</c> field.</summary>
-    public string? PlatformOrderId => Str("platform_order_id");
-
-    /// <summary>The <c>amount_minor</c> field.</summary>
-    public long? AmountMinor => Long("amount_minor");
-
-    /// <summary>The <c>currency</c> field.</summary>
-    public string? Currency => Str("currency");
-}
-
-/// <summary>The <c>data.object</c> of a <c>partner_reward.*</c> event (<c>object</c> <c>partner_reward</c>): a reward to give or that changed. Store <c>idempotency_key</c> and give the reward once.</summary>
+/// <summary>The <c>data.object</c> of a <c>partner_reward.*</c> event (<c>object</c> <c>partner_reward</c>): a reward to give or that changed. Store <c>idempotency_key</c> and give the reward once. The earlier <c>partner_reward.*</c> events carry the gift fields and <c>reward_batch_id</c>; every field is optional.</summary>
 public sealed record CreatorReward : WireRecord
 {
     /// <summary>Wraps the object.</summary>
@@ -333,7 +320,7 @@ public sealed record CreatorReward : WireRecord
     /// <summary>The <c>earning_id</c> field.</summary>
     public string? EarningId => Str("earning_id");
 
-    /// <summary>The same on every retry of one delivery request.</summary>
+    /// <summary>Give an in-app reward once per key: the same on every retry of one delivery request.</summary>
     public string? IdempotencyKey => Str("idempotency_key");
 
     /// <summary>The <c>program_id</c> field.</summary>
@@ -345,8 +332,11 @@ public sealed record CreatorReward : WireRecord
     /// <summary>The <c>partner_reference</c> field.</summary>
     public string? PartnerReference => Str("partner_reference");
 
-    /// <summary>The <c>reward_type</c> field.</summary>
+    /// <summary><c>money</c>, <c>in_app</c>, <c>gift</c> or <c>credit</c>.</summary>
     public string? RewardType => Str("reward_type");
+
+    /// <summary>Money only, else null.</summary>
+    public long? AmountMinor => Long("amount_minor");
 
     /// <summary>The <c>reward_label</c> field.</summary>
     public string? RewardLabel => Str("reward_label");
@@ -354,35 +344,20 @@ public sealed record CreatorReward : WireRecord
     /// <summary>The <c>reward_key</c> field.</summary>
     public string? RewardKey => Str("reward_key");
 
-    /// <summary>The <c>quantity</c> field.</summary>
+    /// <summary>Null for money.</summary>
     public long? Quantity => Long("quantity");
 
-    /// <summary>The <c>value_minor</c> field.</summary>
+    /// <summary>The value you entered, for your cost reports only.</summary>
     public long? ValueMinor => Long("value_minor");
-
-    /// <summary>The <c>amount_minor</c> field.</summary>
-    public long? AmountMinor => Long("amount_minor");
 
     /// <summary>The <c>currency</c> field.</summary>
     public string? Currency => Str("currency");
 
-    /// <summary>The <c>gift_name</c> field.</summary>
-    public string? GiftName => Str("gift_name");
-
     /// <summary>The <c>status</c> field.</summary>
     public string? Status => Str("status");
 
-    /// <summary>The <c>reason_code</c> field.</summary>
-    public string? ReasonCode => Str("reason_code");
-
     /// <summary>The <c>trigger</c> field.</summary>
     public string? Trigger => Str("trigger");
-
-    /// <summary>The <c>goal_key</c> field.</summary>
-    public string? GoalKey => Str("goal_key");
-
-    /// <summary>The <c>goal_event_id</c> field.</summary>
-    public string? GoalEventId => Str("goal_event_id");
 
     /// <summary>The linked user of your app, or null.</summary>
     public string? ExternalUserId => Str("external_user_id");
@@ -399,6 +374,12 @@ public sealed record CreatorReward : WireRecord
     /// <summary>The <c>checks</c> field.</summary>
     public CreatorChecks? Checks => Object("checks", o => new CreatorChecks(o));
 
+    /// <summary>The <c>reason_code</c> field.</summary>
+    public string? ReasonCode => Str("reason_code");
+
+    /// <summary>Your own note; creators never see it.</summary>
+    public string? DecisionNote => Str("decision_note");
+
     /// <summary>The <c>counted_at</c> field.</summary>
     public DateTimeOffset? CountedAt => Time("counted_at");
 
@@ -411,11 +392,29 @@ public sealed record CreatorReward : WireRecord
     /// <summary>The <c>delivery_status</c> field.</summary>
     public string? DeliveryStatus => Str("delivery_status");
 
+    /// <summary>The <c>delivery_fail_reason</c> field.</summary>
+    public string? DeliveryFailReason => Str("delivery_fail_reason");
+
     /// <summary>The <c>livemode</c> field.</summary>
     public bool? Livemode => Bool("livemode");
+
+    /// <summary>The <c>gift_name</c> field.</summary>
+    public string? GiftName => Str("gift_name");
+
+    /// <summary>The <c>gift_value_minor</c> field.</summary>
+    public long? GiftValueMinor => Long("gift_value_minor");
+
+    /// <summary>The <c>goal_key</c> field.</summary>
+    public string? GoalKey => Str("goal_key");
+
+    /// <summary>The <c>goal_event_id</c> field.</summary>
+    public string? GoalEventId => Str("goal_event_id");
+
+    /// <summary>The <c>reward_batch_id</c> field.</summary>
+    public string? RewardBatchId => Str("reward_batch_id");
 }
 
-/// <summary>The <c>data.object</c> of a <c>partner_earning.*</c> event (<c>object</c> <c>partner_commission</c>): an earning waiting for, or changed by, a decision.</summary>
+/// <summary>The <c>data.object</c> of a <c>partner_earning.*</c> event: <c>partner_commission</c> on the decision events, <c>partner_earning</c> (with <c>id</c>, <c>kind</c> and <c>approved_at</c>) on <c>partner_earning.approved</c>. Every field is optional.</summary>
 public sealed record CreatorCommission : WireRecord
 {
     /// <summary>Wraps the object.</summary>
@@ -424,8 +423,11 @@ public sealed record CreatorCommission : WireRecord
     {
     }
 
-    /// <summary>The earning ID.</summary>
-    public string? Id => Str("id");
+    /// <summary>The <c>earning_id</c> field.</summary>
+    public string? EarningId => Str("earning_id");
+
+    /// <summary>Give an in-app reward once per key: the same on every retry of one delivery request.</summary>
+    public string? IdempotencyKey => Str("idempotency_key");
 
     /// <summary>The <c>program_id</c> field.</summary>
     public string? ProgramId => Str("program_id");
@@ -436,14 +438,23 @@ public sealed record CreatorCommission : WireRecord
     /// <summary>The <c>partner_reference</c> field.</summary>
     public string? PartnerReference => Str("partner_reference");
 
-    /// <summary>The <c>partner_display_name</c> field.</summary>
-    public string? PartnerDisplayName => Str("partner_display_name");
+    /// <summary><c>money</c>, <c>in_app</c>, <c>gift</c> or <c>credit</c>.</summary>
+    public string? RewardType => Str("reward_type");
 
-    /// <summary>The <c>kind</c> field.</summary>
-    public string? Kind => Str("kind");
-
-    /// <summary>The <c>amount_minor</c> field.</summary>
+    /// <summary>Money only, else null.</summary>
     public long? AmountMinor => Long("amount_minor");
+
+    /// <summary>The <c>reward_label</c> field.</summary>
+    public string? RewardLabel => Str("reward_label");
+
+    /// <summary>The <c>reward_key</c> field.</summary>
+    public string? RewardKey => Str("reward_key");
+
+    /// <summary>Null for money.</summary>
+    public long? Quantity => Long("quantity");
+
+    /// <summary>The value you entered, for your cost reports only.</summary>
+    public long? ValueMinor => Long("value_minor");
 
     /// <summary>The <c>currency</c> field.</summary>
     public string? Currency => Str("currency");
@@ -451,17 +462,29 @@ public sealed record CreatorCommission : WireRecord
     /// <summary>The <c>status</c> field.</summary>
     public string? Status => Str("status");
 
+    /// <summary>The <c>trigger</c> field.</summary>
+    public string? Trigger => Str("trigger");
+
+    /// <summary>The linked user of your app, or null.</summary>
+    public string? ExternalUserId => Str("external_user_id");
+
+    /// <summary>Only when no user is linked, else null.</summary>
+    public CreatorContact? Partner => Object("partner", o => new CreatorContact(o));
+
+    /// <summary>The <c>action</c> field.</summary>
+    public CreatorAction? Action => Object("action", o => new CreatorAction(o));
+
+    /// <summary>Your customer ID when you sent one, else null.</summary>
+    public string? CustomerId => Str("customer_id");
+
+    /// <summary>The <c>checks</c> field.</summary>
+    public CreatorChecks? Checks => Object("checks", o => new CreatorChecks(o));
+
     /// <summary>The <c>reason_code</c> field.</summary>
     public string? ReasonCode => Str("reason_code");
 
     /// <summary>Your own note; creators never see it.</summary>
     public string? DecisionNote => Str("decision_note");
-
-    /// <summary>The <c>goal_key</c> field.</summary>
-    public string? GoalKey => Str("goal_key");
-
-    /// <summary>The <c>link_id</c> field.</summary>
-    public string? LinkId => Str("link_id");
 
     /// <summary>The <c>counted_at</c> field.</summary>
     public DateTimeOffset? CountedAt => Time("counted_at");
@@ -472,50 +495,41 @@ public sealed record CreatorCommission : WireRecord
     /// <summary>The <c>decision_due_at</c> field.</summary>
     public DateTimeOffset? DecisionDueAt => Time("decision_due_at");
 
-    /// <summary>The <c>approved_at</c> field.</summary>
-    public DateTimeOffset? ApprovedAt => Time("approved_at");
+    /// <summary>The <c>delivery_status</c> field.</summary>
+    public string? DeliveryStatus => Str("delivery_status");
 
-    /// <summary>The <c>paid_at</c> field.</summary>
-    public DateTimeOffset? PaidAt => Time("paid_at");
-
-    /// <summary>The <c>order</c> field.</summary>
-    public CreatorOrder? Order => Object("order", o => new CreatorOrder(o));
-
-    /// <summary>The <c>reward_type</c> field.</summary>
-    public string? RewardType => Str("reward_type");
-
-    /// <summary>The <c>reward_label</c> field.</summary>
-    public string? RewardLabel => Str("reward_label");
-
-    /// <summary>The <c>reward_key</c> field.</summary>
-    public string? RewardKey => Str("reward_key");
-
-    /// <summary>The <c>quantity</c> field.</summary>
-    public long? Quantity => Long("quantity");
-
-    /// <summary>The <c>value_minor</c> field.</summary>
-    public long? ValueMinor => Long("value_minor");
-
-    /// <summary>The <c>external_user_id</c> field.</summary>
-    public string? ExternalUserId => Str("external_user_id");
-
-    /// <summary>Only when no user is linked, else null.</summary>
-    public CreatorContact? Partner => Object("partner", o => new CreatorContact(o));
-
-    /// <summary>The <c>action</c> field.</summary>
-    public CreatorAction? Action => Object("action", o => new CreatorAction(o));
-
-    /// <summary>The <c>customer_id</c> field.</summary>
-    public string? CustomerId => Str("customer_id");
-
-    /// <summary>The <c>checks</c> field.</summary>
-    public CreatorChecks? Checks => Object("checks", o => new CreatorChecks(o));
+    /// <summary>The <c>delivery_fail_reason</c> field.</summary>
+    public string? DeliveryFailReason => Str("delivery_fail_reason");
 
     /// <summary>The <c>livemode</c> field.</summary>
     public bool? Livemode => Bool("livemode");
+
+    /// <summary>The earning ID (<c>partner_earning.approved</c>).</summary>
+    public string? Id => Str("id");
+
+    /// <summary>The <c>partner_display_name</c> field.</summary>
+    public string? PartnerDisplayName => Str("partner_display_name");
+
+    /// <summary>The <c>kind</c> field.</summary>
+    public string? Kind => Str("kind");
+
+    /// <summary>The <c>goal_key</c> field.</summary>
+    public string? GoalKey => Str("goal_key");
+
+    /// <summary>The <c>goal_event_id</c> field.</summary>
+    public string? GoalEventId => Str("goal_event_id");
+
+    /// <summary>The <c>link_id</c> field.</summary>
+    public string? LinkId => Str("link_id");
+
+    /// <summary>The <c>post_tag_id</c> field.</summary>
+    public string? PostTagId => Str("post_tag_id");
+
+    /// <summary>The <c>approved_at</c> field.</summary>
+    public DateTimeOffset? ApprovedAt => Time("approved_at");
 }
 
-/// <summary>The <c>data.object</c> of a <c>partner_milestone.*</c> event (<c>object</c> <c>partner_milestone_award</c>): a creator reached a milestone once.</summary>
+/// <summary>The <c>data.object</c> of a <c>partner_milestone.*</c> event (<c>object</c> <c>partner_milestone</c>): a creator reached a milestone.</summary>
 public sealed record CreatorMilestone : WireRecord
 {
     /// <summary>Wraps the object.</summary>
@@ -523,9 +537,6 @@ public sealed record CreatorMilestone : WireRecord
         : base(raw)
     {
     }
-
-    /// <summary><c>pma_…</c></summary>
-    public string? Id => Str("id");
 
     /// <summary><c>pml_…</c></summary>
     public string? MilestoneId => Str("milestone_id");
@@ -536,14 +547,17 @@ public sealed record CreatorMilestone : WireRecord
     /// <summary>The <c>partner_id</c> field.</summary>
     public string? PartnerId => Str("partner_id");
 
+    /// <summary>The <c>trigger</c> field.</summary>
+    public string? Trigger => Str("trigger");
+
+    /// <summary>Null means any goal.</summary>
+    public string? GoalKey => Str("goal_key");
+
     /// <summary>The <c>count</c> field.</summary>
     public long? Count => Long("count");
 
-    /// <summary>The reward's earning.</summary>
+    /// <summary>The milestone reward's earning, or null.</summary>
     public string? EarningId => Str("earning_id");
-
-    /// <summary>The <c>reached_at</c> field.</summary>
-    public DateTimeOffset? ReachedAt => Time("reached_at");
 
     /// <summary>The <c>livemode</c> field.</summary>
     public bool? Livemode => Bool("livemode");

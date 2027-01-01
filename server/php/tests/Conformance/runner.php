@@ -822,6 +822,7 @@ function runCase(string $base, array $c): array
                         'creator_reward' => $event->asCreatorReward(),
                         'creator_commission' => $event->asCreatorCommission(),
                         'creator' => $event->asCreator(),
+                        'creator_user_link' => $event->asCreatorUserLink(),
                         'creator_milestone' => $event->asCreatorMilestone(),
                     };
                 })(),

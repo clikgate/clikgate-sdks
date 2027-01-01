@@ -718,6 +718,8 @@ class ConformanceTest {
         return ev.asCreatorCommission();
       case "creator":
         return ev.asCreator();
+      case "creator_user_link":
+        return ev.asCreatorUserLink();
       case "creator_milestone":
         return ev.asCreatorMilestone();
       default:

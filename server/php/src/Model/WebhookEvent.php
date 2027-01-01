@@ -224,14 +224,26 @@ final class WebhookEvent extends Model
     }
 
     /**
-     * `partner.*` (`user_linked`, `user_unlinked`, `approved`, …): the creator, with the fields the event carries;
-     * else null. Never matches `partner_reward.*` or `partner_earning.*`.
+     * `partner.*` (`approved`, …): the creator, with the fields the event carries; else null. Null on
+     * `partner.user_linked` and `partner.user_unlinked` (use `asCreatorUserLink()`). Never matches `partner_reward.*`
+     * or `partner_earning.*`.
      */
     public function asCreator(): ?Creator
     {
+        if (\in_array($this->type, [EventType::PartnerUserLinked, EventType::PartnerUserUnlinked], true)) {
+            return null;
+        }
         $o = $this->objectOf('partner');
 
         return null === $o ? null : new Creator($o);
+    }
+
+    /** `partner.user_linked` / `partner.user_unlinked`: a `CreatorUserLink` (`externalUserId` null on unlink); else null. */
+    public function asCreatorUserLink(): ?CreatorUserLink
+    {
+        $o = $this->exactObject([EventType::PartnerUserLinked, EventType::PartnerUserUnlinked]);
+
+        return null === $o ? null : new CreatorUserLink($o);
     }
 
     /** `partner_milestone.*` (`reached`): a `CreatorMilestone`; else null. */

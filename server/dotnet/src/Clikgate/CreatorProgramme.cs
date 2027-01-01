@@ -18,9 +18,10 @@ namespace Clikgate;
 /// The reads need API scope <c>partners</c>; the writes need <c>partners</c> and <c>partners:decide</c>. Every call
 /// except <see cref="ListEarningsAsync"/>, <see cref="ListCreatorsAsync"/>, <see cref="GetCreatorAsync"/> and
 /// <see cref="AddCreatorAsync"/> needs creator rewards automation turned on for your organisation (else a
-/// <see cref="PermissionException"/> with <c>creator_rewards_automation_unavailable</c>). Writes take live keys only
-/// (<c>live_mode_required</c>), except on the test rewards <see cref="CreateTestRewardAsync"/> makes. External user
-/// IDs, customer IDs, emails, notes and adjustment texts are never logged.
+/// <see cref="PermissionException"/> with <c>creator_rewards_automation_unavailable</c>). Decisions and delivery calls
+/// act on your key's own environment (a test key on test earnings); user links and statement adjustments take live keys
+/// only (<c>live_mode_required</c>), and <see cref="CreateTestRewardAsync"/> takes test keys only
+/// (<c>test_mode_required</c>). External user IDs, customer IDs, emails, notes and adjustment texts are never logged.
 /// </remarks>
 public sealed class CreatorProgramme
 {
@@ -143,14 +144,19 @@ public sealed class CreatorProgramme
     }
 
     /// <summary>
-    /// Approves an earning early (decision mode "Business decides"). Clikgate's own checks come first: an earning it
-    /// flagged, or one already removed, reversed, paid or given, throws a <see cref="ConflictException"/> (<c>invalid_status</c>).
+    /// Approves an earning early (decision mode "Business decides"). Clikgate's own checks come first: an earning they
+    /// flagged or are holding throws a <see cref="ConflictException"/> (<c>clikgate_checks_flagged</c>); a rejected or
+    /// reversed one <c>earning_not_decidable</c>.
     /// </summary>
     /// <example><code>var earning = await clikgate.CreatorProgramme.ApproveAsync(programId, earningId);</code></example>
     public Task<CreatorEarning> ApproveAsync(string programId, string earningId, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default) =>
         EarningAsync(new ApiRequest("POST", EarningOf(programId, earningId) + "/approve").With(requestOptions), cancellationToken);
 
-    /// <summary>Rejects an earning with a reason code (<see cref="RejectReason"/>) and an optional note (up to 300 characters; creators never see it).</summary>
+    /// <summary>
+    /// Rejects an earning with a reason code (<see cref="RejectReason"/>) and an optional note (up to 300 characters;
+    /// creators never see it). An approved earning is reversed instead (<see cref="ConflictException"/>
+    /// <c>earning_approved_use_reverse</c>); a rejected or reversed one is <c>earning_not_decidable</c>.
+    /// </summary>
     /// <example><code>await clikgate.CreatorProgramme.RejectAsync(programId, earningId, new RejectEarningParams { ReasonCode = RejectReason.NOT_ELIGIBLE, Note = "KYC not passed" });</code></example>
     public Task<CreatorEarning> RejectAsync(string programId, string earningId, RejectEarningParams parameters, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default)
     {
@@ -161,7 +167,9 @@ public sealed class CreatorProgramme
 
     /// <summary>
     /// Holds an earning longer: pushes the end of the hold back by <see cref="HoldEarningParams.Days"/> (1 to 90). An
-    /// earning can be held at most 90 extra days in all (<see cref="ConflictException"/> <c>hold_limit_reached</c>).
+    /// earning can be held at most 90 extra days in all (<see cref="InvalidRequestException"/>
+    /// <c>hold_extension_limit</c>, param <c>days</c>). An earning Clikgate's checks flagged is
+    /// <see cref="ConflictException"/> <c>clikgate_checks_flagged</c>.
     /// </summary>
     /// <example><code>await clikgate.CreatorProgramme.HoldAsync(programId, earningId, new HoldEarningParams { Days = 30, ReasonCode = RejectReason.OTHER, Note = "Waiting for the first repayment" });</code></example>
     public Task<CreatorEarning> HoldAsync(string programId, string earningId, HoldEarningParams parameters, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default)
@@ -179,8 +187,10 @@ public sealed class CreatorProgramme
     }
 
     /// <summary>
-    /// Reverses an earning before it is paid or its reward given. After that it throws a <see cref="ConflictException"/>
-    /// (<c>settled_use_adjustment</c>): add a statement adjustment note instead.
+    /// Reverses an approved earning before it is paid or its reward given (not approved yet:
+    /// <see cref="ConflictException"/> <c>earning_not_approved_use_reject</c>; already reversed:
+    /// <c>earning_not_reversible</c>). After it is paid or given it throws <c>settled_use_adjustment</c>: add a
+    /// statement adjustment note instead.
     /// </summary>
     /// <example><code>await clikgate.CreatorProgramme.ReverseAsync(programId, earningId, new ReverseEarningParams { ReasonCode = RejectReason.REFUNDED });</code></example>
     public Task<CreatorEarning> ReverseAsync(string programId, string earningId, ReverseEarningParams parameters, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default)
@@ -193,12 +203,16 @@ public sealed class CreatorProgramme
     /// <summary>
     /// Confirms you gave an in-app reward (after <c>partner_reward.delivery_requested</c>). Idempotent: a second call
     /// answers with the same earning. <see cref="MarkDeliveredParams.Reference"/> is your own voucher or grant ID.
+    /// Delivery calls need an approved earning (<see cref="ConflictException"/> <c>earning_not_approved</c>).
     /// </summary>
     /// <example><code>await clikgate.CreatorProgramme.MarkDeliveredAsync(reward.ProgramId!, reward.EarningId!, new MarkDeliveredParams { Reference = grant.Id });</code></example>
     public Task<CreatorEarning> MarkDeliveredAsync(string programId, string earningId, MarkDeliveredParams? parameters = null, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default) =>
         EarningAsync(new ApiRequest("POST", EarningOf(programId, earningId) + "/delivered").WithBody(CreatorWire.Reference(parameters?.Reference)).With(requestOptions), cancellationToken);
 
-    /// <summary>Says an in-app reward couldn't be given, with a reason (<see cref="DeliveryFailReason"/>) and an optional note.</summary>
+    /// <summary>
+    /// Says an in-app reward couldn't be given, with a reason (<see cref="DeliveryFailReason"/>) and an optional note.
+    /// A reward already confirmed as given is <see cref="ConflictException"/> <c>reward_given</c>.
+    /// </summary>
     /// <example><code>await clikgate.CreatorProgramme.MarkDeliveryFailedAsync(programId, earningId, new MarkDeliveryFailedParams { Reason = DeliveryFailReason.USER_NOT_FOUND });</code></example>
     public Task<CreatorEarning> MarkDeliveryFailedAsync(string programId, string earningId, MarkDeliveryFailedParams parameters, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default)
     {
@@ -273,7 +287,10 @@ public sealed class CreatorProgramme
         return new(await CallAsync(new ApiRequest("POST", path).WithBody(body).With(requestOptions), cancellationToken).ConfigureAwait(false));
     }
 
-    /// <summary>Makes one test in-app reward (test keys only; <c>livemode</c> false, never counted) that your webhook handler can approve and confirm.</summary>
+    /// <summary>
+    /// Makes one test in-app reward (test keys only, else <see cref="InvalidRequestException"/>
+    /// <c>test_mode_required</c>; <c>livemode</c> false, never counted) that your webhook handler can approve and confirm.
+    /// </summary>
     /// <example><code>var earning = await testClient.CreatorProgramme.CreateTestRewardAsync(programId);</code></example>
     public Task<CreatorEarning> CreateTestRewardAsync(string programId, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default) =>
         EarningAsync(new ApiRequest("POST", BaseOf(programId) + "/test-reward").With(requestOptions), cancellationToken);
