@@ -133,6 +133,10 @@ export function withAccessors(event: Record<string, unknown>): WebhookEvent {
       const o = exactObject(event, ['send_request.failed']);
       return o ? ({ ...o, customer_id: o.customer_id ?? null } as unknown as ReturnType<WebhookEventAccessors['asSendRequestFailure']>) : null;
     },
+    asCreatorReward: () => objectOf(event, 'partner_reward') as ReturnType<WebhookEventAccessors['asCreatorReward']>,
+    asCreatorCommission: () => objectOf(event, 'partner_earning') as ReturnType<WebhookEventAccessors['asCreatorCommission']>,
+    asCreator: () => objectOf(event, 'partner') as ReturnType<WebhookEventAccessors['asCreator']>,
+    asCreatorMilestone: () => objectOf(event, 'partner_milestone') as ReturnType<WebhookEventAccessors['asCreatorMilestone']>,
     asAlreadyReferred: () => {
       if (event.type !== 'referral.already_referred') return null;
       return objectOf(event, 'referral') as ReturnType<WebhookEventAccessors['asAlreadyReferred']>;

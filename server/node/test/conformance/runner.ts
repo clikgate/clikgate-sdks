@@ -7,7 +7,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
-import { Clikgate, ClikgateError, EventType, formatValue, type DeliveryReport, type FillFormat, type FillVariable, type Message, type MessageChannel, type RichPush, type MessageValues, type MessageVariable, type MessagesOptions, type SendOutcome, type VariableStyle, type ReferrerLookup, type ReferralListParams, type ReferralCodeOwner, type ReferralCodeListParams, type ReferralCodeCreateParams, type ReferralCodeUpdateParams, type CustomerListParams, type CustomerFilters, type SegmentKind, type ImportRow, type FlowListParams, type PeriodParams, type FlowReportParams, type WebsiteMessageCreateParams, type WebsiteMessageUpdateParams, hashForAds, installationFromRequest, installations, type ReportPushResultParams, type ClikgatePushChoice, parseInstallationHeader, type Installation, type ClikgateOptions, type ErrorContext, type GoalOptions, type PaymentConfirmParams, type PaymentHelperOptions } from '../../src/index.js';
+import { Clikgate, ClikgateError, EventType, RejectReason, DeliveryFailReason, formatValue, type DeliveryReport, type FillFormat, type FillVariable, type Message, type MessageChannel, type RichPush, type MessageValues, type MessageVariable, type MessagesOptions, type SendOutcome, type VariableStyle, type ReferrerLookup, type ReferralListParams, type ReferralCodeOwner, type ReferralCodeListParams, type ReferralCodeCreateParams, type ReferralCodeUpdateParams, type CustomerListParams, type CustomerFilters, type SegmentKind, type ImportRow, type FlowListParams, type PeriodParams, type FlowReportParams, type WebsiteMessageCreateParams, type WebsiteMessageUpdateParams, hashForAds, installationFromRequest, installations, type ReportPushResultParams, type ClikgatePushChoice, parseInstallationHeader, type Installation, type ClikgateOptions, type ErrorContext, type GoalOptions, type PaymentConfirmParams, type PaymentHelperOptions } from '../../src/index.js';
 
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 interface RunnerCase {
@@ -122,6 +122,18 @@ function referralCodeParams(p: unknown): Record<string, unknown> {
 
 function referralCodeOwner(o: Record<string, unknown>): ReferralCodeOwner {
   return Object.fromEntries(Object.entries(o).map(([k, v]) => [REFERRAL_CODE_OWNER_KEYS[k] ?? k, v])) as ReferralCodeOwner;
+}
+
+const CREATOR_KEYS: Record<string, string> = {
+  status: 'status', partner_id: 'partnerId', reward_type: 'rewardType', limit: 'limit', starting_after: 'startingAfter', ending_before: 'endingBefore',
+  search: 'search', group_id: 'groupId', display_name: 'displayName', email: 'email', handles: 'handles', code: 'code', send_invitation: 'sendInvitation',
+  external_user_id: 'externalUserId', person_id: 'personId', reason_code: 'reasonCode', note: 'note', days: 'days', reference: 'reference', reason: 'reason',
+  month: 'month', text: 'text', amount_minor: 'amountMinor',
+};
+/** Case params (canonical keys) → the camelCase option object; only the keys present. */
+function creatorParams<T>(p: unknown): T {
+  if (p === undefined) return undefined as T;
+  return Object.fromEntries(Object.entries((p ?? {}) as Record<string, unknown>).map(([k, v]) => [CREATOR_KEYS[k] ?? k, v])) as T;
 }
 
 const CAMEL: Record<string, string> = { click_id: 'clickId', is_first: 'isFirst', occurred_at: 'occurredAt', kept_by: 'keptBy', browser_engine: 'browserEngine', hashed_email: 'hashedEmail', hashed_phone_e164: 'hashedPhoneE164', hashed_phone_digits: 'hashedPhoneDigits' };
@@ -575,6 +587,10 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
             uninstall_check_request: () => event.asUninstallCheckRequest(),
             push_credential: () => event.asPushCredential(),
             send_request_failure: () => event.asSendRequestFailure(),
+            creator_reward: () => event.asCreatorReward(),
+            creator_commission: () => event.asCreatorCommission(),
+            creator: () => event.asCreator(),
+            creator_milestone: () => event.asCreatorMilestone(),
           };
           result = (as[a.as as string] ?? (() => { throw new Error(`unknown accessor ${String(a.as)}`); }))();
           break;
@@ -724,6 +740,63 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
           break;
         case 'website_messages.ab_breakdown':
           result = await client.websiteMessages.abBreakdown(a.message_id as string, a.category as string, periodParams(a.params), reqOpts);
+          break;
+        case 'creator_programme.list_earnings':
+          result = { items: await client.creatorProgramme.listEarnings(a.program_id as string, creatorParams(a.params), reqOpts).toArray((a.max_items as number | undefined) ?? undefined) };
+          break;
+        case 'creator_programme.list_earnings_page':
+          result = await client.creatorProgramme.listEarningsPage(a.program_id as string, creatorParams(a.params), reqOpts);
+          break;
+        case 'creator_programme.list_creators':
+          result = { items: await client.creatorProgramme.listCreators(a.program_id as string, creatorParams(a.params), reqOpts).toArray((a.max_items as number | undefined) ?? undefined) };
+          break;
+        case 'creator_programme.list_creators_page':
+          result = await client.creatorProgramme.listCreatorsPage(a.program_id as string, creatorParams(a.params), reqOpts);
+          break;
+        case 'creator_programme.get_creator':
+          result = await client.creatorProgramme.getCreator(a.program_id as string, a.partner_id as string, reqOpts);
+          break;
+        case 'creator_programme.add_creator':
+          result = await client.creatorProgramme.addCreator(a.program_id as string, creatorParams(a.params), reqOpts);
+          break;
+        case 'creator_programme.approve':
+          result = await client.creatorProgramme.approve(a.program_id as string, a.earning_id as string, reqOpts);
+          break;
+        case 'creator_programme.reject':
+          result = await client.creatorProgramme.reject(a.program_id as string, a.earning_id as string, creatorParams(a.params), reqOpts);
+          break;
+        case 'creator_programme.hold':
+          result = await client.creatorProgramme.hold(a.program_id as string, a.earning_id as string, creatorParams(a.params), reqOpts);
+          break;
+        case 'creator_programme.reverse':
+          result = await client.creatorProgramme.reverse(a.program_id as string, a.earning_id as string, creatorParams(a.params), reqOpts);
+          break;
+        case 'creator_programme.mark_delivered':
+          result = await client.creatorProgramme.markDelivered(a.program_id as string, a.earning_id as string, creatorParams(a.params), reqOpts);
+          break;
+        case 'creator_programme.mark_delivery_failed':
+          result = await client.creatorProgramme.markDeliveryFailed(a.program_id as string, a.earning_id as string, creatorParams(a.params), reqOpts);
+          break;
+        case 'creator_programme.retry_delivery':
+          result = await client.creatorProgramme.retryDelivery(a.program_id as string, a.earning_id as string, reqOpts);
+          break;
+        case 'creator_programme.mark_given':
+          result = await client.creatorProgramme.markGiven(a.program_id as string, a.earning_id as string, creatorParams(a.params), reqOpts);
+          break;
+        case 'creator_programme.link_user':
+          result = await client.creatorProgramme.linkUser(a.program_id as string, a.partner_id as string, creatorParams(a.params), reqOpts);
+          break;
+        case 'creator_programme.unlink_user':
+          result = await client.creatorProgramme.unlinkUser(a.program_id as string, a.partner_id as string, reqOpts);
+          break;
+        case 'creator_programme.add_statement_adjustment':
+          result = await client.creatorProgramme.addStatementAdjustment(a.program_id as string, a.partner_id as string, creatorParams(a.params), reqOpts);
+          break;
+        case 'creator_programme.create_test_reward':
+          result = await client.creatorProgramme.createTestReward(a.program_id as string, reqOpts);
+          break;
+        case 'creator_programme.reason_codes':
+          result = { reject: Object.values(RejectReason), delivery_failed: Object.values(DeliveryFailReason) };
           break;
         case 'referral_codes.create':
           result = await client.referralCodes.create(referralCodeParams(a.params) as unknown as ReferralCodeCreateParams, reqOpts);

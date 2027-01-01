@@ -5,6 +5,13 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Creator programme decisions and rewards
+
+- **Added:** `clikgate.creatorProgramme`: `approve`, `reject`, `hold` and `reverse` an earning; `markDelivered`, `markDeliveryFailed`, `retryDelivery` and `markGiven` for in-app rewards; `linkUser` and `unlinkUser` (your own user ID for a creator); `addStatementAdjustment`; `createTestReward` (test keys); and the reads `listEarnings` / `listEarningsPage`, `listCreators` / `listCreatorsPage`, `getCreator` and `addCreator` (with `externalUserId`). External user IDs, emails and notes are never logged.
+- **Added:** `RejectReason` and `DeliveryFailReason` (plain string constants), the models `CreatorEarning`, `Creator`, `CreatorUserLink`, `CreatorStatementAdjustment`, `CreatorReward`, `CreatorCommission`, `CreatorMilestone` and their pages.
+- **Added:** `event.asCreatorReward()`, `asCreatorCommission()`, `asCreator()` and `asCreatorMilestone()`, and the `EventType` constants `PartnerEarningDecisionNeeded`, `PartnerEarningHoldExtended`, `PartnerEarningRejected`, `PartnerRewardDeliveryRequested`, `PartnerRewardDeliveryFailed`, `PartnerRewardDeliveryOverdue`, `PartnerUserLinked`, `PartnerUserUnlinked` and `PartnerMilestoneReached`.
+- **Added:** `KnownErrorCode` gains `creator_rewards_automation_unavailable`, `live_mode_required`, `invalid_status`, `hold_limit_reached` and `settled_use_adjustment`.
+
 ## [2.9.0] - 2027-01-01
 
 ### Custom referral codes

@@ -190,6 +190,8 @@ export type {
   ImportRow,
   ImportPayment,
 } from './flows.js';
+export { RejectReason, DeliveryFailReason } from './creator-programme.js';
+export type { CreatorProgramme, RejectReasonValue, DeliveryFailReasonValue, CreatorEarningListParams, CreatorListParams, CreatorAddParams, CreatorDecisionParams, CreatorHoldParams, CreatorDeliveredParams, CreatorDeliveryFailedParams, CreatorLinkUserParams, CreatorAdjustmentParams } from './creator-programme.js';
 export type { ReferralCodes, ReferralCodeOwner, ReferralCodePlatform, ReferralCodeCreateParams, ReferralCodeUpdateParams, ReferralCodeListParams } from './referral-codes.js';
 export type { PageIterator } from './pager.js';
 export { EventType, type EventTypeValue } from './event-types.js';
@@ -209,6 +211,18 @@ export type {
   ReferralCodePage,
   ReferralCodeCheck,
   ReferralCodeSuggestion,
+  CreatorEarning,
+  Creator,
+  CreatorUserLink,
+  CreatorStatementAdjustment,
+  CreatorEarningPage,
+  CreatorPage,
+  CreatorContact,
+  CreatorAction,
+  CreatorChecks,
+  CreatorReward,
+  CreatorCommission,
+  CreatorMilestone,
   ReferralAlreadyReferred,
   RewardInfo,
   RewardSide,

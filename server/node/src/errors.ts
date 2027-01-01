@@ -126,7 +126,12 @@ export type KnownErrorCode =
   | 'code_locked'
   | 'partner_in_other_program'
   | 'program_code_read_only'
-  | 'daily_code_limit';
+  | 'daily_code_limit'
+  | 'creator_rewards_automation_unavailable'
+  | 'live_mode_required'
+  | 'invalid_status'
+  | 'hold_limit_reached'
+  | 'settled_use_adjustment';
 
 /** Fields every Clikgate error carries. */
 export interface ClikgateErrorInit {
