@@ -191,7 +191,7 @@ export type {
   ImportPayment,
 } from './flows.js';
 export { RejectReason, DeliveryFailReason } from './creator-programme.js';
-export type { CreatorProgramme, RejectReasonValue, DeliveryFailReasonValue, CreatorEarningListParams, CreatorListParams, CreatorAddParams, CreatorDecisionParams, CreatorHoldParams, CreatorDeliveredParams, CreatorDeliveryFailedParams, CreatorLinkUserParams, CreatorAdjustmentParams } from './creator-programme.js';
+export type { CreatorProgramme, RejectReasonValue, DeliveryFailReasonValue, CreatorEarningListParams, CreatorListParams, CreatorAddParams, CreatorDecisionParams, CreatorHoldParams, CreatorDeliveredParams, CreatorDeliveryFailedParams, CreatorLinkUserParams, CreatorAdjustmentParams, CreatorDecisionSettingsParams, CreatorMilestoneInput, CreatorMilestoneRewardInput } from './creator-programme.js';
 export type { ReferralCodes, ReferralCodeOwner, ReferralCodePlatform, ReferralCodeCreateParams, ReferralCodeUpdateParams, ReferralCodeListParams } from './referral-codes.js';
 export type { PageIterator } from './pager.js';
 export { EventType, type EventTypeValue } from './event-types.js';
@@ -215,6 +215,11 @@ export type {
   Creator,
   CreatorUserLink,
   CreatorStatementAdjustment,
+  CreatorStatementAdjustmentList,
+  CreatorDecisionSettings,
+  CreatorMilestoneReward,
+  CreatorMilestoneSetting,
+  CreatorMilestoneList,
   CreatorEarningPage,
   CreatorPage,
   CreatorContact,

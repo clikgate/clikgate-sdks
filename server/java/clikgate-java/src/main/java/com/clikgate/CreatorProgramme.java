@@ -9,10 +9,15 @@ import com.clikgate.model.Creator;
 import com.clikgate.model.CreatorEarning;
 import com.clikgate.model.CreatorEarningPage;
 import com.clikgate.model.CreatorPage;
+import com.clikgate.model.CreatorDecisionSettings;
+import com.clikgate.model.CreatorMilestoneList;
 import com.clikgate.model.CreatorStatementAdjustment;
+import com.clikgate.model.CreatorStatementAdjustmentList;
 import com.clikgate.model.CreatorUserLink;
 import com.clikgate.model.Page;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
@@ -25,9 +30,10 @@ import org.jspecify.annotations.Nullable;
  * <p>The reads need API scope {@code partners}; the writes need {@code partners} and {@code partners:decide}. Every
  * call except {@code listEarnings}, {@code listCreators}, {@code getCreator} and {@code addCreator} needs creator
  * rewards automation turned on for your organisation (else a {@code PermissionException} with
- * {@code creator_rewards_automation_unavailable}). Writes take live keys only ({@code live_mode_required}), except on
- * the test rewards {@link #createTestReward(String)} makes. External user IDs, customer IDs, emails, notes and
- * adjustment texts are never logged.
+ * {@code creator_rewards_automation_unavailable}). Decisions and delivery calls act on your key's own environment (a
+ * test key on test earnings); user links and statement adjustments take live keys only ({@code live_mode_required}),
+ * and {@link #createTestReward(String)} takes test keys only ({@code test_mode_required}). External user IDs, customer
+ * IDs, emails, notes and adjustment texts are never logged.
  */
 public final class CreatorProgramme {
   private final Core core;
@@ -207,9 +213,9 @@ public final class CreatorProgramme {
   }
 
   /**
-   * Approve an earning early (decision mode "Business decides"). Clikgate's own checks come first: an earning it
-   * flagged, or one already removed, reversed, paid or given, throws a {@code ConflictException}
-   * ({@code invalid_status}).
+   * Approve an earning early (decision mode "Business decides"). Clikgate's own checks come first: an earning they
+   * flagged or are holding throws a {@code ConflictException} ({@code clikgate_checks_flagged}); a rejected or reversed
+   * one {@code earning_not_decidable}.
    *
    * <pre>{@code
    * CreatorEarning earning = clikgate.creatorProgramme().approve(programId, earningId);
@@ -226,7 +232,8 @@ public final class CreatorProgramme {
 
   /**
    * Reject an earning with a reason code ({@code RejectReason}) and an optional note (up to 300 characters; creators
-   * never see it).
+   * never see it). An approved earning is reversed instead ({@code ConflictException}
+   * {@code earning_approved_use_reverse}); a rejected or reversed one is {@code earning_not_decidable}.
    *
    * <pre>{@code
    * clikgate.creatorProgramme().reject(programId, earningId,
@@ -246,7 +253,8 @@ public final class CreatorProgramme {
 
   /**
    * Hold an earning longer: pushes the end of the hold back by {@code days} (1 to 90). An earning can be held at most
-   * 90 extra days in all ({@code ConflictException} {@code hold_limit_reached}).
+   * 90 extra days in all ({@code InvalidRequestException} {@code hold_extension_limit}, param {@code days}). An
+   * earning Clikgate's checks flagged is {@code ConflictException} {@code clikgate_checks_flagged}.
    *
    * <pre>{@code
    * clikgate.creatorProgramme().hold(programId, earningId,
@@ -271,8 +279,9 @@ public final class CreatorProgramme {
   }
 
   /**
-   * Reverse an earning before it is paid or its reward given. After that it throws a {@code ConflictException}
-   * ({@code settled_use_adjustment}): add a statement adjustment note instead.
+   * Reverse an approved earning before it is paid or its reward given (not approved yet: {@code ConflictException}
+   * {@code earning_not_approved_use_reject}; already reversed: {@code earning_not_reversible}). After it is paid or
+   * given it throws {@code settled_use_adjustment}: add a statement adjustment note instead.
    *
    * <pre>{@code
    * clikgate.creatorProgramme().reverse(programId, earningId, ReverseEarningParams.builder().reasonCode(RejectReason.REFUNDED).build());
@@ -291,7 +300,8 @@ public final class CreatorProgramme {
 
   /**
    * Confirm you gave an in-app reward (after {@code partner_reward.delivery_requested}). Idempotent: a second call
-   * answers with the same earning.
+   * answers with the same earning. Delivery calls need an approved earning ({@code ConflictException}
+   * {@code earning_not_approved}).
    *
    * <pre>{@code
    * CreatorReward reward = event.asCreatorReward();
@@ -315,7 +325,8 @@ public final class CreatorProgramme {
   }
 
   /**
-   * Say an in-app reward couldn't be given, with a reason ({@code DeliveryFailReason}) and an optional note.
+   * Say an in-app reward couldn't be given, with a reason ({@code DeliveryFailReason}) and an optional note. A reward
+   * already confirmed as given is {@code ConflictException} {@code reward_given}.
    *
    * <pre>{@code
    * clikgate.creatorProgramme().markDeliveryFailed(programId, earningId,
@@ -443,8 +454,8 @@ public final class CreatorProgramme {
   }
 
   /**
-   * Make one test in-app reward (test keys only; {@code livemode} false, never counted) that your webhook handler can
-   * approve and confirm.
+   * Make one test in-app reward (test keys only, else {@code InvalidRequestException} {@code test_mode_required};
+   * {@code livemode} false, never counted) that your webhook handler can approve and confirm.
    *
    * <pre>{@code
    * CreatorEarning earning = testClient.creatorProgramme().createTestReward(programId);
@@ -457,5 +468,110 @@ public final class CreatorProgramme {
   /** {@link #createTestReward(String)} with per-call options. */
   public CreatorEarning createTestReward(String programId, RequestOptions options) {
     return earningCall(new ApiRequest("POST", base(programId) + "/test-reward"), options);
+  }
+
+  /**
+   * The user of your app a creator is linked to ({@code linked} false when none). Never log the external user ID.
+   *
+   * <pre>{@code
+   * CreatorUserLink link = clikgate.creatorProgramme().getLinkedUser(programId, partnerId);
+   * }</pre>
+   */
+  public CreatorUserLink getLinkedUser(String programId, String partnerId) {
+    return getLinkedUser(programId, partnerId, RequestOptions.NONE);
+  }
+
+  /** {@link #getLinkedUser(String, String)} with per-call options. */
+  public CreatorUserLink getLinkedUser(String programId, String partnerId, RequestOptions options) {
+    return new CreatorUserLink(call(new ApiRequest("GET", partner(programId, partnerId) + "/external-user"), options));
+  }
+
+  /**
+   * The adjustment notes on a creator's statement for one month ({@code YYYY-MM}). Not paged.
+   *
+   * <pre>{@code
+   * for (CreatorStatementAdjustment note : clikgate.creatorProgramme().listStatementAdjustments(programId, partnerId, "2026-12").getData()) { ... }
+   * }</pre>
+   */
+  public CreatorStatementAdjustmentList listStatementAdjustments(String programId, String partnerId, String month) {
+    return listStatementAdjustments(programId, partnerId, month, RequestOptions.NONE);
+  }
+
+  /** {@link #listStatementAdjustments(String, String, String)} with per-call options. */
+  public CreatorStatementAdjustmentList listStatementAdjustments(String programId, String partnerId, String month, RequestOptions options) {
+    String b = base(programId);
+    String p = Requester.encodePathSegment(Requester.requireId(partnerId, "partner_id"));
+    String m = Requester.encodePathSegment(Requester.requireId(month, "month"));
+    return new CreatorStatementAdjustmentList(call(new ApiRequest("GET", b + "/statements/" + m + "/partners/" + p + "/adjustments"), options));
+  }
+
+  /**
+   * The programme's decision settings: the decision mode, the time to decide and what happens without a decision, and
+   * the hours before an unconfirmed in-app reward shows as overdue.
+   */
+  public CreatorDecisionSettings getDecisionSettings(String programId) {
+    return getDecisionSettings(programId, RequestOptions.NONE);
+  }
+
+  /** {@link #getDecisionSettings(String)} with per-call options. */
+  public CreatorDecisionSettings getDecisionSettings(String programId, RequestOptions options) {
+    return new CreatorDecisionSettings(call(new ApiRequest("GET", base(programId) + "/decision-settings"), options));
+  }
+
+  /**
+   * Change the decision settings (live keys and API scope {@code partners:manage}). Only the fields you set are sent.
+   *
+   * <pre>{@code
+   * clikgate.creatorProgramme().updateDecisionSettings(programId,
+   *     UpdateDecisionSettingsParams.builder().decisionMode("business").decisionTimeoutDays(14).build());
+   * }</pre>
+   */
+  public CreatorDecisionSettings updateDecisionSettings(String programId, UpdateDecisionSettingsParams params) {
+    return updateDecisionSettings(programId, params, RequestOptions.NONE);
+  }
+
+  /** {@link #updateDecisionSettings(String, UpdateDecisionSettingsParams)} with per-call options. */
+  public CreatorDecisionSettings updateDecisionSettings(String programId, UpdateDecisionSettingsParams params, RequestOptions options) {
+    String path = base(programId) + "/decision-settings";
+    Map<String, Object> body = params == null ? new LinkedHashMap<>() : params.wire();
+    return new CreatorDecisionSettings(call(new ApiRequest("PUT", path).body(body), options));
+  }
+
+  /** The programme's milestones. */
+  public CreatorMilestoneList getMilestones(String programId) {
+    return getMilestones(programId, RequestOptions.NONE);
+  }
+
+  /** {@link #getMilestones(String)} with per-call options. */
+  public CreatorMilestoneList getMilestones(String programId, RequestOptions options) {
+    return new CreatorMilestoneList(call(new ApiRequest("GET", base(programId) + "/milestones"), options));
+  }
+
+  /**
+   * Replace the programme's milestones (live keys and API scope {@code partners:manage}; up to 20; an empty list
+   * removes them all). Give each one {@code amountMinor} or a {@code reward}.
+   *
+   * <pre>{@code
+   * clikgate.creatorProgramme().updateMilestones(programId,
+   *     Arrays.asList(CreatorMilestoneInput.builder().trigger("paid_order").count(10L).amountMinor(1000000L).build()));
+   * }</pre>
+   */
+  public CreatorMilestoneList updateMilestones(String programId, @Nullable List<CreatorMilestoneInput> milestones) {
+    return updateMilestones(programId, milestones, RequestOptions.NONE);
+  }
+
+  /** {@link #updateMilestones(String, List)} with per-call options. */
+  public CreatorMilestoneList updateMilestones(String programId, @Nullable List<CreatorMilestoneInput> milestones, RequestOptions options) {
+    String path = base(programId) + "/milestones";
+    if (milestones == null) {
+      throw ErrorMapper.local("invalid_argument", "milestones is required (a list; an empty list removes them all).", "milestones");
+    }
+    List<Map<String, Object>> list = new ArrayList<>();
+    for (CreatorMilestoneInput m : milestones) {
+      list.add(m.wire());
+    }
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("milestones", list);
+    return new CreatorMilestoneList(call(new ApiRequest("PUT", path).body(body), options));
   }
 }

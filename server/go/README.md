@@ -873,7 +873,9 @@ _, err = client.CreatorProgramme.LinkUser(ctx, programID, partnerID, clikgate.Cr
   earning is paid or given, `Reverse` is `ErrSettledUseAdjustment`: use
   `AddStatementAdjustment`. `MarkDelivered` (idempotent), `MarkDeliveryFailed` (`DeliveryFailReason…`),
   `RetryDelivery` and `MarkGiven` handle in-app rewards. Without a linked user, `reward.Partner` holds the creator's
-  ID, code, name and email to match. Events: `AsCreatorReward`, `AsCreatorCommission`, `AsCreatorUserLink`
+  ID, code, name and email to match. Settings: `GetDecisionSettings` / `UpdateDecisionSettings`, `GetMilestones` /
+  `UpdateMilestones` (replaces the list; nil or empty removes them all), plus `GetLinkedUser` and
+  `ListStatementAdjustments`. Events: `AsCreatorReward`, `AsCreatorCommission`, `AsCreatorUserLink`
   (`partner.user_linked` / `partner.user_unlinked`), `AsCreator` (other `partner.*`) and `AsCreatorMilestone`.
 - Reads: `ListEarnings` / `ListEarningsPage`, `ListCreators` / `ListCreatorsPage`, `GetCreator`, and `AddCreator` with
   an optional `ExternalUserID`. `CreateTestReward` (test key) makes a test in-app reward.

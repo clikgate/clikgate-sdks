@@ -50,6 +50,11 @@ public final class CreatorStatementAdjustment extends WireObject {
     return instant("created_at");
   }
 
+  /** Who added the note (in a list). */
+  public @Nullable String getCreatedBy() {
+    return string("created_by");
+  }
+
   public @Nullable Boolean getLivemode() {
     return bool("livemode");
   }

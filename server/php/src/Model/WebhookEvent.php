@@ -20,9 +20,6 @@ use Clikgate\Enum\EventType;
  */
 final class WebhookEvent extends Model
 {
-    /** The two events that carry a creator's user link (`partner_user_link`), not the creator. */
-    private const USER_LINK_TYPES = ['partner.user_linked', 'partner.user_unlinked'];
-
     /** `evt_…`: dedupe on it, delivery is at-least-once. */
     public readonly string $id;
     /** e.g. `referral.qualified`; compare with the {@see EventType} constants. */
@@ -227,12 +224,13 @@ final class WebhookEvent extends Model
     }
 
     /**
-     * `partner.*` (`approved`, …): the creator, with the fields the event carries; else null. Never matches
-     * `partner_reward.*`, `partner_earning.*` or the user link events (use {@see asCreatorUserLink()}).
+     * `partner.*` (`approved`, …): the creator, with the fields the event carries; else null. Null on
+     * `partner.user_linked` and `partner.user_unlinked` (use `asCreatorUserLink()`). Never matches `partner_reward.*`
+     * or `partner_earning.*`.
      */
     public function asCreator(): ?Creator
     {
-        if (\in_array($this->type, self::USER_LINK_TYPES, true)) {
+        if (\in_array($this->type, [EventType::PartnerUserLinked, EventType::PartnerUserUnlinked], true)) {
             return null;
         }
         $o = $this->objectOf('partner');
@@ -240,13 +238,10 @@ final class WebhookEvent extends Model
         return null === $o ? null : new Creator($o);
     }
 
-    /**
-     * `partner.user_linked` and `partner.user_unlinked` exactly: the creator's link to the business's own user
-     * (`external_user_id` is null on unlink); else null.
-     */
+    /** `partner.user_linked` / `partner.user_unlinked`: a `CreatorUserLink` (`externalUserId` null on unlink); else null. */
     public function asCreatorUserLink(): ?CreatorUserLink
     {
-        $o = $this->exactObject(self::USER_LINK_TYPES);
+        $o = $this->exactObject([EventType::PartnerUserLinked, EventType::PartnerUserUnlinked]);
 
         return null === $o ? null : new CreatorUserLink($o);
     }

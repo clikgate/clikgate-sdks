@@ -225,11 +225,77 @@ final class CreatorProgrammeTest extends TestCase
         self::assertSame([], $http->requests);
     }
 
+    public function testSettingsLinkedUserAndAdjustmentList(): void
+    {
+        $logger = new RecordingLogger();
+        $milestone = ['object' => 'partner_milestone', 'id' => 'pml_1', 'program_id' => 'ppg_1', 'trigger' => 'install', 'goal_key' => null, 'count' => 100, 'amount_minor' => null,
+            'reward' => ['type' => 'in_app', 'label' => '1 month Premium', 'reward_key' => 'premium_1m', 'quantity' => 1, 'value_minor' => 250000, 'delivery' => 'server'], 'created_at' => '2027-01-02T09:00:00Z', 'livemode' => true];
+        $settings = ['object' => 'partner_decision_settings', 'program_id' => 'ppg_1', 'decision_mode' => 'business', 'decision_timeout_days' => 14, 'decision_timeout_action' => 'reject', 'delivery_overdue_hours' => 72, 'livemode' => true];
+        $http = self::http([
+            [200, ['object' => 'partner_user_link', 'partner_id' => 'prt_1', 'program_id' => 'ppg_1', 'linked' => true, 'external_user_id' => self::EXTERNAL_USER_ID, 'person_id' => null, 'linked_at' => '2027-01-02T09:00:00Z', 'linked_by' => 'usr_1', 'livemode' => true]],
+            [200, ['object' => 'list', 'data' => [['object' => 'partner_statement_adjustment', 'id' => 'psa_1', 'month' => '2026-12', 'text' => self::NOTE, 'amount_minor' => -500000, 'created_by' => 'usr_1']]]],
+            [200, $settings],
+            [200, $settings],
+            [200, ['object' => 'list', 'data' => [$milestone]]],
+            [200, ['object' => 'list', 'data' => [$milestone]]],
+            [200, ['object' => 'list', 'data' => []]],
+        ]);
+        $cp = self::client($http, ['logger' => $logger])->creatorProgramme;
+
+        $link = $cp->getLinkedUser('ppg_1', 'prt_1');
+        self::assertSame('GET', $http->requests[0]->getMethod());
+        self::assertSame('/v1/partner-programs/ppg_1/partners/prt_1/external-user', $http->requests[0]->getUri()->getPath());
+        self::assertSame('usr_1', $link->linkedBy);
+
+        $notes = $cp->listStatementAdjustments('ppg_1', 'prt_1', '2026-12');
+        self::assertSame('/v1/partner-programs/ppg_1/statements/2026-12/partners/prt_1/adjustments', $http->requests[1]->getUri()->getPath());
+        self::assertSame('GET', $http->requests[1]->getMethod());
+        self::assertSame('usr_1', $notes->data[0]->createdBy);
+
+        self::assertSame('business', $cp->getDecisionSettings('ppg_1')->decisionMode);
+        self::assertSame('/v1/partner-programs/ppg_1/decision-settings', $http->requests[2]->getUri()->getPath());
+
+        $updated = $cp->updateDecisionSettings('ppg_1', ['decisionMode' => 'business', 'deliveryOverdueHours' => 24]);
+        self::assertSame('PUT', $http->requests[3]->getMethod());
+        self::assertSame('{"decision_mode":"business","delivery_overdue_hours":24}', self::body($http, 3));
+        self::assertSame(14, $updated->decisionTimeoutDays);
+
+        $list = $cp->getMilestones('ppg_1');
+        self::assertSame('/v1/partner-programs/ppg_1/milestones', $http->requests[4]->getUri()->getPath());
+        self::assertSame('premium_1m', $list->data[0]->reward?->rewardKey);
+        self::assertSame(100, $list->data[0]->count);
+        self::assertNull($list->data[0]->amountMinor);
+
+        $cp->updateMilestones('ppg_1', [['id' => 'pml_1', 'trigger' => 'paid_order', 'count' => 10, 'amount_minor' => 1000000]]);
+        self::assertSame('PUT', $http->requests[5]->getMethod());
+        self::assertSame('{"milestones":[{"id":"pml_1","trigger":"paid_order","count":10,"amount_minor":1000000}]}', self::body($http, 5));
+        self::assertSame([], $cp->updateMilestones('ppg_1', [])->data);
+        self::assertSame('{"milestones":[]}', self::body($http, 6));
+
+        try {
+            $cp->updateMilestones('ppg_1', null);
+            self::fail('expected an InvalidRequestException');
+        } catch (InvalidRequestException $e) {
+            self::assertSame('milestones', $e->getParam());
+        }
+        try {
+            $cp->listStatementAdjustments('ppg_1', 'prt_1', '');
+            self::fail('expected an InvalidRequestException');
+        } catch (InvalidRequestException $e) {
+            self::assertSame('month', $e->getParam());
+        }
+        self::assertCount(7, $http->requests);
+        self::assertStringNotContainsString(self::EXTERNAL_USER_ID, json_encode($logger->lines, \JSON_THROW_ON_ERROR));
+    }
+
     public function testRefusalsAreTypedErrors(): void
     {
         $http = self::http([
             [403, self::error(['type' => 'permission', 'code' => 'creator_rewards_automation_unavailable'])],
+            [409, self::error(['type' => 'conflict', 'code' => 'clikgate_checks_flagged'])],
             [409, self::error(['type' => 'conflict', 'code' => 'settled_use_adjustment'])],
+            [422, self::error(['type' => 'invalid_request', 'code' => 'hold_extension_limit', 'param' => 'days'])],
+            [422, self::error(['type' => 'invalid_request', 'code' => 'test_mode_required'])],
             [403, self::error(['type' => 'permission', 'code' => 'live_mode_required'])],
         ]);
         $cp = self::client($http)->creatorProgramme;
@@ -240,18 +306,39 @@ final class CreatorProgrammeTest extends TestCase
             self::assertSame('creator_rewards_automation_unavailable', $e->getErrorCode());
         }
         try {
+            $cp->approve('ppg_1', 'pen_1');
+            self::fail('expected a ConflictException');
+        } catch (ConflictException $e) {
+            self::assertSame('clikgate_checks_flagged', $e->getErrorCode());
+        }
+        try {
             $cp->reverse('ppg_1', 'pen_1', ['reasonCode' => 'refunded']);
             self::fail('expected a ConflictException');
         } catch (ConflictException $e) {
             self::assertSame('settled_use_adjustment', $e->getErrorCode());
         }
         try {
+            $cp->hold('ppg_1', 'pen_1', ['days' => 30, 'reasonCode' => 'other']);
+            self::fail('expected an InvalidRequestException');
+        } catch (InvalidRequestException $e) {
+            self::assertSame('hold_extension_limit', $e->getErrorCode());
+            self::assertSame('days', $e->getParam());
+            self::assertSame(422, $e->getHttpStatus());
+        }
+        try {
             $cp->createTestReward('ppg_1');
+            self::fail('expected an InvalidRequestException');
+        } catch (InvalidRequestException $e) {
+            self::assertSame('test_mode_required', $e->getErrorCode());
+        }
+        try {
+            $cp->linkUser('ppg_1', 'prt_1', ['externalUserId' => self::EXTERNAL_USER_ID]);
             self::fail('expected a PermissionException');
         } catch (PermissionException $e) {
             self::assertSame('live_mode_required', $e->getErrorCode());
+            self::assertStringNotContainsString(self::EXTERNAL_USER_ID, $e->getMessage());
         }
-        self::assertSame('/v1/partner-programs/ppg_1/test-reward', $http->requests[2]->getUri()->getPath());
+        self::assertSame('/v1/partner-programs/ppg_1/test-reward', $http->requests[4]->getUri()->getPath());
     }
 
     public function testReasonCodeConstants(): void
@@ -286,16 +373,44 @@ final class CreatorProgrammeTest extends TestCase
         self::assertNull($ev->asCreator());
         self::assertNull($ev->asCreatorCommission());
 
-        $commission = self::event(EventType::PartnerEarningDecisionNeeded, ['object' => 'partner_commission', 'id' => 'pen_1', 'status' => 'pending', 'order' => ['platform_order_id' => '#1', 'amount_minor' => 4500000, 'currency' => 'NGN']]);
-        self::assertSame('#1', $commission->asCreatorCommission()?->order?->platformOrderId);
+        $commission = self::event(EventType::PartnerEarningDecisionNeeded, ['object' => 'partner_commission', 'earning_id' => 'pen_1', 'idempotency_key' => 'partner_earning.decision_needed:pen_1', 'status' => 'needs_decision',
+            'action' => ['kind' => 'order', 'order_id' => '#1', 'amount_minor' => 4500000], 'delivery_fail_reason' => null]);
+        $c = $commission->asCreatorCommission();
+        self::assertNotNull($c);
+        self::assertSame('pen_1', $c->earningId);
+        self::assertSame('#1', $c->action?->orderId);
+        self::assertNull($c->id);
         self::assertNull($commission->asCreatorReward());
 
-        $linked = self::event(EventType::PartnerUserLinked, ['object' => 'partner', 'id' => 'prt_1', 'external_user_id' => 'u1']);
-        self::assertSame('u1', $linked->asCreator()?->externalUserId);
-        self::assertNull($linked->asCreatorMilestone());
+        $approved = self::event(EventType::PartnerEarningApproved, ['object' => 'partner_earning', 'id' => 'pen_2', 'kind' => 'rule', 'post_tag_id' => 'ptg_1', 'approved_at' => '2027-01-02T09:00:00Z']);
+        $a = $approved->asCreatorCommission();
+        self::assertNotNull($a);
+        self::assertSame('pen_2', $a->id);
+        self::assertSame('ptg_1', $a->postTagId);
 
-        $milestone = self::event(EventType::PartnerMilestoneReached, ['object' => 'partner_milestone_award', 'id' => 'pma_1', 'milestone_id' => 'pml_1', 'count' => 10]);
-        self::assertSame(10, $milestone->asCreatorMilestone()?->count);
+        $linked = self::event(EventType::PartnerUserLinked, ['object' => 'partner_user_link', 'partner_id' => 'prt_1', 'program_id' => 'ppg_1', 'external_user_id' => 'u1', 'linked_at' => '2027-01-02T09:00:00Z', 'livemode' => true]);
+        self::assertSame('u1', $linked->asCreatorUserLink()?->externalUserId);
+        self::assertNull($linked->asCreator());
+        self::assertNull($linked->asCreatorMilestone());
+        $unlinked = self::event(EventType::PartnerUserUnlinked, ['object' => 'partner_user_link', 'partner_id' => 'prt_1', 'program_id' => 'ppg_1', 'external_user_id' => null, 'linked_at' => null, 'livemode' => true]);
+        $u = $unlinked->asCreatorUserLink();
+        self::assertNotNull($u);
+        self::assertSame('prt_1', $u->partnerId);
+        self::assertNull($u->externalUserId);
+        self::assertNull($unlinked->asCreator());
+        $partner = self::event('partner.approved', ['object' => 'partner', 'id' => 'prt_1']);
+        self::assertSame('prt_1', $partner->asCreator()?->id);
+        self::assertNull($partner->asCreatorUserLink());
+
+        $milestone = self::event(EventType::PartnerMilestoneReached, ['object' => 'partner_milestone_award', 'id' => 'pma_1', 'milestone_id' => 'pml_1', 'trigger' => 'goal', 'goal_key' => null, 'count' => 10, 'earning_id' => null, 'reached_at' => '2027-01-02T09:00:00Z']);
+        $m = $milestone->asCreatorMilestone();
+        self::assertNotNull($m);
+        self::assertSame('pma_1', $m->id);
+        self::assertSame('pml_1', $m->milestoneId);
+        self::assertSame('2027-01-02T09:00:00Z', $m->reachedAt);
+        self::assertSame(10, $m->count);
+        self::assertSame('goal', $m->trigger);
+        self::assertNull($m->goalKey);
         self::assertNull($milestone->asCreator());
     }
 }

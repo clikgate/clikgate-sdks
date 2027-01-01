@@ -54,6 +54,8 @@ final class CreatorEarning extends Model
     public readonly ?string $paidAt;
     public readonly ?string $appliedAt;
     public readonly ?string $createdAt;
+    /** The creator's name. */
+    public readonly ?string $partnerDisplayName;
     public readonly bool $livemode;
 
     /** @param array<string, mixed> $data */
@@ -94,6 +96,7 @@ final class CreatorEarning extends Model
         $this->paidAt = self::str($data, 'paid_at');
         $this->appliedAt = self::str($data, 'applied_at');
         $this->createdAt = self::str($data, 'created_at');
+        $this->partnerDisplayName = self::str($data, 'partner_display_name');
         $this->livemode = self::bool($data, 'livemode') ?? false;
     }
 }

@@ -11,10 +11,14 @@ import com.clikgate.exception.ConflictException;
 import com.clikgate.exception.InvalidRequestException;
 import com.clikgate.exception.PermissionException;
 import com.clikgate.internal.Json;
+import com.clikgate.model.CreatorCommission;
+import com.clikgate.model.CreatorDecisionSettings;
 import com.clikgate.model.CreatorEarning;
+import com.clikgate.model.CreatorMilestoneList;
 import com.clikgate.model.CreatorPage;
 import com.clikgate.model.CreatorReward;
 import com.clikgate.model.CreatorStatementAdjustment;
+import com.clikgate.model.CreatorStatementAdjustmentList;
 import com.clikgate.model.CreatorUserLink;
 import com.clikgate.model.DeliveryFailReason;
 import com.clikgate.model.EventType;
@@ -221,18 +225,83 @@ class CreatorProgrammeTest {
   }
 
   @Test
+  void settingsLinkedUserAndAdjustmentList() throws Exception {
+    String milestone = "{\"object\":\"partner_milestone\",\"id\":\"pml_1\",\"program_id\":\"ppg_1\",\"trigger\":\"install\",\"goal_key\":null,\"count\":100,\"amount_minor\":null,\"reward\":{\"type\":\"in_app\",\"label\":\"1 month Premium\",\"reward_key\":\"premium_1m\",\"quantity\":1,\"value_minor\":250000,\"delivery\":\"server\"},\"created_at\":\"2027-01-02T09:00:00Z\",\"livemode\":true}";
+    String settings = "{\"object\":\"partner_decision_settings\",\"program_id\":\"ppg_1\",\"decision_mode\":\"business\",\"decision_timeout_days\":14,\"decision_timeout_action\":\"reject\",\"delivery_overdue_hours\":72,\"livemode\":true}";
+    TypedSurfaceTest.Scripted t = new TypedSurfaceTest.Scripted()
+        .then(200, "{\"object\":\"partner_user_link\",\"partner_id\":\"prt_1\",\"linked\":true,\"external_user_id\":\"" + EXTERNAL_USER_ID + "\",\"linked_by\":\"usr_1\",\"livemode\":true}")
+        .then(200, "{\"object\":\"list\",\"data\":[{\"object\":\"partner_statement_adjustment\",\"id\":\"psa_1\",\"month\":\"2026-12\",\"text\":\"" + NOTE + "\",\"amount_minor\":-500000,\"created_by\":\"usr_1\"}]}")
+        .then(200, settings)
+        .then(200, settings)
+        .then(200, "{\"object\":\"list\",\"data\":[" + milestone + "]}")
+        .then(200, "{\"object\":\"list\",\"data\":[" + milestone + "]}")
+        .then(200, "{\"object\":\"list\",\"data\":[]}");
+    CreatorProgramme cp = client(t).creatorProgramme();
+
+    CreatorUserLink link = cp.getLinkedUser("ppg_1", "prt_1");
+    assertEquals("GET", t.requests.get(0).getMethod());
+    assertEquals("/v1/partner-programs/ppg_1/partners/prt_1/external-user", t.path(0));
+    assertEquals("usr_1", link.getLinkedBy());
+
+    CreatorStatementAdjustmentList notes = cp.listStatementAdjustments("ppg_1", "prt_1", "2026-12");
+    assertEquals("GET", t.requests.get(1).getMethod());
+    assertEquals("/v1/partner-programs/ppg_1/statements/2026-12/partners/prt_1/adjustments", t.path(1));
+    assertEquals("usr_1", notes.getData().get(0).getCreatedBy());
+
+    assertEquals("business", cp.getDecisionSettings("ppg_1").getDecisionMode());
+    assertEquals("/v1/partner-programs/ppg_1/decision-settings", t.path(2));
+
+    CreatorDecisionSettings updated = cp.updateDecisionSettings("ppg_1", UpdateDecisionSettingsParams.builder().decisionMode("business").deliveryOverdueHours(24).build());
+    assertEquals("PUT", t.requests.get(3).getMethod());
+    assertEquals(json("{\"decision_mode\":\"business\",\"delivery_overdue_hours\":24}"), t.body(3));
+    assertEquals(Integer.valueOf(14), updated.getDecisionTimeoutDays());
+
+    CreatorMilestoneList list = cp.getMilestones("ppg_1");
+    assertEquals("/v1/partner-programs/ppg_1/milestones", t.path(4));
+    assertEquals("premium_1m", list.getData().get(0).getReward().getRewardKey());
+    assertEquals(Long.valueOf(100L), list.getData().get(0).getCount());
+    assertNull(list.getData().get(0).getAmountMinor());
+
+    cp.updateMilestones("ppg_1", Arrays.asList(CreatorMilestoneInput.builder().id("pml_1").trigger("install").count(100L)
+        .reward(CreatorMilestoneRewardInput.builder().type("in_app").label("1 month Premium").rewardKey("premium_1m").quantity(1L).build()).build()));
+    assertEquals("PUT", t.requests.get(5).getMethod());
+    assertEquals(
+        json("{\"milestones\":[{\"id\":\"pml_1\",\"trigger\":\"install\",\"count\":100,\"reward\":{\"type\":\"in_app\",\"label\":\"1 month Premium\",\"reward_key\":\"premium_1m\",\"quantity\":1}}]}"),
+        t.body(5));
+    assertTrue(cp.updateMilestones("ppg_1", new ArrayList<CreatorMilestoneInput>()).getData().isEmpty());
+    assertEquals(json("{\"milestones\":[]}"), t.body(6));
+
+    assertEquals("milestones", assertThrows(InvalidRequestException.class, () -> cp.updateMilestones("ppg_1", null)).getParam());
+    assertEquals("month", assertThrows(InvalidRequestException.class, () -> cp.listStatementAdjustments("ppg_1", "prt_1", "")).getParam());
+    assertEquals(7, t.requests.size());
+    assertFalse(logged(EXTERNAL_USER_ID));
+  }
+
+  @Test
   void refusalsAreTypedErrors() {
     TypedSurfaceTest.Scripted t = new TypedSurfaceTest.Scripted()
         .then(403, "{\"error\":{\"type\":\"permission\",\"code\":\"creator_rewards_automation_unavailable\",\"message\":\"Not on.\"}}")
+        .then(409, "{\"error\":{\"type\":\"conflict\",\"code\":\"clikgate_checks_flagged\",\"message\":\"Flagged.\"}}")
         .then(409, "{\"error\":{\"type\":\"conflict\",\"code\":\"settled_use_adjustment\",\"message\":\"Paid.\"}}")
-        .then(403, "{\"error\":{\"type\":\"permission\",\"code\":\"live_mode_required\",\"message\":\"Test keys only.\"}}");
+        .then(422, "{\"error\":{\"type\":\"invalid_request\",\"code\":\"hold_extension_limit\",\"param\":\"days\",\"message\":\"Too long.\"}}")
+        .then(422, "{\"error\":{\"type\":\"invalid_request\",\"code\":\"test_mode_required\",\"message\":\"Test keys only.\"}}")
+        .then(403, "{\"error\":{\"type\":\"permission\",\"code\":\"live_mode_required\",\"message\":\"Live keys only.\"}}");
     CreatorProgramme cp = client(t).creatorProgramme();
     assertEquals("creator_rewards_automation_unavailable", assertThrows(PermissionException.class, () -> cp.approve("ppg_1", "pen_1")).getCode());
+    assertEquals("clikgate_checks_flagged", assertThrows(ConflictException.class, () -> cp.approve("ppg_1", "pen_1")).getCode());
     assertEquals(
         "settled_use_adjustment",
         assertThrows(ConflictException.class, () -> cp.reverse("ppg_1", "pen_1", ReverseEarningParams.builder().reasonCode("refunded").build())).getCode());
-    assertEquals("live_mode_required", assertThrows(PermissionException.class, () -> cp.createTestReward("ppg_1")).getCode());
-    assertEquals("/v1/partner-programs/ppg_1/test-reward", t.path(2));
+    InvalidRequestException hold = assertThrows(
+        InvalidRequestException.class, () -> cp.hold("ppg_1", "pen_1", HoldEarningParams.builder().days(30).reasonCode("other").build()));
+    assertEquals("hold_extension_limit", hold.getCode());
+    assertEquals("days", hold.getParam());
+    assertEquals("test_mode_required", assertThrows(InvalidRequestException.class, () -> cp.createTestReward("ppg_1")).getCode());
+    PermissionException live = assertThrows(
+        PermissionException.class, () -> cp.linkUser("ppg_1", "prt_1", LinkCreatorUserParams.builder().externalUserId(EXTERNAL_USER_ID).build()));
+    assertEquals("live_mode_required", live.getCode());
+    assertFalse(String.valueOf(live.getMessage()).contains(EXTERNAL_USER_ID));
+    assertEquals("/v1/partner-programs/ppg_1/test-reward", t.path(4));
   }
 
   @Test
@@ -273,16 +342,47 @@ class CreatorProgrammeTest {
 
     WebhookEvent commission = verify(
         EventType.PARTNER_EARNING_DECISION_NEEDED,
-        "{\"object\":\"partner_commission\",\"id\":\"pen_1\",\"status\":\"pending\",\"order\":{\"platform_order_id\":\"#1\",\"amount_minor\":4500000,\"currency\":\"NGN\"}}");
-    assertEquals("#1", commission.asCreatorCommission().getOrder().getPlatformOrderId());
+        "{\"object\":\"partner_commission\",\"earning_id\":\"pen_1\",\"idempotency_key\":\"partner_earning.decision_needed:pen_1\",\"status\":\"needs_decision\","
+            + "\"action\":{\"kind\":\"order\",\"order_id\":\"#1\",\"amount_minor\":4500000},\"delivery_fail_reason\":null}");
+    CreatorCommission cm = commission.asCreatorCommission();
+    assertNotNull(cm);
+    assertEquals("pen_1", cm.getEarningId());
+    assertEquals("#1", cm.getAction().getOrderId());
+    assertNull(cm.getId());
     assertNull(commission.asCreatorReward());
 
-    WebhookEvent linked = verify(EventType.PARTNER_USER_LINKED, "{\"object\":\"partner\",\"id\":\"prt_1\",\"external_user_id\":\"u1\"}");
-    assertEquals("u1", linked.asCreator().getExternalUserId());
-    assertNull(linked.asCreatorMilestone());
+    WebhookEvent approved = verify(
+        EventType.PARTNER_EARNING_APPROVED,
+        "{\"object\":\"partner_earning\",\"id\":\"pen_2\",\"kind\":\"rule\",\"post_tag_id\":\"ptg_1\",\"approved_at\":\"2027-01-02T09:00:00Z\"}");
+    assertEquals("pen_2", approved.asCreatorCommission().getId());
+    assertEquals("ptg_1", approved.asCreatorCommission().getPostTagId());
 
-    WebhookEvent milestone = verify(EventType.PARTNER_MILESTONE_REACHED, "{\"object\":\"partner_milestone_award\",\"id\":\"pma_1\",\"milestone_id\":\"pml_1\",\"count\":10}");
+    WebhookEvent linked = verify(
+        EventType.PARTNER_USER_LINKED,
+        "{\"object\":\"partner_user_link\",\"partner_id\":\"prt_1\",\"program_id\":\"ppg_1\",\"external_user_id\":\"u1\",\"linked_at\":\"2027-01-02T09:00:00Z\",\"livemode\":true}");
+    assertEquals("u1", linked.asCreatorUserLink().getExternalUserId());
+    assertNull(linked.asCreator());
+    assertNull(linked.asCreatorMilestone());
+    WebhookEvent unlinked = verify(
+        EventType.PARTNER_USER_UNLINKED,
+        "{\"object\":\"partner_user_link\",\"partner_id\":\"prt_1\",\"program_id\":\"ppg_1\",\"external_user_id\":null,\"linked_at\":null,\"livemode\":true}");
+    assertEquals("prt_1", unlinked.asCreatorUserLink().getPartnerId());
+    assertNull(unlinked.asCreatorUserLink().getExternalUserId());
+    assertNull(unlinked.asCreator());
+    WebhookEvent partner = verify("partner.approved", "{\"object\":\"partner\",\"id\":\"prt_1\"}");
+    assertEquals("prt_1", partner.asCreator().getId());
+    assertNull(partner.asCreatorUserLink());
+
+    WebhookEvent milestone = verify(
+        EventType.PARTNER_MILESTONE_REACHED,
+        "{\"object\":\"partner_milestone_award\",\"id\":\"pma_1\",\"milestone_id\":\"pml_1\",\"trigger\":\"goal\",\"goal_key\":null,\"count\":10,\"earning_id\":null,"
+            + "\"reached_at\":\"2027-01-02T09:00:00Z\"}");
     assertEquals(Long.valueOf(10L), milestone.asCreatorMilestone().getCount());
+    assertEquals("pma_1", milestone.asCreatorMilestone().getId());
+    assertEquals("pml_1", milestone.asCreatorMilestone().getMilestoneId());
+    assertEquals(Instant.parse("2027-01-02T09:00:00Z"), milestone.asCreatorMilestone().getReachedAt());
+    assertEquals("goal", milestone.asCreatorMilestone().getTrigger());
+    assertNull(milestone.asCreatorMilestone().getGoalKey());
     assertNull(milestone.asCreator());
   }
 }

@@ -610,6 +610,12 @@ def _creator_programme_calls(client: Any, a: Dict[str, Any]) -> Dict[str, Any]:
         "creator_programme.unlink_user": (cp.unlink_user, (pid, prt), {}, False),
         "creator_programme.add_statement_adjustment": (cp.add_statement_adjustment, (pid, prt), {"month": None, "text": None, **p}, False),
         "creator_programme.create_test_reward": (cp.create_test_reward, (pid,), {}, False),
+        "creator_programme.get_linked_user": (cp.get_linked_user, (pid, prt), {}, False),
+        "creator_programme.list_statement_adjustments": (cp.list_statement_adjustments, (pid, prt, a.get("month")), {}, False),
+        "creator_programme.get_decision_settings": (cp.get_decision_settings, (pid,), {}, False),
+        "creator_programme.update_decision_settings": (cp.update_decision_settings, (pid,), dict(p), False),
+        "creator_programme.get_milestones": (cp.get_milestones, (pid,), {}, False),
+        "creator_programme.update_milestones": (cp.update_milestones, (pid, a.get("milestones")), {}, False),
     }
 
 

@@ -499,8 +499,8 @@ internal static class Program
         "creator_reward" => ev.AsCreatorReward(),
         "creator_commission" => ev.AsCreatorCommission(),
         "creator" => ev.AsCreator(),
-        "creator_milestone" => ev.AsCreatorMilestone(),
         "creator_user_link" => ev.AsCreatorUserLink(),
+        "creator_milestone" => ev.AsCreatorMilestone(),
         _ => throw new InvalidOperationException("runner: unknown accessor " + accessor),
     };
 

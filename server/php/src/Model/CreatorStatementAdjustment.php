@@ -19,6 +19,8 @@ final class CreatorStatementAdjustment extends Model
     public readonly ?int $amountMinor;
     public readonly ?string $currency;
     public readonly ?string $createdAt;
+    /** Who added the note (in a list). */
+    public readonly ?string $createdBy;
     public readonly bool $livemode;
 
     /** @param array<string, mixed> $data */
@@ -34,6 +36,7 @@ final class CreatorStatementAdjustment extends Model
         $this->amountMinor = self::int($data, 'amount_minor');
         $this->currency = self::str($data, 'currency');
         $this->createdAt = self::str($data, 'created_at');
+        $this->createdBy = self::str($data, 'created_by');
         $this->livemode = self::bool($data, 'livemode') ?? false;
     }
 }

@@ -15,7 +15,7 @@ public final class CreatorMilestone extends WireObject {
     return string("object");
   }
 
-  /** {@code pma_…} */
+  /** The award ({@code pma_…}). */
   public @Nullable String getId() {
     return string("id");
   }
@@ -33,11 +33,20 @@ public final class CreatorMilestone extends WireObject {
     return string("partner_id");
   }
 
+  public @Nullable String getTrigger() {
+    return string("trigger");
+  }
+
+  /** Null means any goal. */
+  public @Nullable String getGoalKey() {
+    return string("goal_key");
+  }
+
   public @Nullable Long getCount() {
     return longNumber("count");
   }
 
-  /** The reward's earning. */
+  /** The milestone reward's earning, or null. */
   public @Nullable String getEarningId() {
     return string("earning_id");
   }

@@ -8,14 +8,17 @@ namespace Clikgate\Model;
 final class CreatorMilestone extends Model
 {
     public readonly string $object;
-    /** `pma_…` */
+    /** The award (`pma_…`). */
     public readonly ?string $id;
     /** `pml_…` */
     public readonly ?string $milestoneId;
     public readonly ?string $programId;
     public readonly ?string $partnerId;
+    public readonly ?string $trigger;
+    /** Null means any goal. */
+    public readonly ?string $goalKey;
     public readonly ?int $count;
-    /** The reward's earning. */
+    /** The milestone reward's earning, or null. */
     public readonly ?string $earningId;
     public readonly ?string $reachedAt;
     public readonly bool $livemode;
@@ -29,6 +32,8 @@ final class CreatorMilestone extends Model
         $this->milestoneId = self::str($data, 'milestone_id');
         $this->programId = self::str($data, 'program_id');
         $this->partnerId = self::str($data, 'partner_id');
+        $this->trigger = self::str($data, 'trigger');
+        $this->goalKey = self::str($data, 'goal_key');
         $this->count = self::int($data, 'count');
         $this->earningId = self::str($data, 'earning_id');
         $this->reachedAt = self::str($data, 'reached_at');

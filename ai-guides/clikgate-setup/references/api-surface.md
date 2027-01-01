@@ -18,7 +18,7 @@ class Clikgate {
   static const String pluginVersion;
   static const ClikgateReferrals referrals;
   static Future<bool> isFeatureEnabled(String key);
-  static Future<void> configure({required String sdkKey, List<String> linkDomains = const [], String? apiBaseUrl, ClikgateLogLevel logLevel = ClikgateLogLevel.warn, ClikgateEnvironment environment = ClikgateEnvironment.production, ClikgateAttestation attestation = ClikgateAttestation.off, ClikgatePasteboardMode pasteboardMode = ClikgatePasteboardMode.off, bool waitForATT = false, Duration deferredDeepLinkTimeout = const Duration(seconds: 5), bool platformDomainBrowserFallback = true, bool automaticPushToken = true, bool existingUser = false, DateTime? debugPlatformInstalledAt});
+  static Future<void> configure({required String sdkKey, List<String> linkDomains = const [], String? apiBaseUrl, ClikgateLogLevel logLevel = ClikgateLogLevel.warn, ClikgateEnvironment environment = ClikgateEnvironment.production, ClikgateAttestation attestation = ClikgateAttestation.off, ClikgatePasteboardMode pasteboardMode = ClikgatePasteboardMode.off, bool waitForATT = false, Duration deferredDeepLinkTimeout = const Duration(seconds: 5), bool platformDomainBrowserFallback = true, bool automaticPushToken = true, bool existingUser = false, DateTime? debugPlatformInstalledAt, bool creatorCodeFromLinks = true});
   static Stream<ClikgateDeepLink> get onDeepLink;
   static Stream<ClikgateBrowserHandoff> get onBrowserHandoff;
   static Future<ClikgateAttribution> getAttribution();
@@ -171,6 +171,7 @@ interface ClikgateConfig {
   automaticPushToken?: boolean;
   existingUser?: boolean;
   debugPlatformInstalledAt?: Date;
+  creatorCodeFromLinks?: boolean;
 }
 interface GoalOptions {
   value?: number | string | null;
@@ -247,7 +248,7 @@ object ClikgateReferrals { // Clikgate.referrals
     suspend fun awaitReferredBy(): ReferredBy
 }
 
-data class ClikgateOptions(val linkDomains: List<String> = emptyList(), val logLevel: LogLevel = LogLevel.WARN, val environment: Environment = Environment.PRODUCTION, val attestation: Attestation = Attestation.OFF, val apiBaseUrl: String = DEFAULT_API_BASE_URL, val deferredDeepLinkTimeoutMs: Long = 5_000, val cloudProjectNumber: Long? = null, val platformDomainBrowserFallback: Boolean = true, val automaticPushToken: Boolean = true, val existingUser: Boolean = false, val debugPlatformInstalledAt: java.util.Date? = null)
+data class ClikgateOptions(val linkDomains: List<String> = emptyList(), val logLevel: LogLevel = LogLevel.WARN, val environment: Environment = Environment.PRODUCTION, val attestation: Attestation = Attestation.OFF, val apiBaseUrl: String = DEFAULT_API_BASE_URL, val deferredDeepLinkTimeoutMs: Long = 5_000, val cloudProjectNumber: Long? = null, val platformDomainBrowserFallback: Boolean = true, val automaticPushToken: Boolean = true, val existingUser: Boolean = false, val debugPlatformInstalledAt: java.util.Date? = null, val creatorCodeFromLinks: Boolean = true)
 data class GoalResult(val status: GoalStatus, val reason: String?, val goalKind: GoalKind?, val valueIgnored: Boolean)
 enum class GoalStatus(val value: String) { COUNTED, WAITING, RECEIVED, REFUSED }
 enum class GoalKind(val value: String) { STANDARD, PAYMENT }
@@ -336,7 +337,7 @@ final class Clikgate {
 }
 
 struct ClikgateOptions {
-    init(apiBaseUrl: URL = ClikgateOptions.defaultApiBaseUrl, linkDomains: [String] = [], logLevel: LogLevel = .warning, environment: Environment = .production, pasteboardMode: PasteboardMode = .off, waitForATT: Bool = false, attestation: Attestation = .off, deferredDeepLinkTimeout: TimeInterval = 5, platformDomainBrowserFallback: Bool = true, automaticPushToken: Bool = true, existingUser: Bool = false, debugPlatformInstalledAt: Date? = nil)
+    init(apiBaseUrl: URL = ClikgateOptions.defaultApiBaseUrl, linkDomains: [String] = [], logLevel: LogLevel = .warning, environment: Environment = .production, pasteboardMode: PasteboardMode = .off, waitForATT: Bool = false, attestation: Attestation = .off, deferredDeepLinkTimeout: TimeInterval = 5, platformDomainBrowserFallback: Bool = true, automaticPushToken: Bool = true, existingUser: Bool = false, debugPlatformInstalledAt: Date? = nil, creatorCodeFromLinks: Bool = true)
 }
 
 struct ClikgateDeepLinkResult {
@@ -442,6 +443,7 @@ class Clikgate {
   readonly knownCustomers: KnownCustomers;
   readonly referrals: Referrals;
   readonly referralCodes: ReferralCodes;
+  readonly creatorProgramme: CreatorProgramme;
   readonly privacy: Privacy;
   readonly people: People;
   readonly installs: Installs;
@@ -608,6 +610,33 @@ class ReferralCodes { // clikgate.referralCodes
   enable(codeId: string, requestOptions?: RequestOptions): Promise<ReferralCode>;
   check(code: string, requestOptions?: RequestOptions): Promise<ReferralCodeCheck>;
   suggest(requestOptions?: RequestOptions): Promise<ReferralCodeSuggestion>;
+}
+
+class CreatorProgramme { // clikgate.creatorProgramme
+  listEarningsPage(programId: string, params?: CreatorEarningListParams, requestOptions?: RequestOptions): Promise<CreatorEarningPage>;
+  listEarnings(programId: string, params?: CreatorEarningListParams, requestOptions?: RequestOptions): PageIterator<CreatorEarning>;
+  listCreatorsPage(programId: string, params?: CreatorListParams, requestOptions?: RequestOptions): Promise<CreatorPage>;
+  listCreators(programId: string, params?: CreatorListParams, requestOptions?: RequestOptions): PageIterator<Creator>;
+  getCreator(programId: string, partnerId: string, requestOptions?: RequestOptions): Promise<Creator>;
+  addCreator(programId: string, params: CreatorAddParams, requestOptions?: RequestOptions): Promise<Creator>;
+  approve(programId: string, earningId: string, requestOptions?: RequestOptions): Promise<CreatorEarning>;
+  reject(programId: string, earningId: string, params: CreatorDecisionParams, requestOptions?: RequestOptions): Promise<CreatorEarning>;
+  hold(programId: string, earningId: string, params: CreatorHoldParams, requestOptions?: RequestOptions): Promise<CreatorEarning>;
+  reverse(programId: string, earningId: string, params: CreatorDecisionParams, requestOptions?: RequestOptions): Promise<CreatorEarning>;
+  markDelivered(programId: string, earningId: string, params?: CreatorDeliveredParams, requestOptions?: RequestOptions): Promise<CreatorEarning>;
+  markDeliveryFailed(programId: string, earningId: string, params: CreatorDeliveryFailedParams, requestOptions?: RequestOptions): Promise<CreatorEarning>;
+  retryDelivery(programId: string, earningId: string, requestOptions?: RequestOptions): Promise<CreatorEarning>;
+  markGiven(programId: string, earningId: string, params?: CreatorDeliveredParams, requestOptions?: RequestOptions): Promise<CreatorEarning>;
+  linkUser(programId: string, partnerId: string, params: CreatorLinkUserParams, requestOptions?: RequestOptions): Promise<CreatorUserLink>;
+  unlinkUser(programId: string, partnerId: string, requestOptions?: RequestOptions): Promise<CreatorUserLink>;
+  addStatementAdjustment(programId: string, partnerId: string, params: CreatorAdjustmentParams, requestOptions?: RequestOptions): Promise<CreatorStatementAdjustment>;
+  createTestReward(programId: string, requestOptions?: RequestOptions): Promise<CreatorEarning>;
+  getLinkedUser(programId: string, partnerId: string, requestOptions?: RequestOptions): Promise<CreatorUserLink>;
+  listStatementAdjustments(programId: string, partnerId: string, month: string, requestOptions?: RequestOptions): Promise<CreatorStatementAdjustmentList>;
+  getDecisionSettings(programId: string, requestOptions?: RequestOptions): Promise<CreatorDecisionSettings>;
+  updateDecisionSettings(programId: string, params: CreatorDecisionSettingsParams, requestOptions?: RequestOptions): Promise<CreatorDecisionSettings>;
+  getMilestones(programId: string, requestOptions?: RequestOptions): Promise<CreatorMilestoneList>;
+  updateMilestones(programId: string, milestones: CreatorMilestoneInput[], requestOptions?: RequestOptions): Promise<CreatorMilestoneList>;
 }
 
 class Privacy { // clikgate.privacy
@@ -831,6 +860,11 @@ interface WebhookEvent {
   asUninstallCheckRequest(): UninstallCheckRequest | null;
   asPushCredential(): PushCredential | null;
   asSendRequestFailure(): SendRequestFailure | null;
+  asCreatorReward(): CreatorReward | null;
+  asCreatorCommission(): CreatorCommission | null;
+  asCreator(): Creator | null;
+  asCreatorUserLink(): CreatorUserLink | null;
+  asCreatorMilestone(): CreatorMilestone | null;
   typed(): TypedWebhookEvent;
 }
 ```
@@ -859,7 +893,7 @@ function buildFromMonnify(response: unknown, options?: PaymentHelperOptions): Pa
 function buildFromStripe(object: unknown, options?: PaymentHelperOptions): PaymentConfirmationBody | null;
 
 // errors: ClikgateError, ConfigurationError, AuthenticationError, PermissionError, InvalidRequestError, PrivateModeFieldRejectedError, NotFoundError, ConflictError, LinkLockedError, IdempotencyError, RateLimitError, ServerError, NetworkError, TimeoutError, SignatureVerificationError, ClikgateServerOnlyError, MissingVariablesError
-// values: clickIds, CLICK_ID_PATTERN, CLICK_ID_HEADER, KEPT_COOKIE, KEPT_BY, BROWSER_ENGINES, PLATFORMS, CONSENT_COOKIE, CONSENT_COUNTRIES, INSTALLATION_HEADER, INSTALLATION_HEADER_MAX_LENGTH, INSTALLATION_PATTERN, installations, PushResult, PUSH_RESULTS_MAX_ITEMS, PushProvider, CUSTOMER_ID_MAX_LENGTH, KNOWN_CUSTOMERS_BATCH, IDENTITY_SECRET_ENV, IDENTITY_SECRETS_ENV, REFERRER_IMPORT_BATCH, VERSION
+// values: clickIds, CLICK_ID_PATTERN, CLICK_ID_HEADER, KEPT_COOKIE, KEPT_BY, BROWSER_ENGINES, PLATFORMS, CONSENT_COOKIE, CONSENT_COUNTRIES, INSTALLATION_HEADER, INSTALLATION_HEADER_MAX_LENGTH, INSTALLATION_PATTERN, installations, PushResult, PUSH_RESULTS_MAX_ITEMS, PushProvider, CUSTOMER_ID_MAX_LENGTH, KNOWN_CUSTOMERS_BATCH, IDENTITY_SECRET_ENV, IDENTITY_SECRETS_ENV, REFERRER_IMPORT_BATCH, RejectReason, DeliveryFailReason, VERSION
 ```
 
 Parameter and result types are exported too (for example `FlowReportParams`, `FlowResults`); your editor shows their fields. Lists (`list(…)`, `members(…)`) return a `PageIterator`: use `for await`, or `.toArray(max?)`.
@@ -910,6 +944,7 @@ type Client struct {
   DiscountCodeLists *DiscountCodeListsService
   CustomerImports *CustomerImportsService
   ReferralCodes *ReferralCodesService
+  CreatorProgramme *CreatorProgrammeService
   Installations *InstallationsService
   Carts *CartsService
   Push *PushService
@@ -1128,6 +1163,32 @@ func (*ReferralCodesService) Enable(ctx context.Context, codeID string, reqOpts 
 func (*ReferralCodesService) Check(ctx context.Context, code string, reqOpts ...RequestOption) (*ReferralCodeCheck, error)
 func (*ReferralCodesService) Suggest(ctx context.Context, reqOpts ...RequestOption) (*ReferralCodeSuggestion, error)
 
+// client.CreatorProgramme
+func (*CreatorProgrammeService) ListEarningsPage(ctx context.Context, programID string, params CreatorEarningListParams, reqOpts ...RequestOption) (*CreatorEarningPage, error)
+func (*CreatorProgrammeService) ListEarnings(programID string, params CreatorEarningListParams, reqOpts ...RequestOption) *Iter[*CreatorEarning]
+func (*CreatorProgrammeService) ListCreatorsPage(ctx context.Context, programID string, params CreatorListParams, reqOpts ...RequestOption) (*CreatorPage, error)
+func (*CreatorProgrammeService) ListCreators(programID string, params CreatorListParams, reqOpts ...RequestOption) *Iter[*Creator]
+func (*CreatorProgrammeService) GetCreator(ctx context.Context, programID, partnerID string, reqOpts ...RequestOption) (*Creator, error)
+func (*CreatorProgrammeService) AddCreator(ctx context.Context, programID string, params CreatorAddParams, reqOpts ...RequestOption) (*Creator, error)
+func (*CreatorProgrammeService) Approve(ctx context.Context, programID, earningID string, reqOpts ...RequestOption) (*CreatorEarning, error)
+func (*CreatorProgrammeService) Reject(ctx context.Context, programID, earningID string, params CreatorRejectParams, reqOpts ...RequestOption) (*CreatorEarning, error)
+func (*CreatorProgrammeService) Hold(ctx context.Context, programID, earningID string, params CreatorHoldParams, reqOpts ...RequestOption) (*CreatorEarning, error)
+func (*CreatorProgrammeService) Reverse(ctx context.Context, programID, earningID string, params CreatorReverseParams, reqOpts ...RequestOption) (*CreatorEarning, error)
+func (*CreatorProgrammeService) MarkDelivered(ctx context.Context, programID, earningID string, params CreatorDeliveredParams, reqOpts ...RequestOption) (*CreatorEarning, error)
+func (*CreatorProgrammeService) MarkGiven(ctx context.Context, programID, earningID string, params CreatorDeliveredParams, reqOpts ...RequestOption) (*CreatorEarning, error)
+func (*CreatorProgrammeService) MarkDeliveryFailed(ctx context.Context, programID, earningID string, params CreatorDeliveryFailedParams, reqOpts ...RequestOption) (*CreatorEarning, error)
+func (*CreatorProgrammeService) RetryDelivery(ctx context.Context, programID, earningID string, reqOpts ...RequestOption) (*CreatorEarning, error)
+func (*CreatorProgrammeService) LinkUser(ctx context.Context, programID, partnerID string, params CreatorLinkUserParams, reqOpts ...RequestOption) (*CreatorUserLink, error)
+func (*CreatorProgrammeService) UnlinkUser(ctx context.Context, programID, partnerID string, reqOpts ...RequestOption) (*CreatorUserLink, error)
+func (*CreatorProgrammeService) AddStatementAdjustment(ctx context.Context, programID, partnerID string, params CreatorAdjustmentParams, reqOpts ...RequestOption) (*CreatorStatementAdjustment, error)
+func (*CreatorProgrammeService) CreateTestReward(ctx context.Context, programID string, reqOpts ...RequestOption) (*CreatorEarning, error)
+func (*CreatorProgrammeService) GetLinkedUser(ctx context.Context, programID, partnerID string, reqOpts ...RequestOption) (*CreatorUserLink, error)
+func (*CreatorProgrammeService) ListStatementAdjustments(ctx context.Context, programID, partnerID, month string, reqOpts ...RequestOption) (*CreatorStatementAdjustmentList, error)
+func (*CreatorProgrammeService) GetDecisionSettings(ctx context.Context, programID string, reqOpts ...RequestOption) (*CreatorDecisionSettings, error)
+func (*CreatorProgrammeService) UpdateDecisionSettings(ctx context.Context, programID string, params CreatorDecisionSettingsParams, reqOpts ...RequestOption) (*CreatorDecisionSettings, error)
+func (*CreatorProgrammeService) GetMilestones(ctx context.Context, programID string, reqOpts ...RequestOption) (*CreatorMilestoneList, error)
+func (*CreatorProgrammeService) UpdateMilestones(ctx context.Context, programID string, milestones []CreatorMilestoneInput, reqOpts ...RequestOption) (*CreatorMilestoneList, error)
+
 // client.Installations
 func (*InstallationsService) ReportUninstalled(ctx context.Context, installationID string, p ReportPushResultParams, reqOpts ...RequestOption) (*PushResultOutcome, error)
 func (*InstallationsService) ReportStillInstalled(ctx context.Context, installationID string, p ReportPushResultParams, reqOpts ...RequestOption) (*PushResultOutcome, error)
@@ -1198,6 +1259,11 @@ func (*WebhookEvent) AsFlowAction() *FlowAction
 func (*WebhookEvent) AsUninstallCheckRequest() *UninstallCheckRequest
 func (*WebhookEvent) AsPushCredential() *PushCredential
 func (*WebhookEvent) AsSendRequestFailure() *SendRequestFailure
+func (*WebhookEvent) AsCreatorReward() *CreatorReward
+func (*WebhookEvent) AsCreatorCommission() *CreatorCommission
+func (*WebhookEvent) AsCreator() *Creator
+func (*WebhookEvent) AsCreatorUserLink() *CreatorUserLink
+func (*WebhookEvent) AsCreatorMilestone() *CreatorMilestone
 
 // an API error (errors.As)
 func (*Error) Timeout() bool
@@ -1247,6 +1313,8 @@ func ClickIDFromPaymentMetadata(payload any) string
 func ClickIDContext(r *http.Request) VisitorContext
 func KeepClickIDHandler(opts KeepOptions) (http.Handler, error)
 func New(opts ...Option) (*Client, error)
+func RejectReasons() []string
+func DeliveryFailReasons() []string
 func CurrencyExponent(currency string) int
 func MinorToAmount(amountMinor int64, currency string) string
 func CanonicalCustomerID(id string) string

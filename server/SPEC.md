@@ -3677,6 +3677,12 @@ Base path `/v1/partner-programs/{program_id}`:
 | `creator_programme.unlink_user(program_id, partner_id)` | `DELETE /partners/{partner_id}/external-user` | `CreatorUserLink` (`linked: false`) |
 | `creator_programme.add_statement_adjustment(program_id, partner_id, {month, text, amount_minor?})` | `POST /statements/{month}/partners/{partner_id}/adjustments` `{text, amount_minor?}` | `CreatorStatementAdjustment` (`201`) |
 | `creator_programme.create_test_reward(program_id)` | `POST /test-reward` (no body; test keys only) | `CreatorEarning` (`201`, `livemode: false`) |
+| `creator_programme.get_linked_user(program_id, partner_id)` | `GET /partners/{partner_id}/external-user` | `CreatorUserLink` (`linked: false` when none) |
+| `creator_programme.list_statement_adjustments(program_id, partner_id, month)` | `GET /statements/{month}/partners/{partner_id}/adjustments` | `CreatorStatementAdjustmentList` (`data`; not paged) |
+| `creator_programme.get_decision_settings(program_id)` | `GET /decision-settings` | `CreatorDecisionSettings` |
+| `creator_programme.update_decision_settings(program_id, {decision_mode?, decision_timeout_days?, decision_timeout_action?, delivery_overdue_hours?})` | `PUT /decision-settings` (only the fields given) | `CreatorDecisionSettings` |
+| `creator_programme.get_milestones(program_id)` | `GET /milestones` | `CreatorMilestoneList` (`data` of `CreatorMilestoneSetting`) |
+| `creator_programme.update_milestones(program_id, milestones)` | `PUT /milestones` `{milestones: [...]}` (replaces the whole list; `[]` removes them all) | `CreatorMilestoneList` |
 
 | Language | Example |
 |---|---|
@@ -3725,6 +3731,20 @@ Base path `/v1/partner-programs/{program_id}`:
 - **Adjustment notes** (`add_statement_adjustment`): `month` is the statement month (`YYYY-MM`) the note is about;
   `text` is up to 300 characters; `amount_minor` (optional, signed, minor units of the programme currency) is shown
   on the statement only: nothing is collected or paid.
+- **Decision settings** (`update_decision_settings`): `decision_mode` `manual` (a person approves in the dashboard),
+  `automatic` (approved when the hold ends and Clikgate's checks pass) or `business` (Business decides: the
+  business's server or a person decides); `decision_timeout_days` 1 to 90 and `decision_timeout_action`
+  (`keep_waiting`, `approve`, `reject`) say what happens without a decision; `delivery_overdue_hours` 1 to 720. Only
+  the fields given are sent; none at all is `422 empty_update` from the API.
+- **Milestones** (`update_milestones`): up to 20, each `{id?, trigger, goal_key?, count, amount_minor?, reward?}`:
+  after `count` approved actions of `trigger` (`paid_order`, `new_paying_customer`, `goal` with its `goal_key`,
+  `install`), give money (`amount_minor`) or a reward beyond cash (`reward`: **`CreatorMilestoneReward`** `type`
+  (`in_app` \| `gift`), `label`, `reward_key` (in-app), `quantity`, `value_minor` (cost reports only), `delivery`
+  (`server` \| `manual`)), once per creator. Give exactly one of `amount_minor` and `reward`. `id` keeps an unchanged
+  milestone; an unknown `id` is `422 unknown_milestone`. The SDK sends the list as given (keys in wire form) and
+  checks only that a list was given.
+- **Who may change settings:** `update_decision_settings` and `update_milestones` need API scope `partners` with
+  manage rights (`partners:manage`) and a live key (`403 live_mode_required`); the reads need `partners`.
 - **`add_creator`** takes the creator's name, email, handles, code and group, plus `external_user_id`, which links
   the user as it adds the creator.
   `send_invitation` defaults to true on the API.
@@ -3735,14 +3755,17 @@ Base path `/v1/partner-programs/{program_id}`:
   `program_id`, `earning_id` or `partner_id` (that param); `reject`, `hold` or `reverse` without a `reason_code`
   (param `reason_code`); `hold` without `days` (param `days`); `mark_delivery_failed` without a `reason` (param
   `reason`); `link_user` with an empty `external_user_id` (param `external_user_id`); `add_statement_adjustment` with
-  an empty `month` (param `month`) or `text` (param `text`).
+  an empty `month` (param `month`) or `text` (param `text`); `list_statement_adjustments` with an empty `month`
+  (param `month`); `update_milestones` without a list (param `milestones`; Go sends `[]` for a nil slice).
 - **Never logged:** external user IDs, customer IDs, emails, notes and adjustment texts.
 - **Java and .NET parameter types:** `ListCreatorEarningsParams`, `ListCreatorsParams` (also for the `_page` calls,
   with `startingAfter` / `endingBefore`), `AddCreatorParams`, `RejectEarningParams`, `HoldEarningParams`,
   `ReverseEarningParams`, `MarkDeliveredParams`, `MarkDeliveryFailedParams`, `LinkCreatorUserParams`,
-  `AddStatementAdjustmentParams`. Go: `CreatorEarningListParams`, `CreatorListParams`, `CreatorAddParams`,
+  `AddStatementAdjustmentParams`, `UpdateDecisionSettingsParams`, `CreatorMilestoneInput` (with
+  `CreatorMilestoneRewardInput`). Go: `CreatorEarningListParams`, `CreatorListParams`, `CreatorAddParams`,
   `CreatorRejectParams`, `CreatorHoldParams`, `CreatorReverseParams`, `CreatorDeliveredParams`,
-  `CreatorDeliveryFailedParams`, `CreatorLinkUserParams`, `CreatorAdjustmentParams`. PHP and Node take a map with
+  `CreatorDeliveryFailedParams`, `CreatorLinkUserParams`, `CreatorAdjustmentParams`,
+  `CreatorDecisionSettingsParams`, `CreatorMilestoneInput` (with `CreatorMilestoneRewardInput`). PHP and Node take a map with
   camelCase keys, Python keyword arguments with the canonical names.
 
 ### 44.2 Models
@@ -3754,7 +3777,8 @@ for reports only), `gift_name`, `goal_key`, `goal_event_id`, `link_id`, `reason_
 `hold_extended_days`, `decision_due_at`, `delivery` (`server` \| `manual`), `delivery_status` (`requested` \|
 `delivered` \| `failed` \| `overdue`, null for money and gifts), `delivery_requested_at`, `delivery_reference`,
 `delivery_fail_reason`, `delivery_overdue_at`, `milestone_id`, `counted_at`, `approved_at`, `paid_at`, `applied_at`,
-`created_at`, `livemode`. Every other field the API sends is kept (section 28).
+`created_at`, `partner_display_name` (the creator's name), `livemode`. Every other field the API sends is kept
+(section 28).
 
 **`Creator`** (`object: "partner"`): `id`, `program_id`, `group_id`, `status`, `display_name`, `email`, `handle`,
 `external_ref` (the business's accounting reference, not the linked user), `code`, `link_url`, `external_user_id`
@@ -3769,6 +3793,15 @@ for reports only), `gift_name`, `goal_key`, `goal_event_id`, `link_id`, `reason_
 
 **`CreatorEarningPage`**, **`CreatorPage`** (`object: "list"`): `data`, `has_more`, `next_cursor`.
 
+**`CreatorStatementAdjustmentList`** (`object: "list"`): `data` (`CreatorStatementAdjustment`, with `created_by`).
+
+**`CreatorDecisionSettings`** (`object: "partner_decision_settings"`): `program_id`, `decision_mode`,
+`decision_timeout_days`, `decision_timeout_action`, `delivery_overdue_hours`, `livemode`.
+
+**`CreatorMilestoneSetting`** (`object: "partner_milestone"`, the milestones setting): `id` (`pml_…`), `program_id`,
+`trigger`, `goal_key`, `count`, `amount_minor` (money, else null), `reward` (`CreatorMilestoneReward`, else null),
+`created_at`, `livemode`. **`CreatorMilestoneList`** (`object: "list"`): `data`.
+
 Amounts stay in minor units as on the wire. `status` and the other enumerations stay plain strings.
 
 ### 44.3 Webhook events
@@ -3779,7 +3812,7 @@ Amounts stay in minor units as on the wire. `status` and the other enumerations 
 | `partner_reward.delivery_requested`, `partner_reward.delivery_failed`, `partner_reward.delivery_overdue`, and the earlier `partner_reward.approved`, `.applied` (= delivered), `.removed`, `.reversed` | `partner_reward` | `as_creator_reward()` → **`CreatorReward`** |
 | `partner.user_linked`, `partner.user_unlinked` | `partner_user_link` | `as_creator_user_link()` → **`CreatorUserLink`** (`partner_id`, `program_id`, `external_user_id` (null on unlink), `linked_at`, `livemode`) |
 | every other `partner.*` (`partner.approved`, …) | `partner` | `as_creator()` → **`Creator`** (the fields the event carries) |
-| `partner_milestone.reached` (every `partner_milestone.*`) | `partner_milestone` | `as_creator_milestone()` → **`CreatorMilestone`** |
+| `partner_milestone.reached` (every `partner_milestone.*`) | `partner_milestone_award` | `as_creator_milestone()` → **`CreatorMilestone`** |
 
 - **`CreatorReward`** (`object: "partner_reward"`): `earning_id`, `idempotency_key` (the same on every retry and
   `retry_delivery` of one delivery request: store it and give the reward once), `program_id`, `partner_id`,
@@ -3799,9 +3832,10 @@ Amounts stay in minor units as on the wire. `status` and the other enumerations 
   `partner_id`, `partner_reference`, `partner_display_name`, `kind`, `amount_minor`, `currency`, `goal_key`,
   `goal_event_id`, `link_id`, `post_tag_id`, `counted_at`, `approved_at`, `status`, `livemode`. The model has every
   field of both, all optional.
-- **`CreatorMilestone`** (`object: "partner_milestone"`): `milestone_id` (`pml_…`), `program_id`, `partner_id`,
-  `trigger`, `goal_key` (null = any goal), `count`, `earning_id` (the milestone reward's earning, or null),
-  `livemode`.
+- **`CreatorMilestone`** (`object: "partner_milestone_award"`): `id` (the award, `pma_…`), `milestone_id` (`pml_…`),
+  `program_id`, `partner_id`, `trigger`, `goal_key` (null = any goal), `count`, `earning_id` (the milestone reward's
+  earning, or null), `reached_at`, `livemode`. (`partner_milestone` is the milestones setting,
+  `CreatorMilestoneSetting`, section 44.2.)
 - **Matching** is by family prefix (`partner_earning.`, `partner_reward.`, `partner.`, `partner_milestone.`), as
   section 29 says; `partner.` never matches `partner_reward.*` or `partner_earning.*`. `as_creator_user_link()`
   matches exactly `partner.user_linked` and `partner.user_unlinked`, and `as_creator()` gives null on those two. A

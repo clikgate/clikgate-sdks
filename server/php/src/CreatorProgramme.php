@@ -8,10 +8,13 @@ use Clikgate\Exception\ErrorMapper;
 use Clikgate\Http\ApiRequest;
 use Clikgate\Http\Requester;
 use Clikgate\Model\Creator;
+use Clikgate\Model\CreatorDecisionSettings;
 use Clikgate\Model\CreatorEarning;
 use Clikgate\Model\CreatorEarningPage;
+use Clikgate\Model\CreatorMilestoneList;
 use Clikgate\Model\CreatorPage;
 use Clikgate\Model\CreatorStatementAdjustment;
+use Clikgate\Model\CreatorStatementAdjustmentList;
 use Clikgate\Model\CreatorUserLink;
 
 /**
@@ -22,13 +25,17 @@ use Clikgate\Model\CreatorUserLink;
  *
  * The reads need API scope `partners`; the writes need `partners` and `partners:decide`. Every call except
  * `listEarnings`, `listCreators`, `getCreator` and `addCreator` needs creator rewards automation turned on for your
- * organisation (else a `PermissionException`, `creator_rewards_automation_unavailable`). Writes take live keys only
- * (`live_mode_required`), except on the test rewards `createTestReward()` makes. External user IDs, customer IDs,
- * emails, notes and adjustment texts are sent in the request only and never logged.
+ * organisation (else a `PermissionException`, `creator_rewards_automation_unavailable`). Decisions and delivery calls
+ * act on your key's own environment (a test key on test earnings); user links and statement adjustments take live keys
+ * only (`live_mode_required`), and `createTestReward()` takes test keys only (`test_mode_required`). External user
+ * IDs, customer IDs, emails, notes and adjustment texts are sent in the request only and never logged.
  *
  * @phpstan-type EarningListParams array{status?: ?string, partnerId?: ?string, rewardType?: ?string, limit?: ?int, startingAfter?: ?string, endingBefore?: ?string}
  * @phpstan-type CreatorListParams array{status?: ?string, search?: ?string, groupId?: ?string, limit?: ?int, startingAfter?: ?string, endingBefore?: ?string}
  * @phpstan-type ReasonParams array{reasonCode: string, note?: ?string}
+ * @phpstan-type DecisionSettingsParams array{decisionMode?: ?string, decisionTimeoutDays?: ?int, decisionTimeoutAction?: ?string, deliveryOverdueHours?: ?int}
+ * @phpstan-type MilestoneRewardInput array{type: string, label: string, reward_key?: ?string, quantity?: ?int, value_minor?: ?int, delivery?: ?string}
+ * @phpstan-type MilestoneInput array{id?: ?string, trigger: string, goal_key?: ?string, count: int, amount_minor?: ?int, reward?: ?MilestoneRewardInput}
  */
 final class CreatorProgramme
 {
@@ -189,8 +196,9 @@ final class CreatorProgramme
     }
 
     /**
-     * Approve an earning early (decision mode "Business decides"). Clikgate's own checks come first: an earning it
-     * flagged, or one already removed, reversed, paid or given, throws a `ConflictException` (`invalid_status`).
+     * Approve an earning early (decision mode "Business decides"). Clikgate's own checks come first: an earning they
+     * flagged or are holding throws a `ConflictException` (`clikgate_checks_flagged`); a rejected or reversed one
+     * `earning_not_decidable`.
      *
      * ```php
      * $earning = $clikgate->creatorProgramme->approve('ppg_01J…', 'pen_01J…');
@@ -205,7 +213,8 @@ final class CreatorProgramme
 
     /**
      * Reject an earning with a reason code (`RejectReason`) and an optional note (up to 300 characters; creators never
-     * see it).
+     * see it). An approved earning is reversed instead (`ConflictException` `earning_approved_use_reverse`); a rejected
+     * or reversed one is `earning_not_decidable`.
      *
      * ```php
      * $clikgate->creatorProgramme->reject('ppg_01J…', 'pen_01J…', ['reasonCode' => RejectReason::NotEligible, 'note' => 'KYC not passed']);
@@ -223,7 +232,8 @@ final class CreatorProgramme
 
     /**
      * Hold an earning longer: pushes the end of the hold back by `days` (1 to 90). An earning can be held at most 90
-     * extra days in all (`ConflictException` `hold_limit_reached`).
+     * extra days in all (`InvalidRequestException` `hold_extension_limit`, param `days`). An earning Clikgate's checks
+     * flagged is `ConflictException` `clikgate_checks_flagged`.
      *
      * ```php
      * $clikgate->creatorProgramme->hold('ppg_01J…', 'pen_01J…', ['days' => 30, 'reasonCode' => RejectReason::Other, 'note' => 'Waiting for the first repayment']);
@@ -246,8 +256,9 @@ final class CreatorProgramme
     }
 
     /**
-     * Reverse an earning before it is paid or its reward given. After that it throws a `ConflictException`
-     * (`settled_use_adjustment`): add a statement adjustment note instead.
+     * Reverse an approved earning before it is paid or its reward given (not approved yet: `ConflictException`
+     * `earning_not_approved_use_reject`; already reversed: `earning_not_reversible`). After it is paid or given it
+     * throws `settled_use_adjustment`: add a statement adjustment note instead.
      *
      * ```php
      * $clikgate->creatorProgramme->reverse('ppg_01J…', 'pen_01J…', ['reasonCode' => RejectReason::Refunded]);
@@ -265,7 +276,8 @@ final class CreatorProgramme
 
     /**
      * Confirm you gave an in-app reward (after `partner_reward.delivery_requested`). Idempotent: a second call answers
-     * with the same earning. `reference` is your own voucher or grant ID (up to 100 characters).
+     * with the same earning. `reference` is your own voucher or grant ID (up to 100 characters). Delivery calls need an
+     * approved earning (`ConflictException` `earning_not_approved`).
      *
      * ```php
      * $clikgate->creatorProgramme->markDelivered($reward->programId, $reward->earningId, ['reference' => $grant->id]);
@@ -282,7 +294,8 @@ final class CreatorProgramme
     }
 
     /**
-     * Say an in-app reward couldn't be given, with a reason (`DeliveryFailReason`) and an optional note.
+     * Say an in-app reward couldn't be given, with a reason (`DeliveryFailReason`) and an optional note. A reward
+     * already confirmed as given is `ConflictException` `reward_given`.
      *
      * ```php
      * $clikgate->creatorProgramme->markDeliveryFailed($programId, $earningId, ['reason' => DeliveryFailReason::UserNotFound]);
@@ -397,8 +410,8 @@ final class CreatorProgramme
     }
 
     /**
-     * Make one test in-app reward (test keys only; `livemode` false, never counted) that your webhook handler can
-     * approve and confirm.
+     * Make one test in-app reward (test keys only, else `InvalidRequestException` `test_mode_required`; `livemode`
+     * false, never counted) that your webhook handler can approve and confirm.
      *
      * ```php
      * $earning = $testClient->creatorProgramme->createTestReward('ppg_01J…');
@@ -409,6 +422,108 @@ final class CreatorProgramme
     public function createTestReward(string $programId, array $requestOptions = []): CreatorEarning
     {
         return new CreatorEarning($this->post(self::base($programId) . '/test-reward', null, $requestOptions));
+    }
+
+    /**
+     * The user of your app a creator is linked to (`linked` false when none). Never log `externalUserId`.
+     *
+     * ```php
+     * $link = $clikgate->creatorProgramme->getLinkedUser('ppg_01J…', 'prt_01J…');
+     * ```
+     *
+     * @param array<string, mixed> $requestOptions
+     */
+    public function getLinkedUser(string $programId, string $partnerId, array $requestOptions = []): CreatorUserLink
+    {
+        return new CreatorUserLink($this->get(self::linkPath($programId, $partnerId), [], $requestOptions));
+    }
+
+    /**
+     * The adjustment notes on a creator's statement for one month (`YYYY-MM`). Not paged.
+     *
+     * ```php
+     * foreach ($clikgate->creatorProgramme->listStatementAdjustments('ppg_01J…', 'prt_01J…', '2026-12')->data as $note) { … }
+     * ```
+     *
+     * @param array<string, mixed> $requestOptions
+     */
+    public function listStatementAdjustments(string $programId, string $partnerId, string $month, array $requestOptions = []): CreatorStatementAdjustmentList
+    {
+        $base = self::base($programId);
+        $partner = Referrals::id($partnerId, 'partner_id');
+        $m = Referrals::id($month, 'month');
+
+        return new CreatorStatementAdjustmentList($this->get("{$base}/statements/{$m}/partners/{$partner}/adjustments", [], $requestOptions));
+    }
+
+    /**
+     * The programme's decision settings: the decision mode, the time to decide and what happens without a decision,
+     * and the hours before an unconfirmed in-app reward shows as overdue.
+     *
+     * @param array<string, mixed> $requestOptions
+     */
+    public function getDecisionSettings(string $programId, array $requestOptions = []): CreatorDecisionSettings
+    {
+        return new CreatorDecisionSettings($this->get(self::base($programId) . '/decision-settings', [], $requestOptions));
+    }
+
+    /**
+     * Change the decision settings (live keys and API scope `partners:manage`). Only the fields given are sent:
+     * `decisionMode` (`manual`, `automatic` or `business`), `decisionTimeoutDays` (1 to 90), `decisionTimeoutAction`
+     * (`keep_waiting`, `approve` or `reject`), `deliveryOverdueHours` (1 to 720).
+     *
+     * ```php
+     * $clikgate->creatorProgramme->updateDecisionSettings('ppg_01J…', ['decisionMode' => 'business', 'decisionTimeoutDays' => 14]);
+     * ```
+     *
+     * @param DecisionSettingsParams $params
+     * @param array<string, mixed>   $requestOptions
+     */
+    public function updateDecisionSettings(string $programId, array $params, array $requestOptions = []): CreatorDecisionSettings
+    {
+        $path = self::base($programId) . '/decision-settings';
+        $body = [];
+        foreach (['decisionMode' => 'decision_mode', 'decisionTimeoutDays' => 'decision_timeout_days', 'decisionTimeoutAction' => 'decision_timeout_action', 'deliveryOverdueHours' => 'delivery_overdue_hours'] as $key => $wire) {
+            $value = self::field($params, $key);
+            if (null !== $value) {
+                $body[$wire] = $value;
+            }
+        }
+
+        return new CreatorDecisionSettings($this->send('PUT', $path, $body, $requestOptions));
+    }
+
+    /**
+     * The programme's milestones.
+     *
+     * @param array<string, mixed> $requestOptions
+     */
+    public function getMilestones(string $programId, array $requestOptions = []): CreatorMilestoneList
+    {
+        return new CreatorMilestoneList($this->get(self::base($programId) . '/milestones', [], $requestOptions));
+    }
+
+    /**
+     * Replace the programme's milestones (live keys and API scope `partners:manage`; up to 20; `[]` removes them all).
+     * Each milestone is in wire form: after `count` approved actions of `trigger` (`paid_order`,
+     * `new_paying_customer`, `goal` with its `goal_key`, `install`), give `amount_minor` or a `reward` beyond cash,
+     * once per creator. `id` keeps an unchanged milestone.
+     *
+     * ```php
+     * $clikgate->creatorProgramme->updateMilestones('ppg_01J…', [['trigger' => 'paid_order', 'count' => 10, 'amount_minor' => 1000000]]);
+     * ```
+     *
+     * @param list<MilestoneInput>|null $milestones
+     * @param array<string, mixed>      $requestOptions
+     */
+    public function updateMilestones(string $programId, ?array $milestones, array $requestOptions = []): CreatorMilestoneList
+    {
+        $path = self::base($programId) . '/milestones';
+        if (null === $milestones) {
+            throw ErrorMapper::local('invalid_argument', 'milestones is required (a list; [] removes them all).', 'milestones');
+        }
+
+        return new CreatorMilestoneList($this->send('PUT', $path, ['milestones' => $milestones], $requestOptions));
     }
 
     /**

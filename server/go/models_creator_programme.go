@@ -10,6 +10,8 @@ type CreatorEarning struct {
 	ID        string `json:"id"`
 	ProgramID string `json:"program_id"`
 	PartnerID string `json:"partner_id"`
+	// PartnerDisplayName is the creator's name.
+	PartnerDisplayName string `json:"partner_display_name"`
 	// Kind is rule, bonus, deduction, clawback, milestone, …
 	Kind   string `json:"kind"`
 	Status string `json:"status"`
@@ -223,19 +225,81 @@ type CreatorCommission struct {
 	Livemode           bool            `json:"livemode"`
 }
 
-// CreatorMilestone is a reached milestone (partner_milestone.reached, object "partner_milestone").
+// CreatorMilestone is a milestone award (partner_milestone.reached, object "partner_milestone_award").
 type CreatorMilestone struct {
 	rawObject
-	Object      string `json:"object"`
+	Object string `json:"object"`
+	// ID is the award, pma_….
+	ID          string `json:"id"`
 	MilestoneID string `json:"milestone_id"`
 	ProgramID   string `json:"program_id"`
 	PartnerID   string `json:"partner_id"`
 	Trigger     string `json:"trigger"`
-	GoalKey     string `json:"goal_key"`
-	Count       int64  `json:"count"`
+	// GoalKey is "" for any goal.
+	GoalKey string `json:"goal_key"`
+	Count   int64  `json:"count"`
 	// EarningID is the milestone reward's earning, or "".
 	EarningID string `json:"earning_id"`
+	ReachedAt string `json:"reached_at"`
 	Livemode  bool   `json:"livemode"`
+}
+
+// CreatorStatementAdjustmentList is a creator's statement adjustments for one month (object "list", not paged).
+type CreatorStatementAdjustmentList struct {
+	rawObject
+	Object string                        `json:"object"`
+	Data   []*CreatorStatementAdjustment `json:"data"`
+}
+
+// CreatorDecisionSettings are a programme's decision settings (object "partner_decision_settings").
+type CreatorDecisionSettings struct {
+	rawObject
+	Object    string `json:"object"`
+	ProgramID string `json:"program_id"`
+	// DecisionMode is manual, automatic or business.
+	DecisionMode        string `json:"decision_mode"`
+	DecisionTimeoutDays int64  `json:"decision_timeout_days"`
+	// DecisionTimeoutAction is keep_waiting, approve or reject.
+	DecisionTimeoutAction string `json:"decision_timeout_action"`
+	DeliveryOverdueHours  int64  `json:"delivery_overdue_hours"`
+	Livemode              bool   `json:"livemode"`
+}
+
+// CreatorMilestoneReward is a milestone's reward beyond cash.
+type CreatorMilestoneReward struct {
+	// Type is in_app or gift.
+	Type       string `json:"type"`
+	Label      string `json:"label"`
+	RewardKey  string `json:"reward_key"`
+	Quantity   *int64 `json:"quantity"`
+	ValueMinor *int64 `json:"value_minor"`
+	// Delivery is server or manual.
+	Delivery string `json:"delivery"`
+}
+
+// CreatorMilestoneSetting is a milestone setting (object "partner_milestone"): after Count approved actions, give
+// its reward once.
+type CreatorMilestoneSetting struct {
+	rawObject
+	Object    string `json:"object"`
+	ID        string `json:"id"`
+	ProgramID string `json:"program_id"`
+	Trigger   string `json:"trigger"`
+	GoalKey   string `json:"goal_key"`
+	Count     int64  `json:"count"`
+	// AmountMinor is set for money, else nil.
+	AmountMinor *int64 `json:"amount_minor"`
+	// Reward is set for a reward beyond cash, else nil.
+	Reward    *CreatorMilestoneReward `json:"reward"`
+	CreatedAt string                  `json:"created_at"`
+	Livemode  bool                    `json:"livemode"`
+}
+
+// CreatorMilestoneList is a programme's milestones (object "list").
+type CreatorMilestoneList struct {
+	rawObject
+	Object string                     `json:"object"`
+	Data   []*CreatorMilestoneSetting `json:"data"`
 }
 
 // JSON: each model reads its fields and keeps the JSON as it was sent, and gives that JSON back when marshalled.
@@ -321,5 +385,53 @@ func (m *CreatorMilestone) UnmarshalJSON(b []byte) error {
 // MarshalJSON gives the CreatorMilestone back as the API sent it.
 func (m CreatorMilestone) MarshalJSON() ([]byte, error) {
 	type plain CreatorMilestone
+	return writeModel(m.rawObject, plain(m))
+}
+
+// UnmarshalJSON reads the CreatorStatementAdjustmentList and keeps its JSON as it was sent.
+func (m *CreatorStatementAdjustmentList) UnmarshalJSON(b []byte) error {
+	type plain CreatorStatementAdjustmentList
+	return readModel(b, (*plain)(m), &m.rawObject)
+}
+
+// MarshalJSON gives the CreatorStatementAdjustmentList back as the API sent it.
+func (m CreatorStatementAdjustmentList) MarshalJSON() ([]byte, error) {
+	type plain CreatorStatementAdjustmentList
+	return writeModel(m.rawObject, plain(m))
+}
+
+// UnmarshalJSON reads the CreatorDecisionSettings and keeps its JSON as it was sent.
+func (m *CreatorDecisionSettings) UnmarshalJSON(b []byte) error {
+	type plain CreatorDecisionSettings
+	return readModel(b, (*plain)(m), &m.rawObject)
+}
+
+// MarshalJSON gives the CreatorDecisionSettings back as the API sent it.
+func (m CreatorDecisionSettings) MarshalJSON() ([]byte, error) {
+	type plain CreatorDecisionSettings
+	return writeModel(m.rawObject, plain(m))
+}
+
+// UnmarshalJSON reads the CreatorMilestoneSetting and keeps its JSON as it was sent.
+func (m *CreatorMilestoneSetting) UnmarshalJSON(b []byte) error {
+	type plain CreatorMilestoneSetting
+	return readModel(b, (*plain)(m), &m.rawObject)
+}
+
+// MarshalJSON gives the CreatorMilestoneSetting back as the API sent it.
+func (m CreatorMilestoneSetting) MarshalJSON() ([]byte, error) {
+	type plain CreatorMilestoneSetting
+	return writeModel(m.rawObject, plain(m))
+}
+
+// UnmarshalJSON reads the CreatorMilestoneList and keeps its JSON as it was sent.
+func (m *CreatorMilestoneList) UnmarshalJSON(b []byte) error {
+	type plain CreatorMilestoneList
+	return readModel(b, (*plain)(m), &m.rawObject)
+}
+
+// MarshalJSON gives the CreatorMilestoneList back as the API sent it.
+func (m CreatorMilestoneList) MarshalJSON() ([]byte, error) {
+	type plain CreatorMilestoneList
 	return writeModel(m.rawObject, plain(m))
 }

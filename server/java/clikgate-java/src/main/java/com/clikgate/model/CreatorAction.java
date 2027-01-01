@@ -3,13 +3,13 @@ package com.clikgate.model;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
-/** What the creator's customer did to earn the reward. Unknown fields are kept in {@link #toMap()}. */
+/** What the creator's customer did to earn the reward, or the milestone behind a milestone reward. Unknown fields are kept in {@link #toMap()}. */
 public final class CreatorAction extends WireObject {
   public CreatorAction(@Nullable Map<String, ?> fields) {
     super(fields);
   }
 
-  /** {@code order}, {@code goal} or {@code install}. */
+  /** {@code order}, {@code goal}, {@code install} or {@code milestone}. */
   public @Nullable String getKind() {
     return string("kind");
   }
@@ -32,5 +32,9 @@ public final class CreatorAction extends WireObject {
 
   public @Nullable String getInstallId() {
     return string("install_id");
+  }
+
+  public @Nullable String getMilestoneId() {
+    return string("milestone_id");
   }
 }

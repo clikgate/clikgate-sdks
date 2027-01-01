@@ -784,6 +784,12 @@ function runCase(string $base, array $c): array
                 'creator_programme.unlink_user' => $client->creatorProgramme->unlinkUser((string) $a['program_id'], (string) $a['partner_id'], $ro),
                 'creator_programme.add_statement_adjustment' => $client->creatorProgramme->addStatementAdjustment((string) $a['program_id'], (string) $a['partner_id'], creatorParams($a['params'] ?? []), $ro),
                 'creator_programme.create_test_reward' => $client->creatorProgramme->createTestReward((string) $a['program_id'], $ro),
+                'creator_programme.get_linked_user' => $client->creatorProgramme->getLinkedUser((string) $a['program_id'], (string) $a['partner_id'], $ro),
+                'creator_programme.list_statement_adjustments' => $client->creatorProgramme->listStatementAdjustments((string) $a['program_id'], (string) $a['partner_id'], (string) $a['month'], $ro),
+                'creator_programme.get_decision_settings' => $client->creatorProgramme->getDecisionSettings((string) $a['program_id'], $ro),
+                'creator_programme.update_decision_settings' => $client->creatorProgramme->updateDecisionSettings((string) $a['program_id'], creatorParams($a['params'] ?? []), $ro),
+                'creator_programme.get_milestones' => $client->creatorProgramme->getMilestones((string) $a['program_id'], $ro),
+                'creator_programme.update_milestones' => $client->creatorProgramme->updateMilestones((string) $a['program_id'], $a['milestones'] ?? null, $ro),
                 'creator_programme.reason_codes' => ['reject' => \Clikgate\Enum\RejectReason::all(), 'delivery_failed' => \Clikgate\Enum\DeliveryFailReason::all()],
                 'discount_code_lists.list' => $client->discountCodeLists->list(),
                 'discount_code_lists.get' => $client->discountCodeLists->get((string) $a['list_id']),
@@ -822,8 +828,8 @@ function runCase(string $base, array $c): array
                         'creator_reward' => $event->asCreatorReward(),
                         'creator_commission' => $event->asCreatorCommission(),
                         'creator' => $event->asCreator(),
-                        'creator_milestone' => $event->asCreatorMilestone(),
                         'creator_user_link' => $event->asCreatorUserLink(),
+                        'creator_milestone' => $event->asCreatorMilestone(),
                     };
                 })(),
                 'webhooks.event_types' => (static function (): array {

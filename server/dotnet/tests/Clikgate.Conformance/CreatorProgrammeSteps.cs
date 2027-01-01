@@ -52,6 +52,29 @@ internal static class CreatorProgrammeSteps
         EndingBefore = Str(p, "ending_before"),
     };
 
+    private static List<CreatorMilestoneInput>? Milestones(object? o) =>
+        o is List<object?> items
+            ? items.OfType<Dictionary<string, object?>>().Select(m => new CreatorMilestoneInput
+            {
+                Id = Str(m, "id"),
+                Trigger = Str(m, "trigger"),
+                GoalKey = Str(m, "goal_key"),
+                Count = Long(m, "count"),
+                AmountMinor = Long(m, "amount_minor"),
+                Reward = Get(m, "reward") is Dictionary<string, object?> r
+                    ? new CreatorMilestoneRewardInput
+                    {
+                        Type = Str(r, "type"),
+                        Label = Str(r, "label"),
+                        RewardKey = Str(r, "reward_key"),
+                        Quantity = Long(r, "quantity"),
+                        ValueMinor = Long(r, "value_minor"),
+                        Delivery = Str(r, "delivery"),
+                    }
+                    : null,
+            }).ToList()
+            : null;
+
     public static async Task<object?> StepAsync(ClikgateClient client, string call, Dictionary<string, object?> a, Dictionary<string, object?> p, RequestOptions? ro)
     {
         var cp = client.CreatorProgramme;
@@ -105,6 +128,24 @@ internal static class CreatorProgrammeSteps
                 return await cp.AddStatementAdjustmentAsync(program, partner, new AddStatementAdjustmentParams { Month = Str(p, "month"), Text = Str(p, "text"), AmountMinor = Long(p, "amount_minor") }, ro).ConfigureAwait(false);
             case "creator_programme.create_test_reward":
                 return await cp.CreateTestRewardAsync(program, ro).ConfigureAwait(false);
+            case "creator_programme.get_linked_user":
+                return await cp.GetLinkedUserAsync(program, partner, ro).ConfigureAwait(false);
+            case "creator_programme.list_statement_adjustments":
+                return await cp.ListStatementAdjustmentsAsync(program, partner, Str(a, "month") ?? string.Empty, ro).ConfigureAwait(false);
+            case "creator_programme.get_decision_settings":
+                return await cp.GetDecisionSettingsAsync(program, ro).ConfigureAwait(false);
+            case "creator_programme.update_decision_settings":
+                return await cp.UpdateDecisionSettingsAsync(program, new UpdateDecisionSettingsParams
+                {
+                    DecisionMode = Str(p, "decision_mode"),
+                    DecisionTimeoutDays = Int(p, "decision_timeout_days"),
+                    DecisionTimeoutAction = Str(p, "decision_timeout_action"),
+                    DeliveryOverdueHours = Int(p, "delivery_overdue_hours"),
+                }, ro).ConfigureAwait(false);
+            case "creator_programme.get_milestones":
+                return await cp.GetMilestonesAsync(program, ro).ConfigureAwait(false);
+            case "creator_programme.update_milestones":
+                return await cp.UpdateMilestonesAsync(program, Milestones(Get(a, "milestones")), ro).ConfigureAwait(false);
             case "creator_programme.reason_codes":
                 return new Dictionary<string, object?> { ["reject"] = RejectReason.All.ToList(), ["delivery_failed"] = DeliveryFailReason.All.ToList() };
             default:

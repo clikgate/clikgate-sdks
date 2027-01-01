@@ -659,6 +659,10 @@ for await (const e of clikgate.creatorProgramme.listEarnings(programId, { status
 - **Delivery:** `markDelivered` (idempotent), `markDeliveryFailed` (`DeliveryFailReason`), `retryDelivery` (the same
   `idempotency_key` again) and `markGiven` for a reward given by hand. Without a linked user the reward event carries
   the creator's `partner` (`id`, `code`, `display_name`, `email`) for your server to match.
+- **Settings:** `getDecisionSettings` / `updateDecisionSettings` (`decisionMode` `manual`, `automatic` or `business`,
+  `decisionTimeoutDays`, `decisionTimeoutAction`, `deliveryOverdueHours`), `getMilestones` / `updateMilestones`
+  (replaces the list; `[]` removes them all). Also `getLinkedUser` and `listStatementAdjustments(programId, partnerId,
+  '2026-12')`.
 - **Events:** `asCreatorReward()` (`partner_reward.*`), `asCreatorCommission()` (`partner_earning.*`),
   `asCreatorUserLink()` (`partner.user_linked` / `partner.user_unlinked`), `asCreator()` (other `partner.*`) and
   `asCreatorMilestone()` (`partner_milestone.reached`).

@@ -67,6 +67,36 @@ final class CreatorProgrammeSteps {
         .build();
   }
 
+  private static @Nullable List<CreatorMilestoneInput> milestones(@Nullable Object o) {
+    if (!(o instanceof List)) {
+      return null;
+    }
+    List<CreatorMilestoneInput> out = new ArrayList<>();
+    for (Object item : (List<?>) o) {
+      Map<String, Object> m = map(item);
+      Map<String, Object> r = map(m.get("reward"));
+      CreatorMilestoneRewardInput reward = m.get("reward") == null
+          ? null
+          : CreatorMilestoneRewardInput.builder()
+              .type(str(r, "type"))
+              .label(str(r, "label"))
+              .rewardKey(str(r, "reward_key"))
+              .quantity(longOrNull(r.get("quantity")))
+              .valueMinor(longOrNull(r.get("value_minor")))
+              .delivery(str(r, "delivery"))
+              .build();
+      out.add(CreatorMilestoneInput.builder()
+          .id(str(m, "id"))
+          .trigger(str(m, "trigger"))
+          .goalKey(str(m, "goal_key"))
+          .count(longOrNull(m.get("count")))
+          .amountMinor(longOrNull(m.get("amount_minor")))
+          .reward(reward)
+          .build());
+    }
+    return out;
+  }
+
   @SuppressWarnings("unchecked")
   static @Nullable Object step(Clikgate client, String call, Map<String, Object> a, RequestOptions ro) {
     Map<String, Object> p = map(a.get("params"));
@@ -131,6 +161,26 @@ final class CreatorProgrammeSteps {
             ro);
       case "creator_programme.create_test_reward":
         return cp.createTestReward(program, ro);
+      case "creator_programme.get_linked_user":
+        return cp.getLinkedUser(program, partner, ro);
+      case "creator_programme.list_statement_adjustments":
+        return cp.listStatementAdjustments(program, partner, str(a, "month"), ro);
+      case "creator_programme.get_decision_settings":
+        return cp.getDecisionSettings(program, ro);
+      case "creator_programme.update_decision_settings":
+        return cp.updateDecisionSettings(
+            program,
+            UpdateDecisionSettingsParams.builder()
+                .decisionMode(str(p, "decision_mode"))
+                .decisionTimeoutDays(intOrNull(p.get("decision_timeout_days")))
+                .decisionTimeoutAction(str(p, "decision_timeout_action"))
+                .deliveryOverdueHours(intOrNull(p.get("delivery_overdue_hours")))
+                .build(),
+            ro);
+      case "creator_programme.get_milestones":
+        return cp.getMilestones(program, ro);
+      case "creator_programme.update_milestones":
+        return cp.updateMilestones(program, milestones(a.get("milestones")), ro);
       case "creator_programme.reason_codes":
         {
           Map<String, Object> m = new LinkedHashMap<>();

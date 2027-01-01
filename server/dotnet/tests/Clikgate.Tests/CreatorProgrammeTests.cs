@@ -194,17 +194,73 @@ public class CreatorProgrammeTests
     }
 
     [Fact]
+    public async Task SettingsLinkedUserAndAdjustmentList()
+    {
+        const string Milestone = "{\"object\":\"partner_milestone\",\"id\":\"pml_1\",\"program_id\":\"ppg_1\",\"trigger\":\"install\",\"goal_key\":null,\"count\":100,\"amount_minor\":null,\"reward\":{\"type\":\"in_app\",\"label\":\"1 month Premium\",\"reward_key\":\"premium_1m\",\"quantity\":1,\"value_minor\":250000,\"delivery\":\"server\"},\"created_at\":\"2027-01-02T09:00:00Z\",\"livemode\":true}";
+        const string Settings = "{\"object\":\"partner_decision_settings\",\"program_id\":\"ppg_1\",\"decision_mode\":\"business\",\"decision_timeout_days\":14,\"decision_timeout_action\":\"reject\",\"delivery_overdue_hours\":72,\"livemode\":true}";
+        var s = new Scripted()
+            .Then(200, "{\"object\":\"partner_user_link\",\"partner_id\":\"prt_1\",\"program_id\":\"ppg_1\",\"linked\":true,\"external_user_id\":\"" + ExternalUserId + "\",\"linked_by\":\"usr_1\",\"livemode\":true}")
+            .Then(200, "{\"object\":\"list\",\"data\":[{\"object\":\"partner_statement_adjustment\",\"id\":\"psa_1\",\"month\":\"2026-12\",\"text\":\"" + Note + "\",\"amount_minor\":-500000,\"created_by\":\"usr_1\"}]}")
+            .Then(200, Settings)
+            .Then(200, Settings)
+            .Then(200, "{\"object\":\"list\",\"data\":[" + Milestone + "]}")
+            .Then(200, "{\"object\":\"list\",\"data\":[" + Milestone + "]}")
+            .Then(200, "{\"object\":\"list\",\"data\":[]}");
+        var logs = new Logs();
+        using var c = Client(s, logs);
+        var cp = c.CreatorProgramme;
+
+        var link = await cp.GetLinkedUserAsync("ppg_1", "prt_1");
+        Assert.Equal(("GET", "/v1/partner-programs/ppg_1/partners/prt_1/external-user", "usr_1"), (s.Method(0), s.Path(0), link.LinkedBy));
+
+        var notes = await cp.ListStatementAdjustmentsAsync("ppg_1", "prt_1", "2026-12");
+        Assert.Equal(("GET", "/v1/partner-programs/ppg_1/statements/2026-12/partners/prt_1/adjustments", "usr_1"), (s.Method(1), s.Path(1), notes.Data[0].CreatedBy));
+
+        Assert.Equal("business", (await cp.GetDecisionSettingsAsync("ppg_1")).DecisionMode);
+        Assert.Equal("/v1/partner-programs/ppg_1/decision-settings", s.Path(2));
+
+        var updated = await cp.UpdateDecisionSettingsAsync("ppg_1", new UpdateDecisionSettingsParams { DecisionMode = "business", DeliveryOverdueHours = 24 });
+        Assert.Equal("PUT", s.Method(3));
+        Assert.True(Same("{\"decision_mode\":\"business\",\"delivery_overdue_hours\":24}", s.Requests[3].Body));
+        Assert.Equal(14, updated.DecisionTimeoutDays);
+
+        var list = await cp.GetMilestonesAsync("ppg_1");
+        Assert.Equal("/v1/partner-programs/ppg_1/milestones", s.Path(4));
+        Assert.Equal(("premium_1m", 100L, (long?)null), (list.Data[0].Reward?.RewardKey, list.Data[0].Count, list.Data[0].AmountMinor));
+
+        await cp.UpdateMilestonesAsync("ppg_1", [new CreatorMilestoneInput { Id = "pml_1", Trigger = "install", Count = 100, Reward = new CreatorMilestoneRewardInput { Type = "in_app", Label = "1 month Premium", RewardKey = "premium_1m", Quantity = 1 } }]);
+        Assert.Equal("PUT", s.Method(5));
+        Assert.True(Same("{\"milestones\":[{\"id\":\"pml_1\",\"trigger\":\"install\",\"count\":100,\"reward\":{\"type\":\"in_app\",\"label\":\"1 month Premium\",\"reward_key\":\"premium_1m\",\"quantity\":1}}]}", s.Requests[5].Body));
+        Assert.Empty((await cp.UpdateMilestonesAsync("ppg_1", [])).Data);
+        Assert.True(Same("{\"milestones\":[]}", s.Requests[6].Body));
+
+        Assert.Equal("milestones", (await Assert.ThrowsAsync<InvalidRequestException>(() => cp.UpdateMilestonesAsync("ppg_1", null))).Param);
+        Assert.Equal("month", (await Assert.ThrowsAsync<InvalidRequestException>(() => cp.ListStatementAdjustmentsAsync("ppg_1", "prt_1", ""))).Param);
+        Assert.Equal(7, s.Requests.Count);
+        Assert.DoesNotContain(logs.Lines, l => l.Contains(ExternalUserId, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task RefusalsAreTypedErrors()
     {
         var s = new Scripted()
             .Then(403, "{\"error\":{\"type\":\"permission\",\"code\":\"creator_rewards_automation_unavailable\",\"message\":\"Not on.\"}}")
+            .Then(409, "{\"error\":{\"type\":\"conflict\",\"code\":\"clikgate_checks_flagged\",\"message\":\"Flagged.\"}}")
             .Then(409, "{\"error\":{\"type\":\"conflict\",\"code\":\"settled_use_adjustment\",\"message\":\"Paid.\"}}")
-            .Then(403, "{\"error\":{\"type\":\"permission\",\"code\":\"live_mode_required\",\"message\":\"Test keys only.\"}}");
+            .Then(422, "{\"error\":{\"type\":\"invalid_request\",\"code\":\"hold_extension_limit\",\"param\":\"days\",\"message\":\"Too long.\"}}")
+            .Then(422, "{\"error\":{\"type\":\"invalid_request\",\"code\":\"test_mode_required\",\"message\":\"Test keys only.\"}}")
+            .Then(403, "{\"error\":{\"type\":\"permission\",\"code\":\"live_mode_required\",\"message\":\"Live keys only.\"}}");
         using var c = Client(s);
         Assert.Equal("creator_rewards_automation_unavailable", (await Assert.ThrowsAsync<PermissionException>(() => c.CreatorProgramme.ApproveAsync("ppg_1", "pen_1"))).Code);
+        Assert.Equal("clikgate_checks_flagged", (await Assert.ThrowsAsync<ConflictException>(() => c.CreatorProgramme.ApproveAsync("ppg_1", "pen_1"))).Code);
         Assert.Equal("settled_use_adjustment", (await Assert.ThrowsAsync<ConflictException>(() => c.CreatorProgramme.ReverseAsync("ppg_1", "pen_1", new ReverseEarningParams { ReasonCode = "refunded" }))).Code);
-        Assert.Equal("live_mode_required", (await Assert.ThrowsAsync<PermissionException>(() => c.CreatorProgramme.CreateTestRewardAsync("ppg_1"))).Code);
-        Assert.Equal("/v1/partner-programs/ppg_1/test-reward", s.Path(2));
+        var hold = await Assert.ThrowsAsync<InvalidRequestException>(() => c.CreatorProgramme.HoldAsync("ppg_1", "pen_1", new HoldEarningParams { Days = 30, ReasonCode = "other" }));
+        Assert.Equal(("hold_extension_limit", "days"), (hold.Code, hold.Param));
+        Assert.Equal("test_mode_required", (await Assert.ThrowsAsync<InvalidRequestException>(() => c.CreatorProgramme.CreateTestRewardAsync("ppg_1"))).Code);
+        var live = await Assert.ThrowsAsync<PermissionException>(() => c.CreatorProgramme.LinkUserAsync("ppg_1", "prt_1", new LinkCreatorUserParams { ExternalUserId = ExternalUserId }));
+        Assert.Equal("live_mode_required", live.Code);
+        Assert.DoesNotContain(ExternalUserId, live.Message, StringComparison.Ordinal);
+        Assert.Equal("/v1/partner-programs/ppg_1/test-reward", s.Path(4));
     }
 
     [Fact]
@@ -234,16 +290,29 @@ public class CreatorProgrammeTests
         Assert.Null(reward.AsCreator());
         Assert.Null(reward.AsCreatorCommission());
 
-        var commission = Verify(EventType.PARTNER_EARNING_DECISION_NEEDED, "{\"object\":\"partner_commission\",\"id\":\"pen_1\",\"status\":\"pending\",\"order\":{\"platform_order_id\":\"#1\",\"amount_minor\":4500000,\"currency\":\"NGN\"}}");
-        Assert.Equal("#1", commission.AsCreatorCommission()?.Order?.PlatformOrderId);
+        var commission = Verify(EventType.PARTNER_EARNING_DECISION_NEEDED, "{\"object\":\"partner_commission\",\"earning_id\":\"pen_1\",\"idempotency_key\":\"partner_earning.decision_needed:pen_1\",\"status\":\"needs_decision\",\"action\":{\"kind\":\"order\",\"order_id\":\"#1\",\"amount_minor\":4500000},\"delivery_fail_reason\":null}");
+        var cm = commission.AsCreatorCommission();
+        Assert.Equal(("pen_1", "#1", (string?)null), (cm?.EarningId, cm?.Action?.OrderId, cm?.Id));
         Assert.Null(commission.AsCreatorReward());
 
-        var linked = Verify(EventType.PARTNER_USER_LINKED, "{\"object\":\"partner\",\"id\":\"prt_1\",\"external_user_id\":\"u1\"}");
-        Assert.Equal("u1", linked.AsCreator()?.ExternalUserId);
-        Assert.Null(linked.AsCreatorMilestone());
+        var approved = Verify(EventType.PARTNER_EARNING_APPROVED, "{\"object\":\"partner_earning\",\"id\":\"pen_2\",\"kind\":\"rule\",\"post_tag_id\":\"ptg_1\",\"approved_at\":\"2027-01-02T09:00:00Z\"}");
+        Assert.Equal(("pen_2", "ptg_1"), (approved.AsCreatorCommission()?.Id, approved.AsCreatorCommission()?.PostTagId));
 
-        var milestone = Verify(EventType.PARTNER_MILESTONE_REACHED, "{\"object\":\"partner_milestone_award\",\"id\":\"pma_1\",\"milestone_id\":\"pml_1\",\"count\":10}");
-        Assert.Equal(10L, milestone.AsCreatorMilestone()?.Count);
+        var linked = Verify(EventType.PARTNER_USER_LINKED, "{\"object\":\"partner_user_link\",\"partner_id\":\"prt_1\",\"program_id\":\"ppg_1\",\"external_user_id\":\"u1\",\"linked_at\":\"2027-01-02T09:00:00Z\",\"livemode\":true}");
+        Assert.Equal("u1", linked.AsCreatorUserLink()?.ExternalUserId);
+        Assert.Null(linked.AsCreator());
+        Assert.Null(linked.AsCreatorMilestone());
+        var unlinked = Verify(EventType.PARTNER_USER_UNLINKED, "{\"object\":\"partner_user_link\",\"partner_id\":\"prt_1\",\"program_id\":\"ppg_1\",\"external_user_id\":null,\"linked_at\":null,\"livemode\":true}");
+        Assert.Equal(("prt_1", (string?)null), (unlinked.AsCreatorUserLink()?.PartnerId, unlinked.AsCreatorUserLink()?.ExternalUserId));
+        Assert.Null(unlinked.AsCreator());
+        var partner = Verify("partner.approved", "{\"object\":\"partner\",\"id\":\"prt_1\"}");
+        Assert.Equal("prt_1", partner.AsCreator()?.Id);
+        Assert.Null(partner.AsCreatorUserLink());
+
+        var milestone = Verify(EventType.PARTNER_MILESTONE_REACHED, "{\"object\":\"partner_milestone_award\",\"id\":\"pma_1\",\"milestone_id\":\"pml_1\",\"trigger\":\"goal\",\"goal_key\":null,\"count\":10,\"earning_id\":null,\"reached_at\":\"2027-01-02T09:00:00Z\"}");
+        var ma = milestone.AsCreatorMilestone();
+        Assert.Equal((10L, "goal", (string?)null, "pma_1", "pml_1"), (ma?.Count, ma?.Trigger, ma?.GoalKey, ma?.Id, ma?.MilestoneId));
+        Assert.Equal(DateTimeOffset.Parse("2027-01-02T09:00:00Z", System.Globalization.CultureInfo.InvariantCulture), ma?.ReachedAt);
         Assert.Null(milestone.AsCreator());
     }
 }
