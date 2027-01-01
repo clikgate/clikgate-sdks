@@ -11,7 +11,8 @@ import org.jspecify.annotations.Nullable;
  * {@link #asPayment()}, {@link #asConversion()}, {@link #asDeviceChange()}, {@link #asAlreadyReferred()},
  * {@link #asCustomerStatusChange()}, {@link #asSegmentMembership()}, {@link #asFlowEntry()}, {@link #asFlowConversion()}
  * {@link #asFlowStepFailure()}, {@link #asFlowAction()}, {@link #asUninstallCheckRequest()},
- * {@link #asPushCredential()} or {@link #asSendRequestFailure()}. Each one returns null when the event's
+ * {@link #asPushCredential()}, {@link #asSendRequestFailure()}, {@link #asCreatorReward()},
+ * {@link #asCreatorCommission()}, {@link #asCreator()} or {@link #asCreatorMilestone()}. Each one returns null when the event's
  * type belongs to another family (or {@code data.object} isn't an object), never a wrong object.
  *
  * <pre>{@code
@@ -224,6 +225,36 @@ public final class WebhookEvent extends WireObject {
       return null;
     }
     return typed(EventType.SEND_REQUEST_FAILED, SendRequestFailure::new);
+  }
+
+  /**
+   * The reward of a {@code partner_reward.*} event ({@code delivery_requested}, {@code delivery_failed},
+   * {@code delivery_overdue}, {@code approved}, {@code applied} (= delivered), {@code removed}, {@code reversed}).
+   * Store {@link CreatorReward#getIdempotencyKey()} and give the reward once. Null for any other event type.
+   */
+  public @Nullable CreatorReward asCreatorReward() {
+    return typed("partner_reward.", CreatorReward::new);
+  }
+
+  /**
+   * The earning of a {@code partner_earning.*} event ({@code decision_needed}, {@code hold_extended},
+   * {@code rejected}, …). Null for any other event type.
+   */
+  public @Nullable CreatorCommission asCreatorCommission() {
+    return typed("partner_earning.", CreatorCommission::new);
+  }
+
+  /**
+   * The creator of a {@code partner.*} event ({@code user_linked}, {@code user_unlinked}, …), with the fields the
+   * event carries. Never matches {@code partner_reward.*} or {@code partner_earning.*}. Null for any other event type.
+   */
+  public @Nullable Creator asCreator() {
+    return typed("partner.", Creator::new);
+  }
+
+  /** The milestone award of a {@code partner_milestone.*} event ({@code reached}). Null for any other event type. */
+  public @Nullable CreatorMilestone asCreatorMilestone() {
+    return typed("partner_milestone.", CreatorMilestone::new);
   }
 
   private <T> @Nullable T typed(String prefix, Function<Map<String, ?>, T> make) {

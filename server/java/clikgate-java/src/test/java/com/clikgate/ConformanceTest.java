@@ -327,6 +327,9 @@ class ConformanceTest {
     if (call.startsWith("referral_codes.")) {
       return ReferralCodesSteps.step(client, call, a, ro);
     }
+    if (call.startsWith("creator_programme.")) {
+      return CreatorProgrammeSteps.step(client, call, a, ro);
+    }
     switch (call) {
       case "client.mode":
         return Collections.singletonMap("value", client.mode());
@@ -709,6 +712,14 @@ class ConformanceTest {
         return ev.asPushCredential();
       case "send_request_failure":
         return ev.asSendRequestFailure();
+      case "creator_reward":
+        return ev.asCreatorReward();
+      case "creator_commission":
+        return ev.asCreatorCommission();
+      case "creator":
+        return ev.asCreator();
+      case "creator_milestone":
+        return ev.asCreatorMilestone();
       default:
         throw new IllegalStateException("runner: unknown accessor " + as);
     }

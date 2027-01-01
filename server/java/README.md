@@ -580,6 +580,52 @@ clikgate.referralCodes().disable(code.getId());               // enable(id) turn
   `programId` or a missing `owner` in `create`, an empty customer ID, and an empty code in `check`; `getParam()`
   names the argument.
 
+## Creator programme decisions and rewards
+
+Let your server take part in your creator programme: approve, reject or hold an earning when the programme's decision
+mode is "Business decides", confirm an in-app reward you gave (or say you couldn't), link a creator to a user of your
+app, and add an adjustment note to a creator's next statement. Clikgate records; you give: nothing here moves money,
+issues credit or holds value.
+
+```java
+WebhookEvent event = Webhooks.verify(body, signature, secret);
+CreatorReward reward = event.asCreatorReward();
+if (EventType.PARTNER_REWARD_DELIVERY_REQUESTED.equals(event.getType()) && reward != null) {
+  String user = reward.getExternalUserId() != null ? reward.getExternalUserId() : findUserByCreatorEmail(reward.getPartner());
+  if (user == null) {
+    clikgate.creatorProgramme().markDeliveryFailed(reward.getProgramId(), reward.getEarningId(),
+        MarkDeliveryFailedParams.builder().reason(DeliveryFailReason.USER_NOT_FOUND).build());
+  } else {
+    Grant grant = grantOnce(reward.getIdempotencyKey(), user, reward.getRewardKey(), reward.getQuantity());
+    clikgate.creatorProgramme().markDelivered(reward.getProgramId(), reward.getEarningId(), MarkDeliveredParams.builder().reference(grant.getId()).build());
+  }
+}
+CreatorCommission commission = event.asCreatorCommission();
+if (EventType.PARTNER_EARNING_DECISION_NEEDED.equals(event.getType()) && commission != null) {
+  if (kycPassed(commission.getCustomerId())) {
+    clikgate.creatorProgramme().approve(commission.getProgramId(), commission.getId());
+  } else {
+    clikgate.creatorProgramme().hold(commission.getProgramId(), commission.getId(),
+        HoldEarningParams.builder().days(30).reasonCode(RejectReason.OTHER).note("Waiting for KYC").build());
+  }
+}
+
+for (CreatorEarning e : clikgate.creatorProgramme().listEarnings("ppg_01J…", ListCreatorEarningsParams.builder().status("awaiting_decision").build())) { ... }
+clikgate.creatorProgramme().linkUser("ppg_01J…", "prt_01J…", LinkCreatorUserParams.builder().externalUserId(user.getId()).build());
+clikgate.creatorProgramme().addStatementAdjustment("ppg_01J…", "prt_01J…",
+    AddStatementAdjustmentParams.builder().month("2026-12").text("Bonus counted twice; corrected here.").amountMinor(-500000L).build());
+```
+
+- **Methods:** `listEarnings` / `listEarningsPage` (`status`, including the work lists `awaiting_decision`, `waiting_for_link`, `delivery_failed` and `delivery_overdue`; `partnerId`, `rewardType`), `listCreators` / `listCreatorsPage` (`status`, `search`, `groupId`), `getCreator`, `addCreator` (with `externalUserId`), `approve`, `reject`, `hold`, `reverse`, `markDelivered`, `markDeliveryFailed`, `retryDelivery`, `markGiven`, `linkUser`, `unlinkUser`, `addStatementAdjustment` and `createTestReward`. `RejectReason` and `DeliveryFailReason` (in `com.clikgate.model`) hold the reason codes as strings.
+- **Who may call.** Reads need API scope `partners`; decisions, delivery, links and adjustments need `partners` and `partners:decide`. Every call except listing earnings and creators, fetching and adding a creator needs creator rewards automation turned on for your organisation (else `PermissionException` `creator_rewards_automation_unavailable`). Writes take live keys only (`live_mode_required`), except on the test reward that `createTestReward` makes.
+- **Clikgate's own checks come first.** An earning Clikgate flagged, or one already removed, reversed, paid or given, can't be approved or rejected (`ConflictException` `invalid_status`). After it is paid or given, reversing is refused (`settled_use_adjustment`): add a statement adjustment note instead. A hold adds 1 to 90 days, at most 90 extra days in all (`hold_limit_reached`).
+- **Reason codes:** `duplicate_customer`, `refunded`, `account_closed`, `terms_broken`, `not_eligible`, `other`; delivery failures: `user_not_found`, `account_closed`, `not_eligible`, `other`. Notes are up to 300 characters and creators never see them.
+- **Delivery:** `partner_reward.delivery_requested` carries an `idempotency_key` that stays the same on every retry: store it and give the reward once. Confirming delivery is idempotent; a retry sends the same request again.
+- **Linking** uses your own user ID (1 to 128 characters), never an email or phone number. Without a link, the reward event carries the creator's ID, code, name and email so your server can match the creator itself.
+- **Adjustment notes** (`month` `YYYY-MM`, text up to 300 characters, an optional signed amount in minor units) are shown on the statement only: nothing is collected or paid.
+- External user IDs, customer IDs, emails, notes and adjustment texts are never logged.
+- **Webhooks:** `asCreatorReward()` (`partner_reward.*`), `asCreatorCommission()` (`partner_earning.*`), `asCreator()` (`partner.*`) and `asCreatorMilestone()` (`partner_milestone.*`) give `CreatorReward`, `CreatorCommission`, `Creator` and `CreatorMilestone`, or `null` for another family.
+
 ## Uninstalls reported by your server
 
 Your server already sends pushes with its own Apple push key and Firebase service account. When Apple or Firebase
