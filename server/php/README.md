@@ -374,6 +374,50 @@ echo $clikgate->referralCodes->suggest()->code;                                 
 - **Models:** `ReferralCode` (with `owner` a `ReferralCodeOwnerInfo`, `createdBy` a `ReferralCodeCreator`, `stats` a `ReferralCodeStats` with `confirmedRevenue` as `ReferralCodeRevenue` in minor units), `ReferralCodePage`, `ReferralCodeCheck` and `ReferralCodeSuggestion`.
 - An empty code ID, programme ID, owner, owner `customerId` or `check()` code is refused before anything is sent (`invalid_argument`). Customer IDs and owner display names are never logged.
 
+## Creator programme decisions and rewards
+
+Let your server take part in your creator programme: approve, reject or hold an earning when the programme's decision
+mode is "Business decides", confirm an in-app reward you gave (or say you couldn't), link a creator to a user of your
+app, and add an adjustment note to a creator's next statement. Clikgate records; you give: nothing here moves money,
+issues credit or holds value.
+
+```php
+use Clikgate\Enum\DeliveryFailReason;
+use Clikgate\Enum\RejectReason;
+
+$event = Webhooks::verify($rawBody, $signature, $secret);
+if (null !== ($reward = $event->asCreatorReward()) && EventType::PartnerRewardDeliveryRequested === $event->type) {
+    $user = $reward->externalUserId ?? findUserByCreatorEmail($reward->partner?->email);
+    if (null === $user) {
+        $clikgate->creatorProgramme->markDeliveryFailed($reward->programId, $reward->earningId, ['reason' => DeliveryFailReason::UserNotFound]);
+    } else {
+        $grant = grantOnce($reward->idempotencyKey, $user, $reward->rewardKey, $reward->quantity);
+        $clikgate->creatorProgramme->markDelivered($reward->programId, $reward->earningId, ['reference' => $grant->id]);
+    }
+}
+if (null !== ($commission = $event->asCreatorCommission()) && EventType::PartnerEarningDecisionNeeded === $event->type) {
+    kycPassed($commission->customerId)
+        ? $clikgate->creatorProgramme->approve($commission->programId, $commission->id)
+        : $clikgate->creatorProgramme->hold($commission->programId, $commission->id, ['days' => 30, 'reasonCode' => RejectReason::Other, 'note' => 'Waiting for KYC']);
+}
+
+foreach ($clikgate->creatorProgramme->listEarnings('ppg_01J…', ['status' => 'awaiting_decision']) as $earning) {
+    echo $earning->id, ' ', $earning->rewardLabel ?? $earning->amountMinor, "\n";
+}
+$clikgate->creatorProgramme->linkUser('ppg_01J…', 'prt_01J…', ['externalUserId' => (string) $user->id]);
+$clikgate->creatorProgramme->addStatementAdjustment('ppg_01J…', 'prt_01J…', ['month' => '2026-12', 'text' => 'Bonus counted twice; corrected here.', 'amountMinor' => -500000]);
+```
+
+- **Methods:** `listEarnings()` / `listEarningsPage()` (`status`, including the work lists `awaiting_decision`, `waiting_for_link`, `delivery_failed` and `delivery_overdue`; `partnerId`, `rewardType`), `listCreators()` / `listCreatorsPage()` (`status`, `search`, `groupId`), `getCreator()`, `addCreator()` (with `externalUserId`), `approve()`, `reject()`, `hold()`, `reverse()`, `markDelivered()`, `markDeliveryFailed()`, `retryDelivery()`, `markGiven()`, `linkUser()`, `unlinkUser()`, `addStatementAdjustment()` and `createTestReward()`.
+- **Who may call.** Reads need API scope `partners`; decisions, delivery, links and adjustments need `partners` and `partners:decide`. Every call except listing earnings and creators, fetching and adding a creator needs creator rewards automation turned on for your organisation (else `PermissionException` `creator_rewards_automation_unavailable`). Writes take live keys only (`live_mode_required`), except on the test reward that `createTestReward()` makes.
+- **Clikgate's own checks come first.** An earning Clikgate flagged, or one already removed, reversed, paid or given, can't be approved or rejected (`ConflictException` `invalid_status`). After it is paid or given, reversing is refused (`settled_use_adjustment`): add a statement adjustment note instead. A hold adds 1 to 90 days, at most 90 extra days in all (`hold_limit_reached`).
+- **Reason codes:** `duplicate_customer`, `refunded`, `account_closed`, `terms_broken`, `not_eligible`, `other`; delivery failures: `user_not_found`, `account_closed`, `not_eligible`, `other`. Notes are up to 300 characters and creators never see them.
+- **Delivery:** `partner_reward.delivery_requested` carries an `idempotency_key` that stays the same on every retry: store it and give the reward once. Confirming delivery is idempotent; a retry sends the same request again.
+- **Linking** uses your own user ID (1 to 128 characters), never an email or phone number. Without a link, the reward event carries the creator's ID, code, name and email so your server can match the creator itself.
+- **Adjustment notes** (`month` `YYYY-MM`, text up to 300 characters, an optional signed amount in minor units) are shown on the statement only: nothing is collected or paid.
+- External user IDs, customer IDs, emails, notes and adjustment texts are never logged.
+- **Webhooks:** `asCreatorReward()` (`partner_reward.*`), `asCreatorCommission()` (`partner_earning.*`), `asCreator()` (`partner.*`) and `asCreatorMilestone()` (`partner_milestone.*`) give `CreatorReward`, `CreatorCommission`, `Creator` and `CreatorMilestone`.
+
 ## Uninstalls reported by your server
 
 Your server already sends pushes with its own Apple push key and Firebase service account. When Apple or Firebase

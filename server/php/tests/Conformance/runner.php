@@ -278,6 +278,17 @@ function referralCodeParams(array $p): array
     return $out;
 }
 
+function creatorParams(array $p): array
+{
+    $out = [];
+    foreach ($p as $wire => $value) {
+        $parts = explode('_', (string) $wire);
+        $out[array_shift($parts) . implode('', array_map('ucfirst', $parts))] = $value;
+    }
+
+    return $out;
+}
+
 function referralParams(array $p): array
 {
     return nn([
@@ -735,6 +746,45 @@ function runCase(string $base, array $c): array
                 'referral_codes.enable' => $client->referralCodes->enable((string) $a['code_id'], $ro),
                 'referral_codes.check' => $client->referralCodes->check((string) $a['code'], $ro),
                 'referral_codes.suggest' => $client->referralCodes->suggest($ro),
+                'creator_programme.list_earnings' => (static function () use ($client, $a): array {
+                    $items = [];
+                    foreach ($client->creatorProgramme->listEarnings((string) $a['program_id'], creatorParams($a['params'] ?? [])) as $earning) {
+                        $items[] = $earning;
+                        if (isset($a['max_items']) && count($items) >= $a['max_items']) {
+                            break;
+                        }
+                    }
+
+                    return ['items' => $items];
+                })(),
+                'creator_programme.list_earnings_page' => $client->creatorProgramme->listEarningsPage((string) $a['program_id'], creatorParams($a['params'] ?? [])),
+                'creator_programme.list_creators' => (static function () use ($client, $a): array {
+                    $items = [];
+                    foreach ($client->creatorProgramme->listCreators((string) $a['program_id'], creatorParams($a['params'] ?? [])) as $creator) {
+                        $items[] = $creator;
+                        if (isset($a['max_items']) && count($items) >= $a['max_items']) {
+                            break;
+                        }
+                    }
+
+                    return ['items' => $items];
+                })(),
+                'creator_programme.list_creators_page' => $client->creatorProgramme->listCreatorsPage((string) $a['program_id'], creatorParams($a['params'] ?? [])),
+                'creator_programme.get_creator' => $client->creatorProgramme->getCreator((string) $a['program_id'], (string) $a['partner_id']),
+                'creator_programme.add_creator' => $client->creatorProgramme->addCreator((string) $a['program_id'], creatorParams($a['params'] ?? []), $ro),
+                'creator_programme.approve' => $client->creatorProgramme->approve((string) $a['program_id'], (string) $a['earning_id'], $ro),
+                'creator_programme.reject' => $client->creatorProgramme->reject((string) $a['program_id'], (string) $a['earning_id'], creatorParams($a['params'] ?? []), $ro),
+                'creator_programme.hold' => $client->creatorProgramme->hold((string) $a['program_id'], (string) $a['earning_id'], creatorParams($a['params'] ?? []), $ro),
+                'creator_programme.reverse' => $client->creatorProgramme->reverse((string) $a['program_id'], (string) $a['earning_id'], creatorParams($a['params'] ?? []), $ro),
+                'creator_programme.mark_delivered' => $client->creatorProgramme->markDelivered((string) $a['program_id'], (string) $a['earning_id'], creatorParams($a['params'] ?? []), $ro),
+                'creator_programme.mark_delivery_failed' => $client->creatorProgramme->markDeliveryFailed((string) $a['program_id'], (string) $a['earning_id'], creatorParams($a['params'] ?? []), $ro),
+                'creator_programme.retry_delivery' => $client->creatorProgramme->retryDelivery((string) $a['program_id'], (string) $a['earning_id'], $ro),
+                'creator_programme.mark_given' => $client->creatorProgramme->markGiven((string) $a['program_id'], (string) $a['earning_id'], creatorParams($a['params'] ?? []), $ro),
+                'creator_programme.link_user' => $client->creatorProgramme->linkUser((string) $a['program_id'], (string) $a['partner_id'], creatorParams($a['params'] ?? []), $ro),
+                'creator_programme.unlink_user' => $client->creatorProgramme->unlinkUser((string) $a['program_id'], (string) $a['partner_id'], $ro),
+                'creator_programme.add_statement_adjustment' => $client->creatorProgramme->addStatementAdjustment((string) $a['program_id'], (string) $a['partner_id'], creatorParams($a['params'] ?? []), $ro),
+                'creator_programme.create_test_reward' => $client->creatorProgramme->createTestReward((string) $a['program_id'], $ro),
+                'creator_programme.reason_codes' => ['reject' => \Clikgate\Enum\RejectReason::all(), 'delivery_failed' => \Clikgate\Enum\DeliveryFailReason::all()],
                 'discount_code_lists.list' => $client->discountCodeLists->list(),
                 'discount_code_lists.get' => $client->discountCodeLists->get((string) $a['list_id']),
                 'discount_code_lists.create' => $client->discountCodeLists->create($a['params'] ?? [], $ro),
@@ -769,6 +819,10 @@ function runCase(string $base, array $c): array
                         'uninstall_check_request' => $event->asUninstallCheckRequest(),
                         'push_credential' => $event->asPushCredential(),
                         'send_request_failure' => $event->asSendRequestFailure(),
+                        'creator_reward' => $event->asCreatorReward(),
+                        'creator_commission' => $event->asCreatorCommission(),
+                        'creator' => $event->asCreator(),
+                        'creator_milestone' => $event->asCreatorMilestone(),
                     };
                 })(),
                 'webhooks.event_types' => (static function (): array {

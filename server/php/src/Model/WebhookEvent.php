@@ -204,6 +204,45 @@ final class WebhookEvent extends Model
     }
 
     /**
+     * `partner_reward.*` (`delivery_requested`, `delivery_failed`, `delivery_overdue`, `approved`, `applied` (=
+     * delivered), `removed`, `reversed`): the reward as a `CreatorReward`; else null. Store `idempotencyKey` and give
+     * the reward once.
+     */
+    public function asCreatorReward(): ?CreatorReward
+    {
+        $o = $this->objectOf('partner_reward');
+
+        return null === $o ? null : new CreatorReward($o);
+    }
+
+    /** `partner_earning.*` (`decision_needed`, `hold_extended`, `rejected`, …): a `CreatorCommission`; else null. */
+    public function asCreatorCommission(): ?CreatorCommission
+    {
+        $o = $this->objectOf('partner_earning');
+
+        return null === $o ? null : new CreatorCommission($o);
+    }
+
+    /**
+     * `partner.*` (`user_linked`, `user_unlinked`, `approved`, …): the creator, with the fields the event carries;
+     * else null. Never matches `partner_reward.*` or `partner_earning.*`.
+     */
+    public function asCreator(): ?Creator
+    {
+        $o = $this->objectOf('partner');
+
+        return null === $o ? null : new Creator($o);
+    }
+
+    /** `partner_milestone.*` (`reached`): a `CreatorMilestone`; else null. */
+    public function asCreatorMilestone(): ?CreatorMilestone
+    {
+        $o = $this->objectOf('partner_milestone');
+
+        return null === $o ? null : new CreatorMilestone($o);
+    }
+
+    /**
      * @param list<string> $types
      *
      * @return array<string, mixed>|null
