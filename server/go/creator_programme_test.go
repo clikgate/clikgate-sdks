@@ -213,10 +213,75 @@ func TestCreatorTypedEvents(t *testing.T) {
 	if eventFrom(t, EventTypePartnerApproved, `{"object":"partner","id":"prt_1"}`).AsCreatorUserLink() != nil {
 		t.Error("AsCreatorUserLink must match only partner.user_linked and partner.user_unlinked")
 	}
-	if m := eventFrom(t, EventTypePartnerMilestoneReached, `{"object":"partner_milestone","milestone_id":"pml_1","trigger":"goal","count":10,"earning_id":"pen_m1"}`).AsCreatorMilestone(); m == nil || m.Count != 10 || m.MilestoneID != "pml_1" || m.EarningID != "pen_m1" {
+	if m := eventFrom(t, EventTypePartnerMilestoneReached, `{"object":"partner_milestone_award","id":"pma_1","milestone_id":"pml_1","trigger":"goal","count":10,"earning_id":"pen_m1","reached_at":"2027-01-02T09:00:00Z"}`).AsCreatorMilestone(); m == nil || m.Count != 10 || m.ID != "pma_1" || m.MilestoneID != "pml_1" || m.EarningID != "pen_m1" || m.ReachedAt != "2027-01-02T09:00:00Z" {
 		t.Errorf("AsCreatorMilestone: %+v", m)
 	}
 	if eventFrom(t, EventTypePartnerApproved, `{"object":"partner","id":"prt_1"}`).AsCreatorMilestone() != nil {
 		t.Error("AsCreatorMilestone must match only partner_milestone.*")
+	}
+}
+
+func TestCreatorProgrammeSettingsMilestonesAndReads(t *testing.T) {
+	ts := &testServer{answer: func(n int, s seen) (int, string) {
+		switch n {
+		case 0, 1:
+			return 200, `{"object":"partner_decision_settings","program_id":"ppg_1","decision_mode":"business","decision_timeout_days":14,"decision_timeout_action":"reject","delivery_overdue_hours":72,"livemode":true}`
+		case 2, 3:
+			return 200, `{"object":"list","data":[{"object":"partner_milestone","id":"pml_1","trigger":"paid_order","goal_key":null,"count":10,"amount_minor":1000000,"reward":null,"livemode":true}]}`
+		case 4:
+			return 200, `{"object":"partner_user_link","partner_id":"prt_1","program_id":"ppg_1","linked":false,"external_user_id":null,"linked_at":null,"livemode":true}`
+		default:
+			return 200, `{"object":"list","data":[{"object":"partner_statement_adjustment","id":"psa_1","created_by":"usr_1"}]}`
+		}
+	}}
+	c, _, _ := newTestClient(t, ts)
+	ctx := context.Background()
+	cp := c.CreatorProgramme
+	if st, err := cp.GetDecisionSettings(ctx, "ppg_1"); err != nil || st.DecisionMode != "business" || st.DecisionTimeoutDays != 14 {
+		t.Fatalf("GetDecisionSettings: %v %+v", err, st)
+	}
+	days := 14
+	if _, err := cp.UpdateDecisionSettings(ctx, "ppg_1", CreatorDecisionSettingsParams{DecisionMode: "business", DecisionTimeoutDays: &days}); err != nil {
+		t.Fatal(err)
+	}
+	if ms, err := cp.GetMilestones(ctx, "ppg_1"); err != nil || len(ms.Data) != 1 || *ms.Data[0].AmountMinor != 1000000 || ms.Data[0].Reward != nil {
+		t.Fatalf("GetMilestones: %v %+v", err, ms)
+	}
+	amount := int64(1000000)
+	if _, err := cp.UpdateMilestones(ctx, "ppg_1", []CreatorMilestoneInput{{Trigger: "paid_order", Count: 10, AmountMinor: &amount}}); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := cp.GetLinkedUser(ctx, "ppg_1", "prt_1"); err != nil || l.Linked {
+		t.Fatalf("GetLinkedUser: %v %+v", err, l)
+	}
+	if adj, err := cp.ListStatementAdjustments(ctx, "ppg_1", "prt_1", "2026-12"); err != nil || len(adj.Data) != 1 || adj.Data[0].ID != "psa_1" {
+		t.Fatalf("ListStatementAdjustments: %v %+v", err, adj)
+	}
+	if _, err := cp.ListStatementAdjustments(ctx, "ppg_1", "prt_1", ""); err == nil {
+		t.Error("an empty month must be refused locally")
+	}
+	reqs := ts.requests()
+	want := []string{
+		"GET /v1/partner-programs/ppg_1/decision-settings",
+		"PUT /v1/partner-programs/ppg_1/decision-settings",
+		"GET /v1/partner-programs/ppg_1/milestones",
+		"PUT /v1/partner-programs/ppg_1/milestones",
+		"GET /v1/partner-programs/ppg_1/partners/prt_1/external-user",
+		"GET /v1/partner-programs/ppg_1/statements/2026-12/partners/prt_1/adjustments",
+	}
+	if len(reqs) != len(want) {
+		t.Fatalf("want %d requests, got %d", len(want), len(reqs))
+	}
+	for i, w := range want {
+		if got := reqs[i].method + " " + reqs[i].path; got != w {
+			t.Errorf("request %d: %s, want %s", i, got, w)
+		}
+	}
+	if len(reqs[1].body) != 2 || reqs[1].body["decision_mode"] != "business" || reqs[1].body["decision_timeout_days"] != float64(14) {
+		t.Errorf("settings body %+v", reqs[1].body)
+	}
+	ms, _ := reqs[3].body["milestones"].([]any)
+	if len(ms) != 1 || ms[0].(map[string]any)["amount_minor"] != float64(1000000) || ms[0].(map[string]any)["reward"] != nil {
+		t.Errorf("milestones body %+v", reqs[3].body)
 	}
 }

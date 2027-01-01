@@ -467,3 +467,120 @@ func (s *CreatorProgrammeService) CreateTestReward(ctx context.Context, programI
 	}
 	return s.earning(ctx, base+"/test-reward", nil, reqOpts)
 }
+
+// CreatorDecisionSettingsParams are the fields of UpdateDecisionSettings; only the ones set are sent.
+type CreatorDecisionSettingsParams struct {
+	// DecisionMode is manual, automatic or business (Business decides).
+	DecisionMode string
+	// DecisionTimeoutDays is 1 to 90 (Business decides).
+	DecisionTimeoutDays *int
+	// DecisionTimeoutAction is keep_waiting, approve or reject.
+	DecisionTimeoutAction string
+	// DeliveryOverdueHours is 1 to 720.
+	DeliveryOverdueHours *int
+}
+
+// CreatorMilestoneRewardInput is a milestone's reward beyond cash.
+type CreatorMilestoneRewardInput struct {
+	// Type is in_app or gift.
+	Type  string `json:"type"`
+	Label string `json:"label"`
+	// RewardKey is your machine name for an in-app reward.
+	RewardKey string `json:"reward_key,omitempty"`
+	Quantity  *int64 `json:"quantity,omitempty"`
+	// ValueMinor is for your cost reports only.
+	ValueMinor *int64 `json:"value_minor,omitempty"`
+	// Delivery is server or manual.
+	Delivery string `json:"delivery,omitempty"`
+}
+
+// CreatorMilestoneInput is one milestone for UpdateMilestones: after Count approved actions of Trigger, give
+// AmountMinor (money) or Reward, once per creator. ID keeps an unchanged milestone.
+type CreatorMilestoneInput struct {
+	ID string `json:"id,omitempty"`
+	// Trigger is paid_order, new_paying_customer, goal (with GoalKey) or install.
+	Trigger     string                       `json:"trigger"`
+	GoalKey     string                       `json:"goal_key,omitempty"`
+	Count       int                          `json:"count"`
+	AmountMinor *int64                       `json:"amount_minor,omitempty"`
+	Reward      *CreatorMilestoneRewardInput `json:"reward,omitempty"`
+}
+
+// GetLinkedUser returns the user of your app a creator is linked to (Linked is false when none). Don't log
+// ExternalUserID.
+func (s *CreatorProgrammeService) GetLinkedUser(ctx context.Context, programID, partnerID string, reqOpts ...RequestOption) (*CreatorUserLink, error) {
+	path, err := creatorPartnerPath(programID, partnerID)
+	if err != nil {
+		return nil, err
+	}
+	return callModel[CreatorUserLink](ctx, s.c, &api.Call{Method: "GET", Path: path + "/external-user"}, reqOpts)
+}
+
+// ListStatementAdjustments returns the adjustment notes on a creator's statement for one month (YYYY-MM).
+func (s *CreatorProgrammeService) ListStatementAdjustments(ctx context.Context, programID, partnerID, month string, reqOpts ...RequestOption) (*CreatorStatementAdjustmentList, error) {
+	base, err := creatorProgramPath(programID)
+	if err != nil {
+		return nil, err
+	}
+	if err := requireID(partnerID, "partner_id"); err != nil {
+		return nil, err
+	}
+	if err := requiredText(month, "month"); err != nil {
+		return nil, err
+	}
+	path := base + "/statements/" + pathSegment(month) + "/partners/" + pathSegment(partnerID) + "/adjustments"
+	return callModel[CreatorStatementAdjustmentList](ctx, s.c, &api.Call{Method: "GET", Path: path}, reqOpts)
+}
+
+// GetDecisionSettings returns the programme's decision settings.
+func (s *CreatorProgrammeService) GetDecisionSettings(ctx context.Context, programID string, reqOpts ...RequestOption) (*CreatorDecisionSettings, error) {
+	base, err := creatorProgramPath(programID)
+	if err != nil {
+		return nil, err
+	}
+	return callModel[CreatorDecisionSettings](ctx, s.c, &api.Call{Method: "GET", Path: base + "/decision-settings"}, reqOpts)
+}
+
+// UpdateDecisionSettings changes the decision settings (live keys only); only the fields set are sent.
+//
+//	days := 14
+//	settings, err := client.CreatorProgramme.UpdateDecisionSettings(ctx, programID, clikgate.CreatorDecisionSettingsParams{DecisionMode: "business", DecisionTimeoutDays: &days})
+func (s *CreatorProgrammeService) UpdateDecisionSettings(ctx context.Context, programID string, params CreatorDecisionSettingsParams, reqOpts ...RequestOption) (*CreatorDecisionSettings, error) {
+	base, err := creatorProgramPath(programID)
+	if err != nil {
+		return nil, err
+	}
+	body := map[string]any{}
+	setString(body, "decision_mode", params.DecisionMode)
+	if params.DecisionTimeoutDays != nil {
+		body["decision_timeout_days"] = *params.DecisionTimeoutDays
+	}
+	setString(body, "decision_timeout_action", params.DecisionTimeoutAction)
+	if params.DeliveryOverdueHours != nil {
+		body["delivery_overdue_hours"] = *params.DeliveryOverdueHours
+	}
+	return callModel[CreatorDecisionSettings](ctx, s.c, &api.Call{Method: "PUT", Path: base + "/decision-settings", Body: body}, reqOpts)
+}
+
+// GetMilestones returns the programme's milestones.
+func (s *CreatorProgrammeService) GetMilestones(ctx context.Context, programID string, reqOpts ...RequestOption) (*CreatorMilestoneList, error) {
+	base, err := creatorProgramPath(programID)
+	if err != nil {
+		return nil, err
+	}
+	return callModel[CreatorMilestoneList](ctx, s.c, &api.Call{Method: "GET", Path: base + "/milestones"}, reqOpts)
+}
+
+// UpdateMilestones replaces the programme's milestones (live keys only; up to 20). A nil or empty slice removes
+// them all.
+func (s *CreatorProgrammeService) UpdateMilestones(ctx context.Context, programID string, milestones []CreatorMilestoneInput, reqOpts ...RequestOption) (*CreatorMilestoneList, error) {
+	base, err := creatorProgramPath(programID)
+	if err != nil {
+		return nil, err
+	}
+	if milestones == nil {
+		milestones = []CreatorMilestoneInput{}
+	}
+	body := map[string]any{"milestones": milestones}
+	return callModel[CreatorMilestoneList](ctx, s.c, &api.Call{Method: "PUT", Path: base + "/milestones", Body: body}, reqOpts)
+}
