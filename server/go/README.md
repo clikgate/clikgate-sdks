@@ -784,6 +784,68 @@ _, err = client.Referrals.MakeDefaultProgram(ctx, programID, "") // an app ID fo
   with the currency's digits (`50000` NGN is `"500.00"`, `1500` JPY is `"1500"`). Clikgate never pays rewards.
 - `ImportReferrers` sends 1000 rows per request and returns one job per request.
 
+### Custom referral codes
+
+Codes you make by hand inside a referral programme: for a person (by your customer ID), a partner (a creator or
+agent) or a campaign with no person (radio, events, posters). Each has its own short link and QR code, optional
+dates, a use limit, platforms and countries. Custom referral codes must be turned on for your organisation.
+
+```go
+check, err := client.ReferralCodes.Check(ctx, "LAGOSFAIR") // nothing is made
+if err == nil && !check.Available {
+	log.Print(check.Reason, check.Suggestions) // taken or invalid, and 3 free codes
+}
+
+code, err := client.ReferralCodes.Create(ctx, clikgate.ReferralCodeCreateParams{
+	ProgramID:  programID,
+	Owner:      clikgate.ReferralCodeOwnerCustomer(user.ID, user.FirstName),
+	Code:       "LAGOSFAIR", // or Generate: true for an 8-character code
+	ValidUntil: clikgate.Time(fairEnds),
+	MaxUses:    clikgate.Int(500),
+	Platforms:  []string{"ios", "android"},
+	Countries:  []string{"NG"},
+})
+if err == nil {
+	log.Print(code.Code, code.URL, code.QRPath)
+}
+
+radio, err := client.ReferralCodes.Create(ctx, clikgate.ReferralCodeCreateParams{ProgramID: programID,
+	Owner: clikgate.ReferralCodeOwnerCampaign("Radio Lagos"), Generate: true})
+
+_, err = client.ReferralCodes.Update(ctx, code.ID, clikgate.ReferralCodeUpdateParams{MaxUses: clikgate.Int(1000), ClearValidUntil: true})
+_, err = client.ReferralCodes.Disable(ctx, radio.ID) // Enable turns it back on
+
+it := client.ReferralCodes.List(clikgate.ReferralCodeListParams{ProgramID: programID, Origin: "custom", Status: "active"})
+for it.Next(ctx) {
+	c := it.Current()
+	if c.Stats != nil {
+		log.Print(c.Code, c.Stats.SignUps, c.Stats.NewPayingCustomers, c.Stats.ConfirmedRevenue) // minor units
+	}
+}
+```
+
+- **Owners:** `ReferralCodeOwnerCustomer(customerID, displayName)` (your customer ID, sent as `customer_user_id`;
+  found or made as a referrer of the programme), `ReferralCodeOwnerReferrer(referrerID)`,
+  `ReferralCodeOwnerPartner(partnerID)`, `ReferralCodeOwnerCampaign(name)` (a new campaign owner) and
+  `ReferralCodeOwnerCampaignReferrer(referrerID)` (an existing one). An owner is found by customer ID only, never by
+  email or phone.
+- **Code or Generate:** a typed `Code` is 4-20 letters and digits (kept in upper case). Neither or both is an
+  `InvalidRequestError` (`code_or_generate`); a code in use is a `ConflictError` (`code_taken`, with 3 free codes in
+  the error's raw `suggestions`). `Suggest` gives one free 8-character code.
+- **Update** sends only the fields set; `ClearValidFrom`, `ClearValidUntil`, `ClearMaxUses` and `ClearLabel` send
+  JSON null and remove them. `Code` and `ProgramID` change only before the first use (`code_locked`). Programme codes
+  (`Origin` `"program"`) are listed too but are read-only here (`program_code_read_only`): change them through the
+  referrer.
+- `Disable` and `Enable` are safe to repeat. A disabled code answers like an unknown code; it is never deleted or
+  given to anyone else.
+- Errors (`errors.Is` with the sentinels): `ErrCustomReferralCodesUnavailable` (a `PermissionError`);
+  `ErrCodeTaken`, `ErrOwnerCodeLimit`, `ErrCodeLocked`, `ErrPartnerInOtherProgram` and `ErrProgramCodeReadOnly` (a
+  `ConflictError`); `ErrCodeOrGenerate`, `ErrInvalidOwner`, `ErrInvalidValidity`, `ErrInvalidPlatforms`,
+  `ErrInvalidCountries` and `ErrInvalidUpdate` (an `InvalidRequestError`); `ErrDailyCodeLimit` (a `RateLimitError`).
+- An empty code ID, programme ID, customer ID or `Check` code, or no `Owner` on `Create`, is an
+  `InvalidRequestError` (`invalid_argument`, `Param` the argument) and nothing is sent. Customer IDs and owner
+  display names are never logged.
+
 ## Privacy, people, installs and codes
 
 ```go

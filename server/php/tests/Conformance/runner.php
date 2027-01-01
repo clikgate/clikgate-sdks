@@ -250,6 +250,34 @@ function nn(array $a): array
     return array_filter($a, static fn($v) => null !== $v);
 }
 
+/** Conformance snake_case keys to the PHP camelCase keys of `referralCodes`; keys present stay present (null too). */
+function referralCodeParams(array $p): array
+{
+    $keys = [
+        'program_id' => 'programId', 'owner' => 'owner', 'code' => 'code', 'generate' => 'generate', 'valid_from' => 'validFrom',
+        'valid_until' => 'validUntil', 'max_uses' => 'maxUses', 'platforms' => 'platforms', 'countries' => 'countries', 'label' => 'label',
+        'origin' => 'origin', 'status' => 'status', 'owner_type' => 'ownerType', 'referrer_id' => 'referrerId', 'partner_id' => 'partnerId',
+        'q' => 'q', 'limit' => 'limit', 'starting_after' => 'startingAfter', 'ending_before' => 'endingBefore',
+    ];
+    $out = [];
+    foreach ($keys as $wire => $option) {
+        if (array_key_exists($wire, $p)) {
+            $out[$option] = $p[$wire];
+        }
+    }
+    if (is_array($out['owner'] ?? null)) {
+        $owner = [];
+        foreach (['type' => 'type', 'customer_id' => 'customerId', 'display_name' => 'displayName', 'referrer_id' => 'referrerId', 'partner_id' => 'partnerId', 'name' => 'name'] as $wire => $option) {
+            if (array_key_exists($wire, $out['owner'])) {
+                $owner[$option] = $out['owner'][$wire];
+            }
+        }
+        $out['owner'] = $owner;
+    }
+
+    return $out;
+}
+
 function referralParams(array $p): array
 {
     return nn([
@@ -688,6 +716,25 @@ function runCase(string $base, array $c): array
                 'website_messages.pick_winner' => $client->websiteMessages->pickWinner((string) $a['message_id'], (string) $a['variant'], $ro),
                 'website_messages.results' => $client->websiteMessages->results((string) $a['message_id'], listOptions($a['params'] ?? [])),
                 'website_messages.ab_breakdown' => $client->websiteMessages->abBreakdown((string) $a['message_id'], (string) $a['category'], listOptions($a['params'] ?? [])),
+                'referral_codes.create' => $client->referralCodes->create(referralCodeParams($a['params'] ?? []), $ro),
+                'referral_codes.list' => (static function () use ($client, $a): array {
+                    $items = [];
+                    foreach ($client->referralCodes->list(referralCodeParams($a['params'] ?? [])) as $code) {
+                        $items[] = $code;
+                        if (isset($a['max_items']) && count($items) >= $a['max_items']) {
+                            break;
+                        }
+                    }
+
+                    return ['items' => $items];
+                })(),
+                'referral_codes.list_page' => $client->referralCodes->listPage(referralCodeParams($a['params'] ?? [])),
+                'referral_codes.get' => $client->referralCodes->get((string) $a['code_id']),
+                'referral_codes.update' => $client->referralCodes->update((string) $a['code_id'], referralCodeParams($a['params'] ?? []), $ro),
+                'referral_codes.disable' => $client->referralCodes->disable((string) $a['code_id'], $ro),
+                'referral_codes.enable' => $client->referralCodes->enable((string) $a['code_id'], $ro),
+                'referral_codes.check' => $client->referralCodes->check((string) $a['code'], $ro),
+                'referral_codes.suggest' => $client->referralCodes->suggest($ro),
                 'discount_code_lists.list' => $client->discountCodeLists->list(),
                 'discount_code_lists.get' => $client->discountCodeLists->get((string) $a['list_id']),
                 'discount_code_lists.create' => $client->discountCodeLists->create($a['params'] ?? [], $ro),

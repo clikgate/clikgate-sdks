@@ -6681,6 +6681,169 @@ add('messages', 'Messages the business server sends: fill, variables, opt-outs, 
   hook('other_event', 'Another event type is answered 200 and does nothing', delivery(sendEvent({ object: 'send_request', id: SRQ }, { type: 'send_request.failed' })), { status: 200, body: null }, { warnings: ['messages_other_event'] }),
 ]);
 
+// ---------------------------------------------------------------------------------------------
+// Custom referral codes (SPEC 43)
+const RCODE = 'cod_01JCK8Z9V7Q4M2N6P8R0S2T4RC';
+const RCP = `/v1/referral-codes/${RCODE}`;
+const PARTNER_RC = 'prt_01JCK8Z9V7Q4M2N6P8R0S2T4PT';
+const rcWire = (extra = {}) => ({
+  object: 'referral_code', id: RCODE, code: 'LAGOSFAIR', origin: 'custom', status: 'active', program_id: PROGRAM,
+  owner: { type: 'person', referrer_id: REFERRER, partner_id: null, display_name: 'Ada' },
+  label: 'Lagos trade fair', valid_from: null, valid_until: '2027-02-01T00:00:00Z', max_uses: 500, platforms: ['ios', 'android'], countries: ['NG'],
+  uses: 12, first_used_at: '2026-12-20T10:00:00Z', locked: true, link_id: LINK, url: 'https://ciz.to/abc123', code_url: 'https://inv.example.ng/r/LAGOSFAIR',
+  qr_path: `/v1/links/${LINK}/qr`, created_by: { type: 'user', id: 'usr_1' }, created_at: '2026-12-18T09:00:00Z', updated_at: '2026-12-20T10:00:00Z',
+  stats: { uses: 12, sign_ups: 7, goals: 15, new_paying_customers: 3, confirmed_revenue: [{ currency: 'NGN', amount_minor: 1250000 }] },
+  livemode: false, ...extra,
+});
+const rcNew = (extra = {}) => rcWire({ uses: 0, first_used_at: null, locked: false, stats: null, ...extra });
+
+add('referral_codes', 'Custom referral codes: create, list, fetch, update, disable, enable, check and suggest (SPEC 43)', [
+  {
+    id: 'referral_codes.create.person_customer_id',
+    description: 'create posts the owner with the customer ID as customer_user_id, the typed code and the limits (dates as RFC 3339); 201 gives the code',
+    responses: [ok(rcNew(), 201)],
+    steps: [
+      {
+        call: 'referral_codes.create',
+        args: { params: { program_id: PROGRAM, owner: { type: 'person', customer_id: 'user-42', display_name: 'Ada' }, code: 'lagosfair', valid_until: { $datetime: '2027-02-01T00:00:00Z' }, max_uses: 500, platforms: ['ios', 'android'], countries: ['NG'], label: 'Lagos trade fair' } },
+        expect: { result: { object: 'referral_code', id: RCODE, code: 'LAGOSFAIR', origin: 'custom', status: 'active', owner: { type: 'person', referrer_id: REFERRER, display_name: 'Ada' }, locked: false, stats: null, platforms: ['ios', 'android'] } },
+      },
+    ],
+    expect: {
+      requests: [{
+        method: 'POST', path: '/v1/referral-codes', query: {},
+        json: { program_id: PROGRAM, owner: { type: 'person', customer_user_id: 'user-42', display_name: 'Ada' }, code: 'lagosfair', valid_until: '2027-02-01T00:00:00Z', max_uses: 500, platforms: ['ios', 'android'], countries: ['NG'], label: 'Lagos trade fair' },
+      }],
+      logs_exclude: ['user-42'],
+    },
+  },
+  {
+    id: 'referral_codes.create.generate_partner',
+    description: 'create with generate true and a partner owner sends no code',
+    responses: [ok(rcNew({ code: 'K7M2QX9A', owner: { type: 'partner', referrer_id: REFERRER, partner_id: PARTNER_RC, display_name: 'Tola Styles' }, label: null, valid_until: null, max_uses: null, platforms: [], countries: [] }), 201)],
+    steps: [{ call: 'referral_codes.create', args: { params: { program_id: PROGRAM, owner: { type: 'partner', partner_id: PARTNER_RC }, generate: true } }, expect: { result: { code: 'K7M2QX9A', owner: { type: 'partner', partner_id: PARTNER_RC }, max_uses: null, platforms: [] } } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/referral-codes', json: { program_id: PROGRAM, owner: { type: 'partner', partner_id: PARTNER_RC }, generate: true } }] },
+  },
+  {
+    id: 'referral_codes.create.campaign',
+    description: 'create with a new campaign owner sends its name',
+    responses: [ok(rcNew({ code: 'RADIOLAGOS', owner: { type: 'campaign', referrer_id: 'rfr_campaign', partner_id: null, display_name: 'Radio Lagos' } }), 201)],
+    steps: [{ call: 'referral_codes.create', args: { params: { program_id: PROGRAM, owner: { type: 'campaign', name: 'Radio Lagos' }, code: 'RADIOLAGOS' } }, expect: { result: { owner: { type: 'campaign', referrer_id: 'rfr_campaign', display_name: 'Radio Lagos' } } } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/referral-codes', json: { program_id: PROGRAM, owner: { type: 'campaign', name: 'Radio Lagos' }, code: 'RADIOLAGOS' } }] },
+  },
+  {
+    id: 'referral_codes.create.existing_referrer',
+    description: 'create with an existing referrer (person or campaign owner) sends referrer_id',
+    responses: [ok(rcNew(), 201)],
+    steps: [{ call: 'referral_codes.create', args: { params: { program_id: PROGRAM, owner: { type: 'person', referrer_id: REFERRER }, code: 'LAGOSFAIR', valid_from: '2026-12-24T00:00:00Z' } }, expect: { result: { id: RCODE } } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/referral-codes', json: { program_id: PROGRAM, owner: { type: 'person', referrer_id: REFERRER }, code: 'LAGOSFAIR', valid_from: '2026-12-24T00:00:00Z' } }] },
+  },
+  {
+    id: 'referral_codes.create.code_taken',
+    description: 'A code in use is a ConflictError (code_taken, param code)',
+    client: { max_retries: 0 },
+    responses: [err(409, 'conflict', 'code_taken', 'This code is already in use', 'code', undefined, { suggestions: ['K7M2QX9A', 'P4N8RT2W', 'H6J9VB3C'] })],
+    steps: [{ call: 'referral_codes.create', args: { params: { program_id: PROGRAM, owner: { type: 'campaign', name: 'Radio Lagos' }, code: 'LAGOSFAIR' } }, expect: { error: { class: 'ConflictError', code: 'code_taken', param: 'code', http_status: 409 } } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/referral-codes' }] },
+  },
+  {
+    id: 'referral_codes.create.unavailable',
+    description: 'Custom codes not turned on for the organisation is a PermissionError (custom_referral_codes_unavailable)',
+    client: { max_retries: 0 },
+    responses: [err(403, 'permission', 'custom_referral_codes_unavailable', 'Custom referral codes are not turned on for your organization.')],
+    steps: [{ call: 'referral_codes.create', args: { params: { program_id: PROGRAM, owner: { type: 'partner', partner_id: PARTNER_RC }, generate: true } }, expect: { error: { class: 'PermissionError', code: 'custom_referral_codes_unavailable', http_status: 403 } } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/referral-codes' }] },
+  },
+  {
+    id: 'referral_codes.create.owner_code_limit',
+    description: 'A person with the most custom codes the programme allows is a ConflictError (owner_code_limit)',
+    client: { max_retries: 0 },
+    responses: [err(409, 'conflict', 'owner_code_limit', 'This person already has 5 custom codes in this program.', 'owner')],
+    steps: [{ call: 'referral_codes.create', args: { params: { program_id: PROGRAM, owner: { type: 'person', customer_id: 'user-42' }, generate: true } }, expect: { error: { class: 'ConflictError', code: 'owner_code_limit', param: 'owner', http_status: 409 } } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/referral-codes' }], logs_exclude: ['user-42'] },
+  },
+  {
+    id: 'referral_codes.create.retry_reuses_key',
+    description: 'create uses the shared retry and idempotency rules: a 503 is retried with the same key',
+    responses: [srv(), ok(rcNew(), 201)],
+    steps: [{ call: 'referral_codes.create', args: { params: { program_id: PROGRAM, owner: { type: 'person', referrer_id: REFERRER }, code: 'LAGOSFAIR' } }, expect: { result: { id: RCODE } } }],
+    expect: { sleeps_ms: [250], requests: [{ method: 'POST', path: '/v1/referral-codes' }, { method: 'POST', path: '/v1/referral-codes', idempotency_key_same_as: 0 }] },
+  },
+  noArg('referral_codes.create', { params: { program_id: '', owner: { type: 'person', referrer_id: REFERRER }, generate: true } }, 'program_id'),
+  noArg('referral_codes.create', { params: { program_id: PROGRAM, generate: true } }, 'owner'),
+  noArg('referral_codes.create', { params: { program_id: PROGRAM, owner: { type: 'person', customer_id: '' }, generate: true } }, 'customer_id'),
+  {
+    id: 'referral_codes.list',
+    description: 'list pages with starting_after = next_cursor and keeps the filters on every page',
+    responses: [ok(listOf([rcWire(), rcWire({ id: 'cod_2', code: 'ADA42', origin: 'program', created_by: null })], true, 'cod_2')), ok(listOf([rcWire({ id: 'cod_3', status: 'disabled' })]))],
+    steps: [{ call: 'referral_codes.list', args: { params: { program_id: PROGRAM, status: 'active', owner_type: 'person', q: 'lagos', limit: 2 } }, expect: { result: { items: [{ object: 'referral_code', id: RCODE, stats: { sign_ups: 7, confirmed_revenue: [{ currency: 'NGN', amount_minor: 1250000 }] } }, { id: 'cod_2', origin: 'program', created_by: null }, { id: 'cod_3', status: 'disabled' }] } } }],
+    expect: {
+      requests: [
+        { method: 'GET', path: '/v1/referral-codes', query: { program_id: PROGRAM, status: 'active', owner_type: 'person', q: 'lagos', limit: '2' }, no_body: true },
+        { method: 'GET', path: '/v1/referral-codes', query: { program_id: PROGRAM, status: 'active', owner_type: 'person', q: 'lagos', limit: '2', starting_after: 'cod_2' }, no_body: true },
+      ],
+    },
+  },
+  {
+    id: 'referral_codes.list.lazy',
+    description: 'Pages are fetched lazily: taking 1 code makes 1 request; origin, referrer_id and partner_id are sent',
+    responses: [ok(listOf([rcWire(), rcWire({ id: 'cod_2' })], true, 'cod_2'))],
+    steps: [{ call: 'referral_codes.list', args: { params: { origin: 'custom', referrer_id: REFERRER, partner_id: PARTNER_RC }, max_items: 1 }, expect: { result: { items: [{ id: RCODE }] } } }],
+    expect: { requests: [{ method: 'GET', path: '/v1/referral-codes', query: { origin: 'custom', referrer_id: REFERRER, partner_id: PARTNER_RC } }] },
+  },
+  {
+    id: 'referral_codes.list_page',
+    description: 'list_page returns one page and sends starting_after as given',
+    responses: [ok(listOf([rcWire()], true, RCODE))],
+    steps: [{ call: 'referral_codes.list_page', args: { params: { status: 'disabled', limit: 1, starting_after: 'cod_0' } }, expect: { result: { object: 'list', has_more: true, next_cursor: RCODE, data: [{ id: RCODE, code: 'LAGOSFAIR' }] } } }],
+    expect: { requests: [{ method: 'GET', path: '/v1/referral-codes', query: { status: 'disabled', limit: '1', starting_after: 'cod_0' }, no_body: true }] },
+  },
+  simple('referral_codes.get', 'GET', RCP, ok(rcWire()), { code_id: RCODE }, { object: 'referral_code', id: RCODE, uses: 12, locked: true, url: 'https://ciz.to/abc123', code_url: 'https://inv.example.ng/r/LAGOSFAIR', created_by: { type: 'user', id: 'usr_1' }, stats: { new_paying_customers: 3 } }),
+  noArg('referral_codes.get', { code_id: '' }, 'code_id'),
+  {
+    id: 'referral_codes.get.unknown_fields',
+    description: 'Unknown fields in the answer are kept',
+    responses: [ok(rcWire({ future_field: { a: 1 } }))],
+    steps: [{ call: 'referral_codes.get', args: { code_id: RCODE }, expect: { result: { id: RCODE, future_field: { a: 1 } } } }],
+    expect: { requests: [{ method: 'GET', path: RCP, query: {}, no_body: true }] },
+  },
+  {
+    id: 'referral_codes.update',
+    description: 'update patches only the given fields; a null valid_until and label are sent as null (cleared)',
+    responses: [ok(rcWire({ max_uses: 1000, valid_until: null, label: null }))],
+    steps: [{ call: 'referral_codes.update', args: { code_id: RCODE, params: { max_uses: 1000, valid_until: null, label: null } }, expect: { result: { max_uses: 1000, valid_until: null, label: null } } }],
+    expect: { requests: [{ method: 'PATCH', path: RCP, json: { max_uses: 1000, valid_until: null, label: null } }] },
+  },
+  {
+    id: 'referral_codes.update.owner_and_code',
+    description: 'update sends a new owner (customer ID as customer_user_id), code and platforms',
+    responses: [ok(rcNew({ code: 'LAGOS2027', platforms: ['web'] }))],
+    steps: [{ call: 'referral_codes.update', args: { code_id: RCODE, params: { owner: { type: 'person', customer_id: 'user-77' }, code: 'LAGOS2027', platforms: ['web'], valid_from: { $datetime: '2027-01-01T00:00:00Z' } } }, expect: { result: { code: 'LAGOS2027', platforms: ['web'] } } }],
+    expect: { requests: [{ method: 'PATCH', path: RCP, json: { owner: { type: 'person', customer_user_id: 'user-77' }, code: 'LAGOS2027', platforms: ['web'], valid_from: '2027-01-01T00:00:00Z' } }], logs_exclude: ['user-77'] },
+  },
+  {
+    id: 'referral_codes.update.code_locked',
+    description: 'Changing the code after its first use is a ConflictError (code_locked)',
+    client: { max_retries: 0 },
+    responses: [err(409, 'conflict', 'code_locked', "This code was already used, so its text and program can't change. Create a new code instead.", 'code')],
+    steps: [{ call: 'referral_codes.update', args: { code_id: RCODE, params: { code: 'LAGOS2027' } }, expect: { error: { class: 'ConflictError', code: 'code_locked', param: 'code', http_status: 409 } } }],
+    expect: { requests: [{ method: 'PATCH', path: RCP, json: { code: 'LAGOS2027' } }] },
+  },
+  noArg('referral_codes.update', { code_id: '', params: { label: 'x' } }, 'code_id'),
+  { ...simple('referral_codes.disable', 'POST', `${RCP}/disable`, ok(rcWire({ status: 'disabled' })), { code_id: RCODE }, { id: RCODE, status: 'disabled' }, { no_body: true }) },
+  { ...simple('referral_codes.enable', 'POST', `${RCP}/enable`, ok(rcWire({ status: 'active' })), { code_id: RCODE }, { id: RCODE, status: 'active' }, { no_body: true }) },
+  noArg('referral_codes.disable', { code_id: '' }, 'code_id'),
+  {
+    id: 'referral_codes.check',
+    description: 'check posts the code and gives the answer with suggestions',
+    responses: [ok({ object: 'referral_code_check', code: 'LAGOSFAIR', available: false, reason: 'taken', message: 'This code is already in use', suggestions: ['K7M2QX9A', 'P4N8RT2W', 'H6J9VB3C'], livemode: false })],
+    steps: [{ call: 'referral_codes.check', args: { code: 'lagosfair' }, expect: { result: { object: 'referral_code_check', code: 'LAGOSFAIR', available: false, reason: 'taken', suggestions: ['K7M2QX9A', 'P4N8RT2W', 'H6J9VB3C'] } } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/referral-codes/check', query: {}, json: { code: 'lagosfair' } }] },
+  },
+  noArg('referral_codes.check', { code: '' }, 'code'),
+  { ...simple('referral_codes.suggest', 'POST', '/v1/referral-codes/generate', ok({ object: 'referral_code_suggestion', code: 'K7M2QX9A', livemode: false }), {}, { object: 'referral_code_suggestion', code: 'K7M2QX9A' }, { no_body: true }) },
+]);
+
 const problems = [];
 const keysOk = (obj, def, where) => {
   for (const k of Object.keys(obj ?? {})) if (!(k in schema[def].properties)) problems.push(`${where}: unknown key ${k}`);

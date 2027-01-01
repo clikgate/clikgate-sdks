@@ -3,7 +3,8 @@ import type { ListPage } from './types.js';
 
 /**
  * Typed models of the referrals, privacy, people, installs, codes, customers, segments, flows, website messages,
- * discount code lists, customer imports, installations and carts resources (SPEC sections 28-32, 34-38).
+ * discount code lists, customer imports, installations, carts and referral codes resources (SPEC sections 28-32,
+ * 34-38, 43).
  * Keys are as the API sends them (snake_case); unknown keys are kept. `amount` (on reward sides) and `created`
  * (on `getOrCreateReferrer`) are added by the SDK.
  */
@@ -1665,6 +1666,113 @@ export interface CartEventsResult {
    * A string: new values may be added.
    */
   not_stored: 'cart_signals_off' | 'no_person' | 'unknown_person' | 'consent_denied' | (string & {}) | null;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** Who a custom referral code belongs to, as the API sends it. */
+export interface ReferralCodeOwnerInfo {
+  /** `person`, `partner` or `campaign` (a plain string: new values can appear). */
+  type: 'person' | 'partner' | 'campaign' | (string & {});
+  /** The referrer behind a person or campaign owner (`rfr_…`). */
+  referrer_id: string | null;
+  /** The partner (`prt_…`). */
+  partner_id: string | null;
+  display_name: string | null;
+  [key: string]: unknown;
+}
+
+/** Who made a custom referral code. */
+export interface ReferralCodeCreator {
+  /** e.g. `user` or `api_key`. */
+  type: string;
+  id: string;
+  [key: string]: unknown;
+}
+
+/** Confirmed revenue in one currency, in minor units as on the wire. */
+export interface ReferralCodeRevenue {
+  currency: string;
+  amount_minor: number;
+  [key: string]: unknown;
+}
+
+/** What a referral code brought in (confirmed payments only). */
+export interface ReferralCodeStats {
+  uses: number;
+  sign_ups: number;
+  goals: number;
+  new_paying_customers: number;
+  confirmed_revenue: ReferralCodeRevenue[];
+  [key: string]: unknown;
+}
+
+/**
+ * A referral code: a custom code made by hand (`origin: "custom"`), or one of the programme's own codes for its
+ * referrers (`origin: "program"`, read-only here).
+ */
+export interface ReferralCode {
+  object: 'referral_code';
+  /** `cod_…` */
+  id: string;
+  /** The code, in upper case. */
+  code: string;
+  origin: 'custom' | 'program' | (string & {});
+  status: 'active' | 'disabled' | (string & {});
+  program_id: string | null;
+  owner: ReferralCodeOwnerInfo;
+  label: string | null;
+  valid_from: string | null;
+  valid_until: string | null;
+  max_uses: number | null;
+  /** `ios`, `android`, `web`; empty: every platform. */
+  platforms: string[];
+  /** ISO 3166-1 alpha-2 codes; empty: every country. */
+  countries: string[];
+  uses: number;
+  first_used_at: string | null;
+  /** True after the first use: `code` and `program_id` can't change any more. */
+  locked: boolean;
+  link_id: string | null;
+  /** The code's short link. */
+  url: string | null;
+  /** The programme's code URL for this code, or `null`. */
+  code_url: string | null;
+  /** The path of the link's QR code. */
+  qr_path: string | null;
+  /** `null` for programme codes. */
+  created_by: ReferralCodeCreator | null;
+  created_at: string;
+  updated_at: string;
+  /** `null` when not sent. */
+  stats: ReferralCodeStats | null;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** One page of referral codes. */
+export interface ReferralCodePage extends ListPage<ReferralCode> {
+  [key: string]: unknown;
+}
+
+/** The answer of `referralCodes.check`: whether a code is free, without making anything. */
+export interface ReferralCodeCheck {
+  object: 'referral_code_check';
+  code: string;
+  available: boolean;
+  /** `taken`, `invalid` or `null` when available. */
+  reason: 'taken' | 'invalid' | (string & {}) | null;
+  message: string | null;
+  /** 3 free codes when not available. */
+  suggestions: string[];
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** One free 8-character code (`referralCodes.suggest`). */
+export interface ReferralCodeSuggestion {
+  object: 'referral_code_suggestion';
+  code: string;
   livemode: boolean;
   [key: string]: unknown;
 }

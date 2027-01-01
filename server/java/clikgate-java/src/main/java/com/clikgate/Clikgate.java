@@ -65,6 +65,7 @@ public final class Clikgate implements AutoCloseable {
   private final Clicks clicks;
   private final KnownCustomers knownCustomers;
   private final Referrals referrals;
+  private final ReferralCodes referralCodes;
   private final Privacy privacy;
   private final People people;
   private final Customers customers;
@@ -186,6 +187,7 @@ public final class Clikgate implements AutoCloseable {
     this.clicks = new Clicks(core);
     this.knownCustomers = new KnownCustomers(core);
     this.referrals = new Referrals(core);
+    this.referralCodes = new ReferralCodes(core);
     this.privacy = new Privacy(core);
     this.people = new People(core);
     this.customers = new Customers(core);
@@ -280,6 +282,14 @@ public final class Clikgate implements AutoCloseable {
    */
   public Referrals referrals() {
     return referrals;
+  }
+
+  /**
+   * Custom referral codes: {@code create}, {@code list}, {@code listPage}, {@code get}, {@code update},
+   * {@code disable}, {@code enable}, {@code check} and {@code suggest}.
+   */
+  public ReferralCodes referralCodes() {
+    return referralCodes;
   }
 
   /** Privacy requests: {@code createRequest} and {@code getRequest}. */

@@ -171,6 +171,39 @@ var (
 	ErrInvalidServiceAccount error = codeSentinel("invalid_service_account")
 )
 
+// Codes the API answers for custom referral codes (client.ReferralCodes). Each matches any *Error with that code:
+// errors.Is(err, ErrCodeTaken). The class (Kind) still says how to handle it.
+var (
+	// ErrCustomReferralCodesUnavailable: custom referral codes aren't turned on for your organisation (a
+	// PermissionError).
+	ErrCustomReferralCodesUnavailable error = codeSentinel("custom_referral_codes_unavailable")
+	// ErrCodeTaken: the code is already used in your organisation (a ConflictError). For a referral code, 3 free
+	// codes are in the error's raw suggestions.
+	ErrCodeTaken error = codeSentinel("code_taken")
+	// ErrCodeOrGenerate: neither or both of Code and Generate (an InvalidRequestError).
+	ErrCodeOrGenerate error = codeSentinel("code_or_generate")
+	// ErrInvalidOwner: an owner the API can't use, such as one not in the new programme.
+	ErrInvalidOwner error = codeSentinel("invalid_owner")
+	// ErrInvalidValidity: ValidFrom isn't before ValidUntil.
+	ErrInvalidValidity error = codeSentinel("invalid_validity")
+	// ErrInvalidPlatforms: a platform other than ios, android or web.
+	ErrInvalidPlatforms error = codeSentinel("invalid_platforms")
+	// ErrInvalidCountries: a country that isn't an ISO 3166-1 alpha-2 code.
+	ErrInvalidCountries error = codeSentinel("invalid_countries")
+	// ErrInvalidUpdate: an update the API refuses, such as a null code, programme, owner, platforms or countries.
+	ErrInvalidUpdate error = codeSentinel("invalid_update")
+	// ErrOwnerCodeLimit: the person already owns the most custom codes the programme allows (a ConflictError).
+	ErrOwnerCodeLimit error = codeSentinel("owner_code_limit")
+	// ErrCodeLocked: Code or ProgramID changed after the code's first use.
+	ErrCodeLocked error = codeSentinel("code_locked")
+	// ErrPartnerInOtherProgram: the partner belongs to another programme.
+	ErrPartnerInOtherProgram error = codeSentinel("partner_in_other_program")
+	// ErrProgramCodeReadOnly: a programme code changed here (change it through the referrer).
+	ErrProgramCodeReadOnly error = codeSentinel("program_code_read_only")
+	// ErrDailyCodeLimit: your organisation made the most new custom codes for one day (a RateLimitError).
+	ErrDailyCodeLimit error = codeSentinel("daily_code_limit")
+)
+
 // Codes of client.Messages. Each matches any *Error with that code.
 var (
 	// ErrNoSender: Connect before any OnSend (a ConfigurationError).

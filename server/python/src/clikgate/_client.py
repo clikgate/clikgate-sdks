@@ -49,6 +49,7 @@ from ._messages import AsyncMessages, Messages, MessagesOptions
 from ._money import MoneyInput
 from ._payments import AsyncPayments, Payments
 from ._push import AsyncPush, Push
+from ._referral_codes import AsyncReferralCodes, ReferralCodes
 from ._referrals import AsyncReferrals, Referrals
 from ._resources import AsyncClicks, AsyncConversions, AsyncLinks, Clicks, Conversions, Links
 from ._types import ServerSdkConfig, WebhookEvent
@@ -529,6 +530,9 @@ class Clikgate:
         self.known_customers = KnownCustomers(self._core)
         #: Referrals: referrers (``get_or_create_referrer``, ``find_referrer``), referrals, overrides, steps and imports.
         self.referrals = Referrals(self._core)
+        #: Custom referral codes: ``create``, ``list``, ``list_page``, ``get``, ``update``, ``disable``, ``enable``,
+        #: ``check``, ``suggest``.
+        self.referral_codes = ReferralCodes(self._core)
         #: Privacy requests: ``create_request``, ``get_request``.
         self.privacy = Privacy(self._core)
         #: People: ``get``, ``search``, ``set_label``.
@@ -904,6 +908,8 @@ class AsyncClikgate:
         self.known_customers = AsyncKnownCustomers(self._core)
         #: Referrals (async). See :class:`Clikgate`.
         self.referrals = AsyncReferrals(self._core)
+        #: Custom referral codes (async). See :class:`Clikgate`.
+        self.referral_codes = AsyncReferralCodes(self._core)
         self.privacy = AsyncPrivacy(self._core)
         self.people = AsyncPeople(self._core)
         self.installs = AsyncInstalls(self._core)

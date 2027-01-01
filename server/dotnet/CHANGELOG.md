@@ -7,6 +7,13 @@ All notable changes to these packages, which are released together. The format f
 
 ## [2.8.0] - 2027-01-01
 
+### Custom referral codes
+
+- **Added:** `client.ReferralCodes`: `CreateAsync(CreateReferralCodeParams)`, `ListAsync(ListReferralCodesParams)` (every page, an `IAsyncEnumerable`) and `ListPageAsync`, `GetAsync`, `UpdateAsync(id, UpdateReferralCodeParams)`, `DisableAsync`, `EnableAsync`, `CheckAsync(code)` and `SuggestAsync()`. Codes you make by hand inside a referral programme, for a person, a partner or a campaign, each with its own short link and QR code, dates, a use limit, platforms and countries. On `IClikgateClient`.
+- **Added:** `ReferralCodeOwner.Customer(customerId, displayName)` (sent as `customer_user_id`), `.Referrer(id)`, `.Partner(id)`, `.Campaign(name)` and `.CampaignReferrer(id)`. Customer IDs and owner names are never logged.
+- **Added:** `UpdateReferralCodeParams` sends only the properties you set; `ValidFrom`, `ValidUntil`, `MaxUses` or `Label` set to null clears it. `ValidFrom` and `ValidUntil` take a `DateTimeOffset`, a `DateTime` or an RFC 3339 string.
+- **Added:** records `ReferralCode`, `ReferralCodeOwnerInfo`, `ReferralCodeCreator`, `ReferralCodeStats`, `ReferralCodeRevenue`, `ReferralCodePage`, `ReferralCodeCheck` and `ReferralCodeSuggestion`. Revenue stays in minor units.
+
 ### Rich push from your own server
 
 - **Added:** `message.Push.Rich` (`RichPush`): the rich push design of a push your server sends, with the values your server filled for it; null for a plain push. `RichPush.Data(message)` gives the add-on's data fields, the APNs keys and the collapse ID (a `RichPushData`) for your send function. A plain push is unchanged.

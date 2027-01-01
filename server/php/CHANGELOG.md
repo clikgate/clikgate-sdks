@@ -7,6 +7,12 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## [2.8.0] - 2027-01-01
 
+### Custom referral codes
+
+- **Added:** `$clikgate->referralCodes`: `create()`, `list()` (a generator over every page), `listPage()`, `get()`, `update()`, `disable()`, `enable()`, `check()` and `suggest()`. The owner is a person by your customer ID (sent as `customer_user_id`), an existing referrer, a partner or a campaign; `update()` sends only the keys given, and `null` for `validFrom`, `validUntil`, `maxUses` or `label` clears it. Customer IDs and owner display names are never logged.
+- **Added:** typed models in `Clikgate\Model`: `ReferralCode`, `ReferralCodeOwnerInfo`, `ReferralCodeCreator`, `ReferralCodeStats`, `ReferralCodeRevenue`, `ReferralCodePage`, `ReferralCodeCheck` and `ReferralCodeSuggestion`.
+- **Changed:** an empty code ID, programme ID, owner, owner `customerId` or code to check is refused before anything is sent (`InvalidRequestException`, `invalid_argument`).
+
 ### Rich push from your own server
 
 - **Added:** `$message->push->rich` (`Clikgate\Messages\RichPush`): the rich push design of a push your server sends, with the values your server filled for it; null for a plain push. `RichPush::data($message)` gives the add-on's data fields, the APNs keys and the collapse ID (a `RichPushData`) for a send function of your own.

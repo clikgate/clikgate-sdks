@@ -1,5 +1,5 @@
 """Typed models of the referrals, privacy, people, installs, codes, customers, segments, flows, website messages,
-discount code lists, customer imports, installations, carts and push resources (SPEC 28-32, 34-39).
+discount code lists, customer imports, installations, carts, push and referral codes resources (SPEC 28-32, 34-39, 43).
 
 They are ``TypedDict``\\ s over the wire JSON (``snake_case`` keys): results are plain ``dict``\\ s, typed for editors and
 mypy. Unknown keys are kept. ``amount`` (on reward sides) and ``created`` (on ``get_or_create_referrer``) are added by
@@ -136,6 +136,15 @@ __all__ = [
     "PushSendingSettings",
     "PushSendingStatus",
     "PushTestResult",
+    "ReferralCode",
+    "ReferralCodeCheck",
+    "ReferralCodeCreator",
+    "ReferralCodeOwner",
+    "ReferralCodeOwnerInfo",
+    "ReferralCodePage",
+    "ReferralCodeRevenue",
+    "ReferralCodeStats",
+    "ReferralCodeSuggestion",
 ]
 
 #: A person: one customer across clicks, installs and your customer ID (``people.get``).
@@ -1906,3 +1915,123 @@ class FlowPushResults(TypedDict, total=False):
     object: Literal["list"]
     flow_id: str
     data: List[FlowPushStepResult]
+
+
+class ReferralCodeOwner(TypedDict, total=False):
+    """The owner of a custom referral code, as ``referral_codes.create`` and ``update`` take it: one of
+    ``{"type": "person", "customer_id", "display_name"?}`` (your customer ID, sent as ``customer_user_id``),
+    ``{"type": "person", "referrer_id"}``, ``{"type": "partner", "partner_id"}``, ``{"type": "campaign", "name"}`` or
+    ``{"type": "campaign", "referrer_id"}``. Never an email address or a phone number."""
+
+    #: ``person``, ``partner`` or ``campaign``.
+    type: str
+    customer_id: str
+    display_name: str
+    referrer_id: str
+    partner_id: str
+    name: str
+
+
+class ReferralCodeOwnerInfo(TypedDict, total=False):
+    """Who a referral code belongs to."""
+
+    #: ``person``, ``partner`` or ``campaign``.
+    type: str
+    referrer_id: Optional[str]
+    partner_id: Optional[str]
+    display_name: Optional[str]
+
+
+class ReferralCodeCreator(TypedDict, total=False):
+    """Who made a custom referral code."""
+
+    type: str
+    id: str
+
+
+class ReferralCodeRevenue(TypedDict, total=False):
+    """Confirmed revenue in one currency, in the currency's minor units as the API sends it."""
+
+    currency: str
+    amount_minor: int
+
+
+class ReferralCodeStats(TypedDict, total=False):
+    """A referral code's results (confirmed payments only for revenue)."""
+
+    uses: int
+    sign_ups: int
+    goals: int
+    new_paying_customers: int
+    confirmed_revenue: List[ReferralCodeRevenue]
+
+
+class ReferralCode(TypedDict, total=False):
+    """A referral code: a custom one, or one the programme made for a referrer (``origin``)."""
+
+    object: Literal["referral_code"]
+    #: ``cod_…``
+    id: str
+    code: str
+    #: ``custom`` or ``program`` (read-only here: change it through the referrer).
+    origin: str
+    #: ``active`` or ``disabled``.
+    status: str
+    program_id: str
+    owner: ReferralCodeOwnerInfo
+    label: Optional[str]
+    valid_from: Optional[str]
+    valid_until: Optional[str]
+    max_uses: Optional[int]
+    #: ``ios``, ``android``, ``web``; empty: every platform.
+    platforms: List[str]
+    #: ISO 3166-1 alpha-2 codes; empty: every country.
+    countries: List[str]
+    uses: int
+    first_used_at: Optional[str]
+    #: True after the first use: ``code`` and ``program_id`` can't change any more.
+    locked: bool
+    link_id: Optional[str]
+    #: The short link.
+    url: Optional[str]
+    #: The programme's code URL for this code, or ``None``.
+    code_url: Optional[str]
+    qr_path: Optional[str]
+    #: ``None`` for programme codes.
+    created_by: Optional[ReferralCodeCreator]
+    created_at: str
+    updated_at: str
+    #: ``None`` when not sent.
+    stats: Optional[ReferralCodeStats]
+    livemode: bool
+
+
+class ReferralCodePage(TypedDict, total=False):
+    """One page of referral codes."""
+
+    object: Literal["list"]
+    data: List[ReferralCode]
+    has_more: bool
+    next_cursor: Optional[str]
+
+
+class ReferralCodeCheck(TypedDict, total=False):
+    """Whether a code is free (``referral_codes.check``)."""
+
+    object: Literal["referral_code_check"]
+    code: str
+    available: bool
+    #: ``taken``, ``invalid`` or ``None``.
+    reason: Optional[str]
+    message: Optional[str]
+    #: Three free codes when this one isn't available.
+    suggestions: List[str]
+    livemode: bool
+
+
+class ReferralCodeSuggestion(TypedDict, total=False):
+    """One free 8-character code (``referral_codes.suggest``)."""
+
+    object: Literal["referral_code_suggestion"]
+    code: str
+    livemode: bool

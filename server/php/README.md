@@ -337,6 +337,43 @@ $redemption = $clikgate->codes->redeem(['externalId' => 'POS-991', 'code' => 'AD
 - **One new user, one programme.** A new user is credited in the first programme whose link or code they used. A later attempt in another programme is a referral with status `already_referred`, plus `winningReferralId` and `winningProgramId`; it earns nothing. An existing webhook endpoint receives `referral.already_referred` only once you add it to the endpoint's subscribed events (Developers › Webhooks in the dashboard); endpoints subscribed to every event get it automatically.
 - `findReferrer()` returns `null` only for a 404; every other error throws. The installs lookups currently need `appId`.
 
+## Custom referral codes
+
+Codes you make by hand in a referral programme: for one of your customers (by your own customer ID), for a partner (a
+creator or an agent) or for a campaign with no person (radio, events, posters). Each has its own short link and QR code,
+optional dates, a use limit, platforms and countries. They need custom referral codes turned on for your organisation
+(else `PermissionException` `custom_referral_codes_unavailable`).
+
+```php
+$check = $clikgate->referralCodes->check('LAGOSFAIR');            // ->available, ->reason, ->suggestions
+$code = $clikgate->referralCodes->create([
+    'programId' => 'rpg_01J…',
+    'owner' => ['type' => 'person', 'customerId' => (string) $user->id],
+    'code' => 'LAGOSFAIR',                                         // or 'generate' => true
+    'validUntil' => new DateTimeImmutable('2027-02-01'),
+    'maxUses' => 500,
+    'platforms' => ['ios', 'android'],
+    'countries' => ['NG'],
+]);
+echo $code->code, ' ', $code->url, ' ', $code->qrPath;
+
+$radio = $clikgate->referralCodes->create(['programId' => 'rpg_01J…', 'owner' => ['type' => 'campaign', 'name' => 'Radio Lagos'], 'generate' => true]);
+foreach ($clikgate->referralCodes->list(['programId' => 'rpg_01J…', 'origin' => 'custom']) as $c) {
+    echo $c->code, ' ', $c->stats?->signUps, "\n";
+}
+$clikgate->referralCodes->update($code->id, ['maxUses' => 1000, 'validUntil' => null]);   // null clears
+$clikgate->referralCodes->disable($code->id);                                              // enable() turns it back on
+echo $clikgate->referralCodes->suggest()->code;                                            // one free 8-character code
+```
+
+- **Owners:** `['type' => 'person', 'customerId' => …, 'displayName' => …]` (found or made as a referrer of the programme; sent as `customer_user_id`), `['type' => 'person', 'referrerId' => 'rfr_…']`, `['type' => 'partner', 'partnerId' => 'prt_…']`, `['type' => 'campaign', 'name' => …]` (a new campaign owner) or `['type' => 'campaign', 'referrerId' => 'rfr_…']`. Customer IDs only: an owner is never found by email or phone.
+- **Codes:** a typed `code` is 4-20 letters and digits (kept in upper case), or `generate => true`. A code in use throws `ConflictException` `code_taken` (three free codes in `suggestions` of the raw error); another format is `InvalidRequestException` `invalid_code`.
+- **Limits:** `validFrom` / `validUntil` take a `DateTimeInterface` or an RFC 3339 string; `maxUses` is 1 to 10,000,000; empty `platforms` (`ios`, `android`, `web`) or `countries` (ISO 3166-1 alpha-2) mean every one; `label` is up to 80 characters.
+- **`update()`** sends only the keys given; `null` for `validFrom`, `validUntil`, `maxUses` or `label` clears it. `code` and `programId` change only before the first use (`ConflictException` `code_locked`); the programme's own codes (`origin` `program`) are read-only here (`program_code_read_only`): change them through the referrer.
+- **`list()` / `listPage()`** filter by `programId`, `origin` (`custom`, `program`), `status` (`active`, `disabled`), `ownerType`, `referrerId`, `partnerId` and `q`; `listPage()` also takes `limit`, `startingAfter` and `endingBefore` and returns a `ReferralCodePage`.
+- **Models:** `ReferralCode` (with `owner` a `ReferralCodeOwnerInfo`, `createdBy` a `ReferralCodeCreator`, `stats` a `ReferralCodeStats` with `confirmedRevenue` as `ReferralCodeRevenue` in minor units), `ReferralCodePage`, `ReferralCodeCheck` and `ReferralCodeSuggestion`.
+- An empty code ID, programme ID, owner, owner `customerId` or `check()` code is refused before anything is sent (`invalid_argument`). Customer IDs and owner display names are never logged.
+
 ## Uninstalls reported by your server
 
 Your server already sends pushes with its own Apple push key and Firebase service account. When Apple or Firebase
