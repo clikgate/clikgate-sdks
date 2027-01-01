@@ -564,6 +564,52 @@ await clikgate.ReferralCodes.DisableAsync(code.Id!);                  // EnableA
   `invalid_update` or `invalid_owner`. Local checks (`invalid_argument`, nothing sent): an empty code ID, an empty
   `ProgramId` or no `Owner` on create, an empty customer ID, an empty code for `CheckAsync`.
 
+## Creator programme decisions and rewards
+
+Let your server take part in your creator programme: approve, reject or hold an earning when the programme's decision
+mode is "Business decides", confirm an in-app reward you gave (or say you couldn't), link a creator to a user of your
+app, and add an adjustment note to a creator's next statement. Clikgate records; you give: nothing here moves money,
+issues credit or holds value.
+
+```csharp
+var ev = Webhooks.Verify(body, signature, secret);
+if (ev.Type == EventType.PARTNER_REWARD_DELIVERY_REQUESTED && ev.AsCreatorReward() is { } reward)
+{
+    var user = reward.ExternalUserId ?? await FindUserByCreatorEmailAsync(reward.Partner?.Email);
+    if (user is null)
+    {
+        await clikgate.CreatorProgramme.MarkDeliveryFailedAsync(reward.ProgramId!, reward.EarningId!, new MarkDeliveryFailedParams { Reason = DeliveryFailReason.USER_NOT_FOUND });
+    }
+    else
+    {
+        var grant = await GrantOnceAsync(reward.IdempotencyKey!, user, reward.RewardKey, reward.Quantity);
+        await clikgate.CreatorProgramme.MarkDeliveredAsync(reward.ProgramId!, reward.EarningId!, new MarkDeliveredParams { Reference = grant.Id });
+    }
+}
+if (ev.Type == EventType.PARTNER_EARNING_DECISION_NEEDED && ev.AsCreatorCommission() is { } commission)
+{
+    if (await KycPassedAsync(commission.CustomerId))
+        await clikgate.CreatorProgramme.ApproveAsync(commission.ProgramId!, commission.Id!);
+    else
+        await clikgate.CreatorProgramme.HoldAsync(commission.ProgramId!, commission.Id!, new HoldEarningParams { Days = 30, ReasonCode = RejectReason.OTHER, Note = "Waiting for KYC" });
+}
+
+await foreach (var earning in clikgate.CreatorProgramme.ListEarningsAsync("ppg_01J…", new ListCreatorEarningsParams { Status = "awaiting_decision" }))
+    Console.WriteLine(earning.Id);
+await clikgate.CreatorProgramme.LinkUserAsync("ppg_01J…", "prt_01J…", new LinkCreatorUserParams { ExternalUserId = user.Id });
+await clikgate.CreatorProgramme.AddStatementAdjustmentAsync("ppg_01J…", "prt_01J…", new AddStatementAdjustmentParams { Month = "2026-12", Text = "Bonus counted twice; corrected here.", AmountMinor = -500000 });
+```
+
+- **Methods:** `ListEarningsAsync` / `ListEarningsPageAsync` (`Status`, including the work lists `awaiting_decision`, `waiting_for_link`, `delivery_failed` and `delivery_overdue`; `PartnerId`, `RewardType`), `ListCreatorsAsync` / `ListCreatorsPageAsync` (`Status`, `Search`, `GroupId`), `GetCreatorAsync`, `AddCreatorAsync` (with `ExternalUserId`), `ApproveAsync`, `RejectAsync`, `HoldAsync`, `ReverseAsync`, `MarkDeliveredAsync`, `MarkDeliveryFailedAsync`, `RetryDeliveryAsync`, `MarkGivenAsync`, `LinkUserAsync`, `UnlinkUserAsync`, `AddStatementAdjustmentAsync` and `CreateTestRewardAsync`.
+- **Who may call.** Reads need API scope `partners`; decisions, delivery, links and adjustments need `partners` and `partners:decide`. Every call except listing earnings and creators, fetching and adding a creator needs creator rewards automation turned on for your organisation (else `PermissionException` `creator_rewards_automation_unavailable`). Writes take live keys only (`live_mode_required`), except on the test reward that `CreateTestRewardAsync` makes.
+- **Clikgate's own checks come first.** An earning Clikgate flagged, or one already removed, reversed, paid or given, can't be approved or rejected (`ConflictException` `invalid_status`). After it is paid or given, reversing is refused (`settled_use_adjustment`): add a statement adjustment note instead. A hold adds 1 to 90 days, at most 90 extra days in all (`hold_limit_reached`).
+- **Reason codes:** `duplicate_customer`, `refunded`, `account_closed`, `terms_broken`, `not_eligible`, `other`; delivery failures: `user_not_found`, `account_closed`, `not_eligible`, `other`. Notes are up to 300 characters and creators never see them.
+- **Delivery:** `partner_reward.delivery_requested` carries an `idempotency_key` that stays the same on every retry: store it and give the reward once. Confirming delivery is idempotent; a retry sends the same request again.
+- **Linking** uses your own user ID (1 to 128 characters), never an email or phone number. Without a link, the reward event carries the creator's ID, code, name and email so your server can match the creator itself.
+- **Adjustment notes** (`month` `YYYY-MM`, text up to 300 characters, an optional signed amount in minor units) are shown on the statement only: nothing is collected or paid.
+- External user IDs, customer IDs, emails, notes and adjustment texts are never logged.
+- **Webhooks:** `AsCreatorReward()` (`partner_reward.*`), `AsCreatorCommission()` (`partner_earning.*`), `AsCreator()` (`partner.*`) and `AsCreatorMilestone()` (`partner_milestone.*`) give `CreatorReward`, `CreatorCommission`, `Creator` and `CreatorMilestone`.
+
 ## Uninstalls reported by your server
 
 Your server already sends pushes with its own Apple push key and Firebase service account. When Apple or Firebase

@@ -318,7 +318,7 @@ public class FlowsTests
         Assert.Equal("no_contact", unsent.Code);
         Assert.Null(unsent.CustomerId);
         Assert.Null(Event(EventType.SEND_REQUEST_CREATED, "{\"object\":\"send_request\"}").AsSendRequestFailure());
-        Assert.Equal(112, EventType.All.Count);
+        Assert.Equal(121, EventType.All.Count);
     }
 
     [Fact]

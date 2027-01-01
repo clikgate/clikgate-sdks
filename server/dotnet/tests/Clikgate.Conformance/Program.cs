@@ -496,6 +496,10 @@ internal static class Program
         "uninstall_check_request" => ev.AsUninstallCheckRequest(),
         "push_credential" => ev.AsPushCredential(),
         "send_request_failure" => ev.AsSendRequestFailure(),
+        "creator_reward" => ev.AsCreatorReward(),
+        "creator_commission" => ev.AsCreatorCommission(),
+        "creator" => ev.AsCreator(),
+        "creator_milestone" => ev.AsCreatorMilestone(),
         _ => throw new InvalidOperationException("runner: unknown accessor " + accessor),
     };
 
@@ -1012,6 +1016,10 @@ internal static class Program
         if (call.StartsWith("messages.", StringComparison.Ordinal))
         {
             return await MessagesSteps.StepAsync(client, call, a, ro).ConfigureAwait(false);
+        }
+        if (call.StartsWith("creator_programme.", StringComparison.Ordinal))
+        {
+            return await CreatorProgrammeSteps.StepAsync(client, call, a, p, ro).ConfigureAwait(false);
         }
         TimeSpan T() => TimeSpan.FromMilliseconds(a.TryGetValue("timeout_ms", out var t) && t is long l ? l : 10_000);
         switch (call)

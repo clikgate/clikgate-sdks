@@ -407,7 +407,7 @@ public sealed class ServerSdkConfig(JsonObject? raw) : WireObject(raw)
 
 /// <summary>
 /// A webhook event. Read <c>data.object</c> typed with <see cref="AsReferral"/>, <see cref="AsReferrer"/>,
-/// <see cref="AsGoalEvent"/>, <see cref="AsInstall"/>, <see cref="AsPayment"/>, <see cref="AsConversion"/>, <see cref="AsDeviceChange"/>, <see cref="AsAlreadyReferred"/>, <see cref="AsCustomerStatusChange"/>, <see cref="AsSegmentMembership"/>, <see cref="AsFlowEntry"/>, <see cref="AsFlowConversion"/>, <see cref="AsFlowStepFailure"/>, <see cref="AsFlowAction"/>, <see cref="AsUninstallCheckRequest"/>, <see cref="AsPushCredential"/> or <see cref="AsSendRequestFailure"/>: each returns
+/// <see cref="AsGoalEvent"/>, <see cref="AsInstall"/>, <see cref="AsPayment"/>, <see cref="AsConversion"/>, <see cref="AsDeviceChange"/>, <see cref="AsAlreadyReferred"/>, <see cref="AsCustomerStatusChange"/>, <see cref="AsSegmentMembership"/>, <see cref="AsFlowEntry"/>, <see cref="AsFlowConversion"/>, <see cref="AsFlowStepFailure"/>, <see cref="AsFlowAction"/>, <see cref="AsUninstallCheckRequest"/>, <see cref="AsPushCredential"/>, <see cref="AsSendRequestFailure"/>, <see cref="AsCreatorReward"/>, <see cref="AsCreatorCommission"/>, <see cref="AsCreator"/> or <see cref="AsCreatorMilestone"/>: each returns
 /// null when the event's type belongs to another family (or <c>data.object</c> isn't an object), like the <c>as</c> operator.
 /// </summary>
 /// <example><code>
@@ -499,6 +499,22 @@ public sealed class WebhookEvent(JsonObject? raw) : WireObject(raw)
     /// type (<c>send_request.created</c> goes to the messages' <c>HandleEventAsync</c>).
     /// </summary>
     public SendRequestFailure? AsSendRequestFailure() => Type == EventType.SEND_REQUEST_FAILED ? Typed("send_request.", o => new SendRequestFailure(o)) : null;
+
+    /// <summary>
+    /// The reward of a <c>partner_reward.*</c> event (<c>delivery_requested</c>, <c>delivery_failed</c>,
+    /// <c>delivery_overdue</c>, <c>approved</c>, <c>applied</c> (= delivered), <c>removed</c>, <c>reversed</c>). Store
+    /// <see cref="CreatorReward.IdempotencyKey"/> and give the reward once. Null for any other event type.
+    /// </summary>
+    public CreatorReward? AsCreatorReward() => Typed("partner_reward.", o => new CreatorReward(o));
+
+    /// <summary>The earning of a <c>partner_earning.*</c> event (<c>decision_needed</c>, <c>hold_extended</c>, <c>rejected</c>, …). Null for any other event type.</summary>
+    public CreatorCommission? AsCreatorCommission() => Typed("partner_earning.", o => new CreatorCommission(o));
+
+    /// <summary>The creator of a <c>partner.*</c> event (<c>user_linked</c>, <c>user_unlinked</c>, …), with the fields the event carries. Never matches <c>partner_reward.*</c> or <c>partner_earning.*</c>. Null for any other event type.</summary>
+    public Creator? AsCreator() => Typed("partner.", o => new Creator(o));
+
+    /// <summary>The milestone award of a <c>partner_milestone.*</c> event (<c>reached</c>). Null for any other event type.</summary>
+    public CreatorMilestone? AsCreatorMilestone() => Typed("partner_milestone.", o => new CreatorMilestone(o));
 
     private T? Typed<T>(string prefix, Func<JsonObject, T> make)
         where T : class =>
