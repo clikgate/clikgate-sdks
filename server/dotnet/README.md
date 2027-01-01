@@ -501,6 +501,69 @@ var erasure = await clikgate.Privacy.CreateRequestAsync(new CreatePrivacyRequest
 - **One new user, one programme.** A new user is credited in the first programme whose link or code they used. A later attempt in another programme is a referral with status `already_referred`, plus `WinningReferralId` and `WinningProgramId`; it earns nothing. An existing webhook endpoint receives `referral.already_referred` only once you add it to the endpoint's subscribed events (Developers › Webhooks in the dashboard); endpoints subscribed to every event get it automatically.
 - `People`: `GetAsync`, `SearchAsync` (lazy) and `SearchPageAsync`, `SetLabelAsync`. `Installs`: `GetByCustomerAsync`, `GetByInstallationAsync`. `Codes`: `RedeemAsync` (with the optional `Subject`, `AgentId` and `Location`). `Privacy`: `CreateRequestAsync`, `GetRequestAsync`. All are on `IClikgateClient`.
 
+## Custom referral codes
+
+Codes you make by hand inside a referral programme: for a person (by your own customer ID), for a partner (a creator
+or agent), or for a campaign with no person (radio, events, posters). Each has its own short link and QR code, optional
+dates, a use limit, platforms and countries. Custom referral codes must be turned on for your organisation.
+
+```csharp
+// A code for one of your customers (found or made as a referrer of the programme)
+var code = await clikgate.ReferralCodes.CreateAsync(new CreateReferralCodeParams
+{
+    ProgramId = referralProgramId,
+    Owner = ReferralCodeOwner.Customer(user.Id, "Ada"),
+    Code = "LAGOSFAIR",                                   // or Generate = true for an 8-character code
+    ValidUntil = new DateTimeOffset(2027, 2, 1, 0, 0, 0, TimeSpan.Zero),
+    MaxUses = 500,
+    Platforms = ["ios", "android"],
+    Countries = ["NG"],
+    Label = "Lagos trade fair",
+});
+Console.WriteLine($"{code.Code} {code.Url} {code.QrPath}");
+
+// A campaign with no person, a partner, an existing referrer
+await clikgate.ReferralCodes.CreateAsync(new CreateReferralCodeParams { ProgramId = referralProgramId, Owner = ReferralCodeOwner.Campaign("Radio Lagos"), Code = "RADIOLAGOS" });
+await clikgate.ReferralCodes.CreateAsync(new CreateReferralCodeParams { ProgramId = referralProgramId, Owner = ReferralCodeOwner.Partner("prt_01J…"), Generate = true });
+
+// Ask first: nothing is made
+var check = await clikgate.ReferralCodes.CheckAsync("LAGOSFAIR");     // Available, Reason (taken | invalid), Suggestions
+var free = await clikgate.ReferralCodes.SuggestAsync();               // one free 8-character code
+
+await foreach (var c in clikgate.ReferralCodes.ListAsync(new ListReferralCodesParams { ProgramId = referralProgramId, Origin = "custom", Status = "active" }))
+    Console.WriteLine($"{c.Code} {c.Uses} {c.Stats?.SignUps}");
+
+await clikgate.ReferralCodes.UpdateAsync(code.Id!, new UpdateReferralCodeParams { MaxUses = 1000, ValidUntil = null });   // null clears
+await clikgate.ReferralCodes.DisableAsync(code.Id!);                  // EnableAsync turns it back on
+```
+
+- **Every method:** `CreateAsync`, `ListAsync` (`IAsyncEnumerable`, lazy) and `ListPageAsync` (`ReferralCodePage`, with
+  `StartingAfter` / `EndingBefore`), `GetAsync`, `UpdateAsync`, `DisableAsync`, `EnableAsync`, `CheckAsync`,
+  `SuggestAsync`. `ReferralCodes` is on `IClikgateClient`.
+- **Owners:** `ReferralCodeOwner.Customer(customerId, displayName: null)` (sent as `customer_user_id`),
+  `.Referrer(referrerId)`, `.Partner(partnerId)`, `.Campaign(name)` (a new campaign owner) and
+  `.CampaignReferrer(referrerId)` (an existing one). An owner is found by your customer ID only, never by email or
+  phone. Customer IDs and owner names are never logged.
+- **Codes:** a typed `Code` is 4-20 letters and digits in any case (the API keeps it in upper case); `Generate = true`
+  makes an 8-character one. Neither or both is `InvalidRequestException` `code_or_generate`, a code the API can't take
+  is `invalid_code`, and a code in use is `ConflictException` `code_taken` (suggestions in the error's raw body).
+- **Limits:** `ValidFrom` / `ValidUntil` take a `DateTimeOffset`, a `DateTime` (UTC or local) or an RFC 3339 string.
+  `MaxUses` is 1 to 10,000,000, `Platforms` are `ios`, `android`, `web` and `Countries` ISO 3166-1 alpha-2 codes
+  (empty: every platform or country), `Label` up to 80 characters.
+- **Updates** send only the properties you set; `ValidFrom`, `ValidUntil`, `MaxUses` or `Label` set to null clears it.
+  `Code` and `ProgramId` change only before the code's first use (`ConflictException` `code_locked`), and the
+  programme's own codes (`Origin == "program"`) are changed through the referrer (`program_code_read_only`).
+- **Disabled codes** answer like unknown codes everywhere they are used; a code is never deleted or given to anyone
+  else.
+- **Models:** `ReferralCode` (with `Owner` (`ReferralCodeOwnerInfo`), `CreatedBy` (`ReferralCodeCreator`), `Stats`
+  (`ReferralCodeStats` with `ConfirmedRevenue`, a list of `ReferralCodeRevenue` in minor units)), `ReferralCodePage`,
+  `ReferralCodeCheck` and `ReferralCodeSuggestion`; every model keeps the whole answer in `Raw`.
+- **Errors:** `PermissionException` `custom_referral_codes_unavailable`; `ConflictException` `program_paused`,
+  `program_archived`, `partner_in_other_program` or `owner_code_limit`; `RateLimitException` `daily_code_limit` (retried,
+  then thrown); `InvalidRequestException` `invalid_validity`, `invalid_platforms`, `invalid_countries`,
+  `invalid_update` or `invalid_owner`. Local checks (`invalid_argument`, nothing sent): an empty code ID, an empty
+  `ProgramId` or no `Owner` on create, an empty customer ID, an empty code for `CheckAsync`.
+
 ## Uninstalls reported by your server
 
 Your server already sends pushes with its own Apple push key and Firebase service account. When Apple or Firebase
