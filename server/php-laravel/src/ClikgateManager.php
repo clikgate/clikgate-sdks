@@ -30,6 +30,7 @@ use Clikgate\People;
 use Clikgate\Privacy;
 use Clikgate\Push;
 use Clikgate\QuestionAnswers;
+use Clikgate\ReferralCodes;
 use Clikgate\Referrals;
 use Clikgate\Segments;
 use Clikgate\Webhooks;
@@ -138,6 +139,18 @@ final class ClikgateManager
     public function referrals(): Referrals
     {
         return $this->client()->referrals;
+    }
+
+    /**
+     * Custom referral codes: `create()`, `list()`, `listPage()`, `get()`, `update()`, `disable()`, `enable()`, `check()`, `suggest()`.
+     *
+     * ```php
+     * $code = Clikgate::referralCodes()->create(['programId' => 'rpg_…', 'owner' => ['type' => 'person', 'customerId' => (string) $user->id], 'code' => 'LAGOSFAIR']);
+     * ```
+     */
+    public function referralCodes(): ReferralCodes
+    {
+        return $this->client()->referralCodes;
     }
 
     /** Privacy requests: `createRequest()`, `getRequest()`. */
