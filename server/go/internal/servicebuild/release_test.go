@@ -14,12 +14,44 @@ import (
 	"testing"
 )
 
-func TestTheRepositoryIsNotReadyToReleaseWithPlaceholders(t *testing.T) {
-	problems := releaseProblems(filepath.Join("..", ".."), "", "go1.27.5")
+// placeholderRelease is a server/go copy as it is before a release: release.json empty and every file that names the
+// image still saying the placeholder.
+func placeholderRelease(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	dir := filepath.Join(root, "cmd", name)
+	if err := os.MkdirAll(filepath.Join(dir, "deploy"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(path, text string) {
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(dir, "version.go"), "package main\n\nconst Version = \"1.0.0\"\n")
+	for _, f := range imageFiles {
+		write(filepath.Join(dir, f), "image: ghcr.io/clikgate/clikgate-signing-service:1.0.0@sha256:"+placeholder+"\n")
+	}
+	write(filepath.Join(dir, "release.json"), `{"version": "1.0.0", "go": "", "image_digest": "", "files": {}}`)
+	return root
+}
+
+func TestPlaceholdersAreNotReadyToRelease(t *testing.T) {
+	problems := releaseProblems(placeholderRelease(t), "", "go1.27.5")
 	text := strings.Join(problems, "\n")
 	for _, want := range []string{"no image digest", "no SHA-256 for clikgate-signing-service-", "README.md still says " + placeholder, "deploy/kubernetes.yaml still says " + placeholder} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the check doesn't refuse %q:\n%s", want, text)
+		}
+	}
+}
+
+// The repository carries the 1.0.0 release values: release.json, the README and the deploy files are filled in, so
+// without a build folder the only thing the check misses is the build itself.
+func TestTheRepositoryReleaseValuesAreFilledIn(t *testing.T) {
+	for _, p := range releaseProblems(filepath.Join("..", ".."), "", "go1.27.5") {
+		if strings.Contains(p, placeholder) || strings.Contains(p, "no image digest") || strings.Contains(p, "no SHA-256") {
+			t.Errorf("still a placeholder in the repository: %s", p)
 		}
 	}
 }
