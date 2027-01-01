@@ -190,6 +190,7 @@ export type {
   ImportRow,
   ImportPayment,
 } from './flows.js';
+export type { ReferralCodes, ReferralCodeOwner, ReferralCodePlatform, ReferralCodeCreateParams, ReferralCodeUpdateParams, ReferralCodeListParams } from './referral-codes.js';
 export type { PageIterator } from './pager.js';
 export { EventType, type EventTypeValue } from './event-types.js';
 export { currencyExponent, minorToAmount } from './currency.js';
@@ -200,6 +201,14 @@ export type {
   Referral,
   ReferralStep,
   ReferralProgram,
+  ReferralCode,
+  ReferralCodeOwnerInfo,
+  ReferralCodeCreator,
+  ReferralCodeStats,
+  ReferralCodeRevenue,
+  ReferralCodePage,
+  ReferralCodeCheck,
+  ReferralCodeSuggestion,
   ReferralAlreadyReferred,
   RewardInfo,
   RewardSide,

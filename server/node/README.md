@@ -584,6 +584,42 @@ await clikgate.referrals.makeDefaultProgram(programId);                         
   with the currency's digits (`50000` NGN is `"500.00"`, `1500` JPY is `"1500"`). Clikgate never pays rewards.
 - `importReferrers` sends 1000 rows per request and returns one job per request.
 
+## Custom referral codes
+
+```ts
+// A code for a person (your customer ID), a partner or a campaign, with its own short link and QR code
+const code = await clikgate.referralCodes.create({
+  programId,
+  owner: { type: 'person', customerId: user.id, displayName: user.firstName },
+  code: 'LAGOSFAIR',                                    // or generate: true for an 8-character code
+  validUntil: new Date('2027-02-01T00:00:00Z'),
+  maxUses: 500,
+  platforms: ['ios', 'android'],
+  countries: ['NG'],
+});
+code.url; code.qr_path; code.locked;                     // locked: true after the first use
+
+const check = await clikgate.referralCodes.check('LAGOSFAIR');   // { available, reason, suggestions }
+const { code: free } = await clikgate.referralCodes.suggest();   // one free 8-character code
+
+for await (const c of clikgate.referralCodes.list({ programId, origin: 'custom', status: 'active' })) {
+  console.log(c.code, c.uses, c.stats?.confirmed_revenue);
+}
+await clikgate.referralCodes.update(code.id, { maxUses: 1000, validUntil: null });   // null clears
+await clikgate.referralCodes.disable(code.id);                                        // or enable
+```
+
+- **Owners.** `{ type: 'person', customerId, displayName? }` (found or made as a referrer of the programme),
+  `{ type: 'person', referrerId }`, `{ type: 'partner', partnerId }`, `{ type: 'campaign', name }` (a new campaign
+  owner) or `{ type: 'campaign', referrerId }`. Customer IDs only: an owner is never found by email or phone, and
+  customer IDs and display names are never logged.
+- **Codes.** Pass a `code` (4-20 letters and digits; kept in upper case) or `generate: true`. A code in use is a
+  `ConflictError` (`code_taken`, with 3 free codes in `error.raw.suggestions`). `code` and `programId` change only
+  before the first use (`code_locked`); the programme's own codes (`origin: 'program'`) are listed but read-only
+  (`program_code_read_only`). A disabled code answers like an unknown code; codes are never deleted.
+- Custom referral codes must be turned on for your organisation (else a `PermissionError`,
+  `custom_referral_codes_unavailable`). Too many new codes in one day is a `RateLimitError` (`daily_code_limit`).
+
 ## Privacy, people, installs and codes
 
 ```ts
