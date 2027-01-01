@@ -5,7 +5,7 @@ import hashlib
 import hmac
 import json
 import logging
-from typing import Any, Dict, List
+from typing import Any, Callable, Dict, List, Tuple
 
 import httpx
 import pytest
@@ -44,7 +44,7 @@ def answers(rec: Recorder, items: List[Dict[str, Any]]) -> None:
     it = iter(items)
 
     def handler(_r: httpx.Request) -> httpx.Response:
-        a = next(it, {"status": 200, "json": EARNING_WIRE})
+        a: Dict[str, Any] = next(it, {"status": 200, "json": EARNING_WIRE})
         return httpx.Response(a["status"], json=a.get("json"))
 
     rec.handler = handler
@@ -123,7 +123,7 @@ def test_links_adjustments_and_reads(recorder: Recorder) -> None:
 
 def test_local_checks_send_nothing(recorder: Recorder) -> None:
     cp = sync_client(recorder).creator_programme
-    checks = [
+    checks: List[Tuple[Callable[[], object], str]] = [
         (lambda: cp.approve("", EARNING), "program_id"),
         (lambda: cp.approve(PROGRAM, ""), "earning_id"),
         (lambda: cp.reject(PROGRAM, EARNING, reason_code=""), "reason_code"),
@@ -247,6 +247,6 @@ def test_typed_reward_events() -> None:
     assert milestone is not None
     assert milestone["count"] == 10
     assert milestone["milestone_id"] == "pml_1"
-    assert EventType.PARTNER_EARNING_HOLD_EXTENDED == "partner_earning.hold_extended"
-    assert RejectReason.NOT_ELIGIBLE == "not_eligible"
+    assert EventType.PARTNER_EARNING_HOLD_EXTENDED.value == "partner_earning.hold_extended"
+    assert RejectReason.NOT_ELIGIBLE.value == "not_eligible"
     assert str(DeliveryFailReason.USER_NOT_FOUND) == "user_not_found"
