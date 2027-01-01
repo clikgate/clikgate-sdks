@@ -129,8 +129,13 @@ export type KnownErrorCode =
   | 'daily_code_limit'
   | 'creator_rewards_automation_unavailable'
   | 'live_mode_required'
-  | 'invalid_status'
-  | 'hold_limit_reached'
+  | 'hold_extension_limit'
+  | 'test_mode_required'
+  | 'clikgate_checks_flagged'
+  | 'earning_not_decidable'
+  | 'earning_approved_use_reverse'
+  | 'earning_not_approved_use_reject'
+  | 'earning_not_approved'
   | 'settled_use_adjustment';
 
 /** Fields every Clikgate error carries. */

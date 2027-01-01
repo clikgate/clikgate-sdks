@@ -121,7 +121,7 @@ test('creatorProgramme errors map to their classes and never log the user ID or 
   assert.ok(!all.includes(NOTE));
 });
 
-test('typed reward events: asCreatorReward, asCreatorCommission, asCreator, asCreatorMilestone and the new EventType constants', () => {
+test('typed reward events: asCreatorReward, asCreatorCommission, asCreator, asCreatorUserLink, asCreatorMilestone and the new EventType constants', () => {
   const secret = 'whsec_unit';
   const now = 1_800_000_000;
   const verify = (type: string, object: unknown) => {
@@ -135,11 +135,17 @@ test('typed reward events: asCreatorReward, asCreatorCommission, asCreator, asCr
   assert.equal(reward.asCreator(), null);
   const typed = reward.typed();
   if (typed.type === EventType.PartnerRewardDeliveryRequested) assert.equal(typed.data.object.idempotency_key, EARNING);
-  const decision = verify(EventType.PartnerEarningDecisionNeeded, { object: 'partner_commission', id: EARNING, decision_due_at: '2027-02-09T00:00:00Z' });
+  const decision = verify(EventType.PartnerEarningDecisionNeeded, { object: 'partner_commission', earning_id: EARNING, decision_due_at: '2027-02-09T00:00:00Z' });
   assert.equal(decision.asCreatorCommission()?.decision_due_at, '2027-02-09T00:00:00Z');
+  assert.equal(decision.asCreatorCommission()?.earning_id, EARNING);
   assert.equal(decision.asCreatorReward(), null);
-  assert.equal(verify(EventType.PartnerUserLinked, { object: 'partner', id: PARTNER, external_user_id: USER_ID }).asCreator()?.external_user_id, USER_ID);
-  assert.equal(verify(EventType.PartnerMilestoneReached, { object: 'partner_milestone_award', id: 'pma_1', count: 10 }).asCreatorMilestone()?.count, 10);
+  const linked = verify(EventType.PartnerUserLinked, { object: 'partner_user_link', partner_id: PARTNER, program_id: PROGRAM, external_user_id: USER_ID, linked_at: '2027-01-02T09:00:00Z', livemode: true });
+  assert.equal(linked.asCreatorUserLink()?.external_user_id, USER_ID);
+  assert.equal(linked.asCreator(), null);
+  assert.equal(verify(EventType.PartnerApproved, { object: 'partner', id: PARTNER }).asCreatorUserLink(), null);
+  const milestone = verify(EventType.PartnerMilestoneReached, { object: 'partner_milestone', milestone_id: 'pml_1', program_id: PROGRAM, partner_id: PARTNER, trigger: 'goal', goal_key: null, count: 10, earning_id: 'pen_m1', livemode: true }).asCreatorMilestone();
+  assert.equal(milestone?.count, 10);
+  assert.equal(milestone?.milestone_id, 'pml_1');
   assert.equal(EventType.PartnerRewardDeliveryOverdue, 'partner_reward.delivery_overdue');
   assert.equal(EventType.PartnerEarningHoldExtended, 'partner_earning.hold_extended');
 });

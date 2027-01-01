@@ -1851,10 +1851,12 @@ export interface CreatorUserLink {
   object: 'partner_user_link';
   partner_id: string;
   program_id: string;
-  linked: boolean;
+  /** Not on the `partner.user_linked` / `partner.user_unlinked` events. */
+  linked?: boolean;
   external_user_id: string | null;
-  person_id: string | null;
+  person_id?: string | null;
   linked_at: string | null;
+  linked_by?: string | null;
   livemode: boolean;
   [key: string]: unknown;
 }
@@ -1903,15 +1905,16 @@ export interface CreatorContact {
   [key: string]: unknown;
 }
 
-/** What the creator's customer did. */
+/** What the creator's customer did, or the milestone behind a milestone reward. */
 export interface CreatorAction {
-  /** `order`, `goal` or `install`. */
-  kind: 'order' | 'goal' | 'install' | (string & {});
+  /** `order`, `goal`, `install` or `milestone`. */
+  kind: 'order' | 'goal' | 'install' | 'milestone' | (string & {});
   order_id?: string | null;
   amount_minor?: number | null;
   goal_key?: string | null;
   goal_event_id?: string | null;
   install_id?: string | null;
+  milestone_id?: string | null;
   [key: string]: unknown;
 }
 
@@ -1923,96 +1926,90 @@ export interface CreatorChecks {
   [key: string]: unknown;
 }
 
-/**
- * A reward event's object (`partner_reward.*`, `object: "partner_reward"`, SPEC 44.3). Give an in-app reward once
- * per `idempotency_key`.
- */
-export interface CreatorReward {
-  object: 'partner_reward';
-  earning_id: string;
+/** The fields of a commission or reward the business's server decides on or delivers (SPEC 44.3). */
+export interface CreatorDecisionFields {
+  earning_id?: string;
+  /** Give an in-app reward once per key. */
   idempotency_key?: string;
-  program_id: string;
-  partner_id: string;
+  program_id?: string;
+  partner_id?: string;
   partner_reference?: string | null;
-  reward_type: 'money' | 'credit' | 'gift' | 'in_app' | (string & {});
+  /** `money`, `in_app`, `gift` or `credit`. */
+  reward_type?: 'money' | 'credit' | 'gift' | 'in_app' | (string & {});
+  /** Money only; null otherwise. */
+  amount_minor?: number | null;
   reward_label?: string | null;
   reward_key?: string | null;
+  /** Null for money. */
   quantity?: number | null;
+  /** The value you entered, for your cost reports only. */
   value_minor?: number | null;
-  amount_minor?: number | null;
   currency?: string | null;
-  gift_name?: string | null;
-  status: string;
-  reason_code?: string | null;
+  status?: string;
   trigger?: string | null;
-  goal_key?: string | null;
-  goal_event_id?: string | null;
-  /** The linked user of your app, or null. */
+  /** The linked user of your app, or null. Never log it. */
   external_user_id?: string | null;
   /** Only when no user is linked. */
   partner?: CreatorContact | null;
   action?: CreatorAction | null;
-  /** Your customer ID when you sent one. */
+  /** Your customer ID, when you sent one. Never log it. */
   customer_id?: string | null;
   checks?: CreatorChecks | null;
+  reason_code?: string | null;
+  /** Your own note (only ever sent to you). Never log it. */
+  decision_note?: string | null;
   counted_at?: string | null;
   hold_until?: string | null;
   decision_due_at?: string | null;
   delivery_status?: string | null;
-  livemode: boolean;
-  [key: string]: unknown;
-}
-
-/** An earning event's object (`partner_earning.*`, `object: "partner_commission"`, SPEC 44.3). */
-export interface CreatorCommission {
-  object: 'partner_commission';
-  /** The earning ID. */
-  id: string;
-  program_id: string;
-  partner_id: string;
-  partner_reference?: string | null;
-  partner_display_name?: string | null;
-  kind: string;
-  amount_minor: number;
-  currency: string;
-  status: string;
-  reason_code?: string | null;
-  decision_note?: string | null;
-  goal_key?: string | null;
-  link_id?: string | null;
-  counted_at?: string | null;
-  hold_until?: string | null;
-  decision_due_at?: string | null;
-  approved_at?: string | null;
-  paid_at?: string | null;
-  order?: { platform_order_id: string | null; amount_minor: number | null; currency: string | null; [key: string]: unknown } | null;
-  reward_type?: string | null;
-  reward_label?: string | null;
-  reward_key?: string | null;
-  quantity?: number | null;
-  value_minor?: number | null;
-  external_user_id?: string | null;
-  partner?: CreatorContact | null;
-  action?: CreatorAction | null;
-  customer_id?: string | null;
-  checks?: CreatorChecks | null;
+  delivery_fail_reason?: string | null;
   livemode?: boolean;
   [key: string]: unknown;
 }
 
-/** A milestone award (`partner_milestone.reached`, `object: "partner_milestone_award"`). */
+/**
+ * A reward event's object (`partner_reward.*`, `object: "partner_reward"`, SPEC 44.3). Give an in-app reward once
+ * per `idempotency_key`. The earlier `partner_reward.*` events carry the gift fields and `reward_batch_id`.
+ */
+export interface CreatorReward extends CreatorDecisionFields {
+  object: 'partner_reward';
+  gift_name?: string | null;
+  gift_value_minor?: number | null;
+  goal_key?: string | null;
+  goal_event_id?: string | null;
+  reward_batch_id?: string | null;
+}
+
+/**
+ * An earning event's object (`partner_earning.*`, SPEC 44.3): `partner_commission` on the decision events,
+ * `partner_earning` (with `id`, `kind` and `approved_at`) on `partner_earning.approved`.
+ */
+export interface CreatorCommission extends CreatorDecisionFields {
+  object: 'partner_commission' | 'partner_earning';
+  /** The earning ID (`partner_earning.approved`). */
+  id?: string;
+  partner_display_name?: string | null;
+  kind?: string;
+  goal_key?: string | null;
+  goal_event_id?: string | null;
+  link_id?: string | null;
+  post_tag_id?: string | null;
+  approved_at?: string | null;
+}
+
+/** A milestone a creator reached (`partner_milestone.reached`, `object: "partner_milestone"`). */
 export interface CreatorMilestone {
-  object: 'partner_milestone_award';
-  /** `pma_…` */
-  id: string;
+  object: 'partner_milestone';
   /** `pml_…` */
   milestone_id: string;
   program_id: string;
   partner_id: string;
+  trigger: string;
+  /** Null = any goal. */
+  goal_key: string | null;
   count: number;
-  /** The reward's earning. */
+  /** The milestone reward's earning. */
   earning_id: string | null;
-  reached_at: string;
   livemode: boolean;
   [key: string]: unknown;
 }

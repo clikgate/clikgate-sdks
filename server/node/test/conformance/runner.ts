@@ -590,6 +590,7 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
             creator_reward: () => event.asCreatorReward(),
             creator_commission: () => event.asCreatorCommission(),
             creator: () => event.asCreator(),
+            creator_user_link: () => event.asCreatorUserLink(),
             creator_milestone: () => event.asCreatorMilestone(),
           };
           result = (as[a.as as string] ?? (() => { throw new Error(`unknown accessor ${String(a.as)}`); }))();

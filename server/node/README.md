@@ -652,12 +652,16 @@ for await (const e of clikgate.creatorProgramme.listEarnings(programId, { status
 ```
 
 - **Decisions:** `approve`, `reject` and `reverse` (a `reasonCode` from `RejectReason` and an optional `note`, up to
-  300 characters, that creators never see), `hold` (1 to 90 more days, at most 90 extra in all). Clikgate's own checks
-  come first (`409 invalid_status`); after an earning is paid or its reward given, `reverse` is `409
-  settled_use_adjustment`: use `addStatementAdjustment(programId, partnerId, { month: '2026-12', text })` instead.
+  300 characters, that creators never see), `hold` (1 to 90 more days, at most 90 extra in all, else `422
+  hold_extension_limit`). Clikgate's own checks come first (`409 clikgate_checks_flagged`); an approved earning is
+  reversed, not rejected (`409 earning_approved_use_reverse`); after an earning is paid or its reward given, `reverse`
+  is `409 settled_use_adjustment`: use `addStatementAdjustment(programId, partnerId, { month: '2026-12', text })` instead.
 - **Delivery:** `markDelivered` (idempotent), `markDeliveryFailed` (`DeliveryFailReason`), `retryDelivery` (the same
   `idempotency_key` again) and `markGiven` for a reward given by hand. Without a linked user the reward event carries
   the creator's `partner` (`id`, `code`, `display_name`, `email`) for your server to match.
+- **Events:** `asCreatorReward()` (`partner_reward.*`), `asCreatorCommission()` (`partner_earning.*`),
+  `asCreatorUserLink()` (`partner.user_linked` / `partner.user_unlinked`), `asCreator()` (other `partner.*`) and
+  `asCreatorMilestone()` (`partner_milestone.reached`).
 - **Reads:** `listEarnings` / `listEarningsPage` (status or the work lists `awaiting_decision`, `waiting_for_link`,
   `delivery_failed`, `delivery_overdue`), `listCreators` / `listCreatorsPage`, `getCreator`, and `addCreator` with an
   optional `externalUserId`. `createTestReward(programId)` (test key) makes a test in-app reward to try it all.

@@ -223,6 +223,7 @@ export type {
   CreatorReward,
   CreatorCommission,
   CreatorMilestone,
+  CreatorDecisionFields,
   ReferralAlreadyReferred,
   RewardInfo,
   RewardSide,

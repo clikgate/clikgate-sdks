@@ -16,6 +16,7 @@ import type {
   Creator,
   CreatorCommission,
   CreatorMilestone,
+  CreatorUserLink,
   CreatorReward,
   PaymentReport,
   Referral,
@@ -255,9 +256,11 @@ export interface WebhookEventAccessors {
   asCreatorReward(): CreatorReward | null;
   /** `partner_earning.*`: a creator's earning (to decide on with `partner_earning.decision_needed`). */
   asCreatorCommission(): CreatorCommission | null;
-  /** `partner.*`: the creator (with `external_user_id` on `partner.user_linked`). */
+  /** `partner.*` except `partner.user_linked` / `partner.user_unlinked`: the creator. */
   asCreator(): Creator | null;
-  /** `partner_milestone.*`: a creator's milestone award. */
+  /** `partner.user_linked` / `partner.user_unlinked`: the creator's link to a user of your app (`external_user_id` is null on unlink). */
+  asCreatorUserLink(): CreatorUserLink | null;
+  /** `partner_milestone.*`: a milestone a creator reached. */
   asCreatorMilestone(): CreatorMilestone | null;
   /** The same event, typed as the union discriminated by `type`. */
   typed(): TypedWebhookEvent;
@@ -349,7 +352,8 @@ export type TypedWebhookEvent =
   | WebhookEventOf<'send_request.failed', SendRequestFailure>
   | WebhookEventOf<Family<'partner_reward'>, CreatorReward>
   | WebhookEventOf<Family<'partner_earning'>, CreatorCommission>
-  | WebhookEventOf<Family<'partner'>, Creator>
+  | WebhookEventOf<'partner.user_linked' | 'partner.user_unlinked', CreatorUserLink>
+  | WebhookEventOf<Exclude<Family<'partner'>, 'partner.user_linked' | 'partner.user_unlinked'>, Creator>
   | WebhookEventOf<Family<'partner_milestone'>, CreatorMilestone>
   | WebhookEventOf<Exclude<EventTypeValue, Typed>, Record<string, unknown>>;
 
