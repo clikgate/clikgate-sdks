@@ -5,12 +5,15 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
-### Creator programme
+## [2.9.0] - 2027-01-02
 
-- **Added:** `$clikgate->creatorProgramme` to approve, reject, hold and reverse creator earnings, confirm in-app rewards, link creators to your app's users and add statement notes. Also lists earnings and creators.
-- **Added:** settings and reads: `getLinkedUser()`, `listStatementAdjustments()`, `getDecisionSettings()` / `updateDecisionSettings()`, `getMilestones()` / `updateMilestones()`.
-- **Added:** `RejectReason` and `DeliveryFailReason` constants, and the `Creator…` models.
-- **Added:** `asCreatorReward()`, `asCreatorCommission()`, `asCreator()`, `asCreatorUserLink()` and `asCreatorMilestone()` on webhook events, plus nine new `EventType` constants.
+### Added
+
+- Add `$clikgate->creatorProgramme` to approve, reject, hold and reverse creator earnings, confirm in-app rewards, link a creator to your own user ID and add statement notes. It also lists earnings and creators, and adds creators.
+- Add the settings and reads `getLinkedUser()`, `listStatementAdjustments()`, `getDecisionSettings()` / `updateDecisionSettings()` and `getMilestones()` / `updateMilestones()`.
+- Add the `RejectReason` and `DeliveryFailReason` constants and the `Creator…` models.
+- Add `asCreatorReward()`, `asCreatorCommission()`, `asCreator()`, `asCreatorUserLink()` and `asCreatorMilestone()` on webhook events, and nine new `EventType` constants.
+- Decisions, reward delivery, user links, statement notes, decision settings and milestones work once creator rewards are switched on for your organisation. Until then those calls answer 403 `creator_rewards_automation_unavailable`.
 
 ## [2.8.0] - 2027-01-01
 

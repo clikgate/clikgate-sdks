@@ -4,7 +4,10 @@ All notable changes to these artifacts, which are released together. The format 
 
 ## [Unreleased]
 
-- **Added:** `creatorProgramme()` on the `Clikgate` bean.
+## [2.9.0] - 2027-01-02
+
+- Add `creatorProgramme()` to the `Clikgate` bean.
+- Require `com.clikgate:clikgate-java` 2.9.0 (see its changelog).
 
 ## [2.8.0] - 2027-01-01
 

@@ -5,12 +5,15 @@ All notable changes to these packages, which are released together. The format f
 
 ## [Unreleased]
 
-### Creator programme
+## [2.9.0] - 2027-01-02
 
-- **Added:** `client.CreatorProgramme` to approve, reject, hold and reverse creator earnings, confirm in-app rewards, link creators to your app's users and add statement notes. Also lists earnings and creators.
-- **Added:** settings and reads: `GetLinkedUserAsync`, `ListStatementAdjustmentsAsync`, `GetDecisionSettingsAsync` / `UpdateDecisionSettingsAsync`, `GetMilestonesAsync` / `UpdateMilestonesAsync`.
-- **Added:** `RejectReason` and `DeliveryFailReason` constants, the parameter records and the `Creator…` records.
-- **Added:** `AsCreatorReward()`, `AsCreatorCommission()`, `AsCreator()`, `AsCreatorUserLink()` and `AsCreatorMilestone()` on webhook events, plus nine new `EventType` constants.
+### Added
+
+- Add `client.CreatorProgramme` to approve, reject, hold and reverse creator earnings, confirm in-app rewards, link a creator to your own user ID and add statement notes. It also lists earnings and creators, and adds creators.
+- Add the settings and reads `GetLinkedUserAsync`, `ListStatementAdjustmentsAsync`, `GetDecisionSettingsAsync` / `UpdateDecisionSettingsAsync` and `GetMilestonesAsync` / `UpdateMilestonesAsync`.
+- Add the `RejectReason` and `DeliveryFailReason` constants, the parameter records and the `Creator…` records.
+- Add `AsCreatorReward()`, `AsCreatorCommission()`, `AsCreator()`, `AsCreatorUserLink()` and `AsCreatorMilestone()` on webhook events, and nine new `EventType` constants.
+- Decisions, reward delivery, user links, statement notes, decision settings and milestones work once creator rewards are switched on for your organisation. Until then those calls answer 403 `creator_rewards_automation_unavailable`.
 
 ## [2.8.0] - 2027-01-01
 

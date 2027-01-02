@@ -4,7 +4,11 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
-- **Added:** `Clikgate::creatorProgramme()`. No config change.
+## [2.9.0] - 2027-01-02
+
+- Add `Clikgate::creatorProgramme()` (see the `clikgate/clikgate-php` changelog).
+- Require `clikgate/clikgate-php` 2.9.0.
+- No configuration changes needed.
 
 ## [2.8.0] - 2027-01-01
 

@@ -5,12 +5,15 @@ All notable changes to this module. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
-### Creator programme decisions and rewards
+## [1.8.0] - 2027-01-02
 
-- **Added:** `CreatorProgramme.GetDecisionSettings`, `UpdateDecisionSettings`, `GetMilestones`, `UpdateMilestones`, `GetLinkedUser` and `ListStatementAdjustments`, with `CreatorDecisionSettingsParams`, `CreatorMilestoneInput`, `CreatorMilestoneRewardInput` and the models `CreatorDecisionSettings`, `CreatorMilestoneSetting`, `CreatorMilestoneList`, `CreatorMilestoneReward` and `CreatorStatementAdjustmentList`.
-- **Added:** `client.CreatorProgramme`: `Approve`, `Reject`, `Hold` and `Reverse` an earning; `MarkDelivered`, `MarkDeliveryFailed`, `RetryDelivery` and `MarkGiven` for in-app rewards; `LinkUser` and `UnlinkUser`; `AddStatementAdjustment`; `CreateTestReward` (test keys); and the reads `ListEarnings` / `ListEarningsPage`, `ListCreators` / `ListCreatorsPage`, `GetCreator` and `AddCreator` (with `ExternalUserID`). External user IDs, emails and notes are never logged.
-- **Added:** the `RejectReason…` and `DeliveryFailReason…` constants with `RejectReasons()` and `DeliveryFailReasons()`, the models `CreatorEarning`, `Creator`, `CreatorUserLink`, `CreatorStatementAdjustment`, `CreatorReward`, `CreatorCommission`, `CreatorMilestone` and their pages, and the sentinels `ErrCreatorRewardsAutomationUnavailable`, `ErrLiveModeRequired`, `ErrHoldExtensionLimit`, `ErrTestModeRequired`, `ErrClikgateChecksFlagged`, `ErrEarningNotDecidable`, `ErrEarningApprovedUseReverse`, `ErrEarningNotApprovedUseReject`, `ErrEarningNotApproved` and `ErrSettledUseAdjustment`.
-- **Added:** `event.AsCreatorReward()`, `AsCreatorCommission()`, `AsCreator()`, `AsCreatorUserLink()` and `AsCreatorMilestone()`, and nine event types (`EventTypePartnerEarningDecisionNeeded`, `EventTypePartnerEarningHoldExtended`, `EventTypePartnerEarningRejected`, `EventTypePartnerRewardDeliveryRequested`, `EventTypePartnerRewardDeliveryFailed`, `EventTypePartnerRewardDeliveryOverdue`, `EventTypePartnerUserLinked`, `EventTypePartnerUserUnlinked`, `EventTypePartnerMilestoneReached`).
+### Added
+
+- Add `client.CreatorProgramme` for your creator programme: `Approve`, `Reject`, `Hold` and `Reverse` an earning; `MarkDelivered`, `MarkDeliveryFailed`, `RetryDelivery` and `MarkGiven` for in-app rewards; `LinkUser` and `UnlinkUser` to link a creator to your own user ID; `AddStatementAdjustment`; and `CreateTestReward` (test keys only).
+- Add the reads and settings `ListEarnings` / `ListEarningsPage`, `ListCreators` / `ListCreatorsPage`, `GetCreator`, `AddCreator` (with `ExternalUserID`), `GetLinkedUser`, `ListStatementAdjustments`, `GetDecisionSettings` / `UpdateDecisionSettings` and `GetMilestones` / `UpdateMilestones`.
+- Add typed models (`CreatorEarning`, `Creator`, `CreatorUserLink`, `CreatorReward`, `CreatorMilestone`, `CreatorDecisionSettings` and others), the `RejectReason…` and `DeliveryFailReason…` constants, and error sentinels such as `ErrCreatorRewardsAutomationUnavailable` and `ErrEarningNotDecidable`.
+- Add `event.AsCreatorReward()`, `AsCreatorCommission()`, `AsCreator()`, `AsCreatorUserLink()` and `AsCreatorMilestone()`, and nine new event types for earning decisions, reward delivery, user links and milestones.
+- Decisions, reward delivery, user links, statement notes, decision settings and milestones work once creator rewards are switched on for your organisation. Until then those calls answer 403 `creator_rewards_automation_unavailable`. External user IDs, emails and notes are never logged.
 
 ## [1.7.0] - 2027-01-01
 

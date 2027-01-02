@@ -1,4 +1,4 @@
-# The Clikgate SDK 2.9.0 from this repository (see README.md); at release: clikgate[fastapi]>=2.9.0
+# The Clikgate SDK 2.10.0 from this repository (see README.md); at release: clikgate[fastapi]>=2.10.0
 -e ../../../server/python[fastapi]
 fastapi>=0.115
 uvicorn>=0.30
