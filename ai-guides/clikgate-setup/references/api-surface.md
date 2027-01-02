@@ -9,7 +9,7 @@ Signatures are shown in each language's own syntax, with comments and bodies rem
 
 ## Mobile
 
-### Flutter: `clikgate_flutter` 2.3.0
+### Flutter: `clikgate_flutter` 2.4.0
 
 `import 'package:clikgate_flutter/clikgate_flutter.dart';` Every method is static on `Clikgate`.
 
@@ -95,7 +95,7 @@ class EngageCodes { // engage.codes
 }
 ```
 
-### React Native and Expo: `@clikgate/react-native` 2.3.0
+### React Native and Expo: `@clikgate/react-native` 2.4.0
 
 `import { Clikgate } from '@clikgate/react-native';`
 
@@ -204,7 +204,7 @@ type ClikgateLogLevel = 'verbose' | 'debug' | 'info' | 'warn' | 'error' | 'none'
 
 Expo config plugin props (`app.json` › `plugins` › `["@clikgate/react-native", {…}]`): `linkDomains` (live domains: the app link subdomain and custom domains, never a shared domain), `testLinkDomain` (the app test subdomain, e.g. `"yourapp.dev.ciz.to"`), `testVariants` (default `["development", "preview"]`), `uriScheme`, `enableBackgroundRemoteNotifications`, `enableWhatsAppSharing`.
 
-### Android: `com.clikgate:clikgate-android:2.3.0`
+### Android: `com.clikgate:clikgate-android:2.4.0`
 
 `import com.clikgate.Clikgate` (and `com.clikgate.ClikgateOptions`, `com.clikgate.Provider`, `com.clikgate.GoalStatus`). Every method is on the `Clikgate` object.
 
@@ -299,7 +299,7 @@ object EngageCodes { // ClikgateEngage.codes
 }
 ```
 
-### iOS: pod `Clikgate` / Swift package `clikgate-ios-sdk` 2.4.0
+### iOS: pod `Clikgate` / Swift package `clikgate-ios-sdk` 2.5.0
 
 `import Clikgate`. `configure` is static; everything else is on `Clikgate.shared`.
 
