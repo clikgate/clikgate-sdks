@@ -97315,6 +97315,7 @@
             "required": true,
             "schema": {
               "type": "string",
+              "pattern": "^\\d{4}-\\d{2}$",
               "title": "Month"
             }
           },
@@ -97455,6 +97456,7 @@
             "required": true,
             "schema": {
               "type": "string",
+              "pattern": "^\\d{4}-\\d{2}$",
               "title": "Month"
             }
           },
@@ -163833,7 +163835,7 @@
           "business"
         ],
         "title": "DecisionMode",
-        "description": "What happens when a hold ends and Clikgate's checks pass. `manual`: a person approves in the dashboard (every\nprogramme made before decision modes existed keeps it); `automatic`: approved (the default for programmes made with the switch\non); `business`: awaiting the business's decision (`partner_earning.decision_needed`, API or dashboard)."
+        "description": "What happens when a hold ends and Clikgate's checks pass. `manual`: a person approves in the dashboard (older\nprogrammes keep it); `automatic`: approved (the default for new\nprogrammes); `business`: awaiting the business's decision (`partner_earning.decision_needed`, API or dashboard)."
       },
       "DecisionSettingsResponse": {
         "properties": {
@@ -163860,6 +163862,24 @@
           "delivery_overdue_hours": {
             "type": "integer",
             "title": "Delivery Overdue Hours"
+          },
+          "decision_mode_changed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Mode Changed At",
+            "description": "When the decision mode or the timeout action last changed (null: unchanged since the programme was made). A new mode or timeout action applies only to commissions and rewards whose hold ends after it."
+          },
+          "waiting_earnings_count": {
+            "type": "integer",
+            "title": "Waiting Earnings Count",
+            "description": "Live commissions and rewards awaiting a decision now. A change of decision mode or timeout action doesn't apply to them: they stay for a person to approve or reject.",
+            "default": 0
           },
           "livemode": {
             "type": "boolean",
@@ -166565,7 +166585,7 @@
           "delivery_overdue"
         ],
         "title": "EarningListFilter",
-        "description": "The extra `status` filters of the earnings list (with the switch on); plain statuses still work as before."
+        "description": "The extra `status` filters of the earnings list; plain statuses still work as before."
       },
       "EarningRuleInfoResponse": {
         "properties": {
@@ -169942,7 +169962,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Left out on PUT: keep the current reward. `null`: no reward."
           }
         },
         "additionalProperties": false,
@@ -174186,7 +174207,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Left out on PUT: keep the current reward. `null`: no reward."
           }
         },
         "additionalProperties": false,
@@ -179394,7 +179416,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Left out on PUT: keep the current reward. `null`: no reward."
           },
           "allow_alone": {
             "type": "boolean",
@@ -190385,7 +190408,7 @@
           "count"
         ],
         "title": "MilestoneSchema",
-        "description": "\"After `count` approved actions of this trigger in the programme, give this reward once\": money (`amount_minor`)\nor a reward beyond cash (`reward`). Only approved actions count; each is given once per creator. It\ndoesn't change the per-action commission. `id` keeps an unchanged one.",
+        "description": "\"After `count` approved actions of this trigger in the programme, give this reward once\": money (`amount_minor`)\nor a reward beyond cash (`reward`). Only approved actions count; each is given once per creator. It doesn't\nchange the per-action commission. Send `id` to keep it: a new reward or label changes it in place; a new\ncount, trigger or goal makes a new version that creators who already have it aren't given again.",
         "example": {
           "count": 50,
           "goal_key": "first_deposit",
@@ -193485,7 +193508,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Left out on PUT: keep the current reward. `null`: no reward."
           }
         },
         "additionalProperties": false,
@@ -193567,7 +193591,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Left out on PUT: keep the current reward. `null`: no reward."
           }
         },
         "additionalProperties": false,
@@ -210038,7 +210063,7 @@
       "RetryDeliverySchema": {
         "properties": {
           "delivery": {
-            "$ref": "#/components/schemas/src__partners__utils__enums__DeliveryMode",
+            "$ref": "#/components/schemas/RewardDeliveryMode",
             "default": "server"
           }
         },
@@ -210451,7 +210476,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "ReverseEarningSchema",
-        "description": "Two bodies on one route. `{reason_code, note?}`: reverse an approved commission or reward before it is marked paid\nor given (switch `creator_rewards_automation`, `partners:decide`). `{reason}`: take back an applied store credit\nor gift by hand, as before (`partner_payouts:manage`).",
+        "description": "Two bodies on one route. `{reason_code, note?}`: reverse an approved commission or reward before it is marked paid\nor given (`partners:decide`). `{reason}`: take back an applied store credit\nor gift by hand, as before (`partner_payouts:manage`).",
         "example": {
           "note": "Example: order returned",
           "reason_code": "refunded"
@@ -210827,6 +210852,15 @@
         ],
         "title": "RewardBatchResultResponse",
         "description": "What the business's result file did: row numbers and counts only (the contents are never kept or echoed)."
+      },
+      "RewardDeliveryMode": {
+        "type": "string",
+        "enum": [
+          "server",
+          "manual"
+        ],
+        "title": "RewardDeliveryMode",
+        "description": "How an in-app reward is given: by the business's server (`partner_reward.delivery_requested`) or by hand."
       },
       "RewardEarningResponse": {
         "properties": {
@@ -211370,7 +211404,20 @@
                 "type": "null"
               }
             ],
-            "title": "Milestone Id"
+            "title": "milestone_id",
+            "description": "The count reward it was given for."
+          },
+          "partner_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partner Display Name",
+            "description": "The creator's display name, for your dashboard and API only (never sent to marketplaces)."
           }
         },
         "type": "object",
@@ -211408,7 +211455,7 @@
           "created_at"
         ],
         "title": "RewardEarningResponse",
-        "description": "An earning with the creator rewards automation fields (null while the switch is off or not applicable)."
+        "description": "An earning with the creator rewards automation fields (null when not applicable)."
       },
       "RewardInfo": {
         "properties": {
@@ -222532,7 +222579,7 @@
           "text"
         ],
         "title": "StatementAdjustmentSchema",
-        "description": "A note on the creator's statement after a commission or reward was paid or given. Nothing is collected.",
+        "description": "A note on the creator's statement after a commission or reward was paid or given, on this month's statement or one\nat most 12 months ahead. Nothing is collected.",
         "example": {
           "amount_minor": -50000,
           "text": "Example: order 1042 was returned after payment"
@@ -225946,7 +225993,7 @@
           "label"
         ],
         "title": "TriggerReward",
-        "description": "A trigger's reward beyond cash (switch `creator_rewards_automation`), given with or instead of its\nmoney commission. `in_app`: something the business gives inside its own app (`label` creators see, `reward_key`\nits server uses, optional `quantity`, optional `value_minor` for cost reports only, `delivery` by its server or by\nhand). `gift` (\"Other reward\"): anything outside the app, optional `value_minor`, always given by hand.\nClikgate records; the business gives: it never issues credit, holds value or turns rewards into cash.",
+        "description": "A trigger's reward beyond cash, given with or instead of its money commission. `in_app`: something the business\ngives inside its own app (`label` creators see, `reward_key` its server uses, optional `quantity`, optional\n`value_minor` for cost reports only, `delivery` by its server or by hand). `gift` (\"Other reward\"): anything outside the app, optional `value_minor`, always given by hand.\nClikgate records; the business gives: it never issues credit, holds value or turns rewards into cash.",
         "example": {
           "delivery": "server",
           "label": "1 month Premium",
@@ -238362,15 +238409,6 @@
           ]
         }
       },
-      "src__partners__utils__enums__DeliveryMode": {
-        "type": "string",
-        "enum": [
-          "server",
-          "manual"
-        ],
-        "title": "DeliveryMode",
-        "description": "How an in-app reward is given: by the business's server (`partner_reward.delivery_requested`) or by hand."
-      },
       "src__referrals__schemas__response__sdk_referral_responses__SdkReferralResponse": {
         "properties": {
           "referral_id": {
@@ -248816,7 +248854,7 @@
           "reward_type": {
             "type": "string",
             "title": "Reward Type",
-            "description": "`credit` or `gift`."
+            "description": "`credit`, `gift` or `in_app`."
           },
           "amount_minor": {
             "anyOf": [
@@ -248857,6 +248895,42 @@
             ],
             "title": "Gift Value Minor",
             "description": "The gift's value when one was set; null for credit."
+          },
+          "reward_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reward Label",
+            "description": "In-app rewards: the label shown to the creator; null for other rewards."
+          },
+          "reward_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reward Key",
+            "description": "In-app rewards: your reward key, to give it in your app; null for other rewards."
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity",
+            "description": "In-app rewards: how many; null for other rewards."
           },
           "status": {
             "type": "string",
