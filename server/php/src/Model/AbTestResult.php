@@ -38,7 +38,7 @@ final class AbTestResult extends Model
         $this->leaderKey = self::str($data, 'leader_key');
         $this->autoWinner = self::bool($data, 'auto_winner') ?? false;
         $this->winnerKey = self::str($data, 'winner_key');
-        $this->paths = array_map(static fn(array $x): AbPathResult => new AbPathResult($x), self::maps($data, 'paths'));
+        $this->paths = \array_map(static fn(array $x): AbPathResult => new AbPathResult($x), self::maps($data, 'paths'));
     }
 
     protected function derived(): array
@@ -46,7 +46,7 @@ final class AbTestResult extends Model
         $wire = $this->wireData();
         $out = [];
         if (\array_key_exists('paths', $wire)) {
-            $out['paths'] = array_map(static fn(Model $x): array => $x->toArray(), $this->paths);
+            $out['paths'] = \array_map(static fn(Model $x): array => $x->toArray(), $this->paths);
         }
 
         return $out;

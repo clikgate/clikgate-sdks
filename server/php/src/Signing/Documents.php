@@ -480,7 +480,7 @@ final class Documents
      */
     public static function documentsDigest(array $documents): string
     {
-        return bin2hex(Bytes::sha256(...array_map(static fn(string $text): string => Bytes::sha256($text), $documents)));
+        return bin2hex(Bytes::sha256(...\array_map(static fn(string $text): string => Bytes::sha256($text), $documents)));
     }
 
     /** One step of a JSON pointer (RFC 6901). */

@@ -135,7 +135,7 @@ final class ClientTest extends TestCase
         }
         self::assertCount(2, $http->requests);
         self::assertTrue($c->close());
-        self::assertSame([2, 2, 1], array_map(static fn(array $b): int => \count(\is_array($b['events']) ? $b['events'] : []), $http->bodies()));
+        self::assertSame([2, 2, 1], \array_map(static fn(array $b): int => \count(\is_array($b['events']) ? $b['events'] : []), $http->bodies()));
     }
 
     public function testEndingAnInAppMessageKeepsItsArgumentsAndTakesTheFlowsConfirmationLast(): void

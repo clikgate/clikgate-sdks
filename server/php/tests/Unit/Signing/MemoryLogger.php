@@ -32,6 +32,6 @@ final class MemoryLogger extends AbstractLogger
 
     public function text(): string
     {
-        return implode("\n", array_map(static fn(array $line): string => $line['message'] . ' ' . json_encode($line['context']), $this->lines));
+        return implode("\n", \array_map(static fn(array $line): string => $line['message'] . ' ' . json_encode($line['context']), $this->lines));
     }
 }

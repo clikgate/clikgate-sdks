@@ -28,8 +28,8 @@ final class FlowPerformance extends Model
         $this->versionId = self::str($data, 'version_id');
         $this->dateFrom = self::str($data, 'date_from');
         $this->dateTo = self::str($data, 'date_to');
-        $this->steps = array_map(static fn(array $x): StepPerformance => new StepPerformance($x), self::maps($data, 'steps'));
-        $this->arrows = array_map(static fn(array $x): ArrowPerformance => new ArrowPerformance($x), self::maps($data, 'arrows'));
+        $this->steps = \array_map(static fn(array $x): StepPerformance => new StepPerformance($x), self::maps($data, 'steps'));
+        $this->arrows = \array_map(static fn(array $x): ArrowPerformance => new ArrowPerformance($x), self::maps($data, 'arrows'));
         $this->biggestDropStepId = self::str($data, 'biggest_drop_step_id');
         $this->livemode = self::bool($data, 'livemode') ?? false;
     }
@@ -39,10 +39,10 @@ final class FlowPerformance extends Model
         $wire = $this->wireData();
         $out = [];
         if (\array_key_exists('steps', $wire)) {
-            $out['steps'] = array_map(static fn(Model $x): array => $x->toArray(), $this->steps);
+            $out['steps'] = \array_map(static fn(Model $x): array => $x->toArray(), $this->steps);
         }
         if (\array_key_exists('arrows', $wire)) {
-            $out['arrows'] = array_map(static fn(Model $x): array => $x->toArray(), $this->arrows);
+            $out['arrows'] = \array_map(static fn(Model $x): array => $x->toArray(), $this->arrows);
         }
 
         return $out;

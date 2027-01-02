@@ -25,7 +25,7 @@ final class CustomerTimeline extends Model
         $this->customer = self::string($wire, 'customer');
         $this->identifiedAt = self::str($wire, 'identified_at');
         $this->firstPaymentAt = self::str($wire, 'first_payment_at');
-        $this->data = array_map(static fn(array $e): TimelineEntry => new TimelineEntry($e), self::maps($wire, 'data'));
+        $this->data = \array_map(static fn(array $e): TimelineEntry => new TimelineEntry($e), self::maps($wire, 'data'));
         $this->hasMore = self::bool($wire, 'has_more') ?? false;
         $this->nextCursor = self::str($wire, 'next_cursor');
         $this->livemode = self::bool($wire, 'livemode') ?? false;
@@ -33,6 +33,6 @@ final class CustomerTimeline extends Model
 
     protected function derived(): array
     {
-        return ['data' => array_map(static fn(Model $m): array => $m->toArray(), $this->data)];
+        return ['data' => \array_map(static fn(Model $m): array => $m->toArray(), $this->data)];
     }
 }

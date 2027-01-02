@@ -301,7 +301,7 @@ final class VectorsTest extends TestCase
                     $own = Data::VALUE_SCRIPTS[$index] ?? null;
                     self::same($script->script, $own['name'] ?? null, 'script');
                     self::same($script->marks, $own['marks'] ?? null, "{$script->script} marks");
-                    self::same(array_map(static fn(mixed $range): array => [$range->from, $range->to], $script->ranges), $own['ranges'] ?? null, "{$script->script} ranges");
+                    self::same(\array_map(static fn(mixed $range): array => [$range->from, $range->to], $script->ranges), $own['ranges'] ?? null, "{$script->script} ranges");
                     foreach ($script->ranges as $range) {
                         $bases = $range->bases ?? null;
                         for ($point = $range->from; $point <= $range->to; ++$point) {
@@ -322,7 +322,7 @@ final class VectorsTest extends TestCase
             $map = get_object_vars($fold->map);
             self::same(\count($map), \count(Data::FOLD_MAP), 'size');
             foreach ($map as $from => $to) {
-                $expected = implode('', array_map(static fn(string $item): string => Bytes::fromCodePoint((int) hexdec($item)), explode(' ', $to)));
+                $expected = implode('', \array_map(static fn(string $item): string => Bytes::fromCodePoint((int) hexdec($item)), explode(' ', $to)));
                 $code = (int) hexdec((string) $from);
                 self::same($expected, Data::FOLD_MAP[$code] ?? null, (string) $from);
                 // Folding a folded text changes nothing
@@ -377,7 +377,7 @@ final class VectorsTest extends TestCase
             $this->check('text.json', "joined_placeholders {$index}", static fn() => self::same($item->joined, Text::joinedPlaceholders(Text::fold($item->text))));
         }
         foreach ($file->filled_in as $index => $item) {
-            $this->check('text.json', "filled_in {$index}", static fn() => self::same($item->shown, Text::withFallbacks($item->text, array_map('strval', get_object_vars($item->fallbacks)))));
+            $this->check('text.json', "filled_in {$index}", static fn() => self::same($item->shown, Text::withFallbacks($item->text, \array_map('strval', get_object_vars($item->fallbacks)))));
         }
         $this->done();
     }
@@ -441,14 +441,14 @@ final class VectorsTest extends TestCase
                 self::same($item->read ?? $item->problem, self::readOf(Address::readAppLink($item->link)));
             });
         }
-        $domains = array_values(array_filter(array_map(Address::readDomainPattern(...), $file->domain_patterns)));
+        $domains = array_values(array_filter(\array_map(Address::readDomainPattern(...), $file->domain_patterns)));
         foreach ($file->domains as $item) {
             $this->check('addresses.json', "domain {$item->host}", static fn() => self::same($item->allowed, Address::domainAllowed($item->host, $domains)));
         }
         foreach ($file->invalid_domain_patterns as $item) {
             $this->check('addresses.json', "invalid domain pattern {$item}", static fn() => self::same(null, Address::readDomainPattern($item)));
         }
-        $patterns = array_values(array_filter(array_map(Address::readPathPattern(...), $file->path_patterns)));
+        $patterns = array_values(array_filter(\array_map(Address::readPathPattern(...), $file->path_patterns)));
         foreach ($file->path_matches as $item) {
             $this->check('addresses.json', "path_match {$item->path}", static function () use ($item, $patterns): void {
                 $read = Address::readAppPath($item->path);
@@ -556,7 +556,7 @@ final class VectorsTest extends TestCase
      */
     private static function pick(array $names): array
     {
-        return array_map(static fn(string $name) => Vectors::key($name)['signingKey'], $names);
+        return \array_map(static fn(string $name) => Vectors::key($name)['signingKey'], $names);
     }
 
     /** What the approval callback of a case answers: see the description of requests.json. */
@@ -686,7 +686,7 @@ final class VectorsTest extends TestCase
                 self::same('no-store', $answer->headers['Cache-Control'] ?? null, 'cache');
             });
         }
-        $ranges = array_values(array_filter(array_map(Request::readAddressRange(...), $file->address_ranges)));
+        $ranges = array_values(array_filter(\array_map(Request::readAddressRange(...), $file->address_ranges)));
         foreach ($file->addresses as $item) {
             $this->check('requests.json', "address {$item->address}", static fn() => self::same($item->allowed, Request::addressAllowed($item->address, $ranges)));
         }
@@ -738,7 +738,7 @@ final class VectorsTest extends TestCase
             $versions[(string) $id] = $version;
         }
 
-        return ['revoked_key_ids' => array_map('strval', array_keys($state->revoked)), 'versions' => (object) $versions];
+        return ['revoked_key_ids' => \array_map('strval', array_keys($state->revoked)), 'versions' => (object) $versions];
     }
 
     public function testVerificationAndRevocations(): void
@@ -755,11 +755,11 @@ final class VectorsTest extends TestCase
                 self::same($item->state_after, self::stateAs($state), 'state');
             });
         }
-        $trust = ['keys' => Verify::trustedKeys(array_map(static fn(string $name): string => Vectors::key($name)['publicKey']->text, ['ed25519 live key 1', 'ed25519 backup key 1', 'ed25519 test key 1'])), 'mode' => 'live', 'platform' => 'android', 'identifier' => 'com.payease.app'];
+        $trust = ['keys' => Verify::trustedKeys(\array_map(static fn(string $name): string => Vectors::key($name)['publicKey']->text, ['ed25519 live key 1', 'ed25519 backup key 1', 'ed25519 test key 1'])), 'mode' => 'live', 'platform' => 'android', 'identifier' => 'com.payease.app'];
         $state = new AppState();
         foreach ($file->manifests as $item) {
             $this->check('verification.json', $item->name, static function () use ($item, $trust, $state): void {
-                self::same($item->results, array_map(self::resultOf(...), Verify::verifyManifest($item->manifest, $trust, $state, $item->now)));
+                self::same($item->results, \array_map(self::resultOf(...), Verify::verifyManifest($item->manifest, $trust, $state, $item->now)));
                 // From the first manifest that carried signed settings, the state names the ones the app holds
                 $after = self::stateAs($state);
                 self::same($item->state_after, isset($state->versions[Verify::SETTINGS_NAME]) ? $after + ['signed_settings' => $state->settings] : $after, 'state');
@@ -776,7 +776,7 @@ final class VectorsTest extends TestCase
                 $fresh = new AppState();
                 $trust = ['keys' => Verify::trustedKeys($item->signing_keys), 'mode' => 'live', 'platform' => 'android', 'identifier' => 'com.payease.app'];
                 self::same($item->revoked_key_id, Verify::acceptRevocation($item->notice, $trust, $fresh));
-                self::same(null === $item->revoked_key_id ? [] : [$item->revoked_key_id], array_map('strval', array_keys($fresh->revoked)), 'state');
+                self::same(null === $item->revoked_key_id ? [] : [$item->revoked_key_id], \array_map('strval', array_keys($fresh->revoked)), 'state');
             });
         }
         $this->done();
@@ -862,7 +862,7 @@ final class VectorsTest extends TestCase
                 self::same($item->versions_after, self::stateAs($again)['versions'], 'versions through a manifest');
             });
         }
-        $app = ['keys' => Verify::trustedKeys(array_map(static fn(string $name): string => Vectors::key($name)['publicKey']->text, ['ed25519 live key 1', 'ed25519 backup key 1', 'ed25519 test key 1'])), 'mode' => 'live', 'platform' => 'android', 'identifier' => 'com.payease.app'];
+        $app = ['keys' => Verify::trustedKeys(\array_map(static fn(string $name): string => Vectors::key($name)['publicKey']->text, ['ed25519 live key 1', 'ed25519 backup key 1', 'ed25519 test key 1'])), 'mode' => 'live', 'platform' => 'android', 'identifier' => 'com.payease.app'];
         foreach ($file->after as $item) {
             $this->check('withdrawals.json', "after {$item->name}", static function () use ($item, $file, $app): void {
                 $state = new AppState();

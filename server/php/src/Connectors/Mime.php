@@ -34,7 +34,7 @@ final class Mime
         }
         $words[] = $word;
 
-        return array_map(static fn(string $item): string => '=?UTF-8?B?' . base64_encode($item) . '?=', $words);
+        return \array_map(static fn(string $item): string => '=?UTF-8?B?' . base64_encode($item) . '?=', $words);
     }
 
     /** `"Shop" <hello@shop.example>`, or the address alone. */

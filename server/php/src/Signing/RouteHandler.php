@@ -37,7 +37,7 @@ final class RouteHandler
         foreach ($headers as $key => $value) {
             if (Bytes::asciiLower((string) $key) === $name) {
                 if (\is_array($value)) {
-                    return implode(', ', array_map(static fn(mixed $item): string => \is_scalar($item) ? (string) $item : '', $value));
+                    return implode(', ', \array_map(static fn(mixed $item): string => \is_scalar($item) ? (string) $item : '', $value));
                 }
 
                 return \is_scalar($value) ? (string) $value : null;

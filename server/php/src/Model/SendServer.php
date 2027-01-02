@@ -20,6 +20,6 @@ final class SendServer extends Model
         $this->variableStyle = self::string($data, 'variable_style');
         $variables = self::map($data, 'variables') ?? [];
         $this->accepted = self::int($variables, 'accepted') ?? 0;
-        $this->refused = array_map(static fn(array $x): array => ['name' => self::string($x, 'name'), 'code' => self::string($x, 'code')], self::maps($variables, 'refused'));
+        $this->refused = \array_map(static fn(array $x): array => ['name' => self::string($x, 'name'), 'code' => self::string($x, 'code')], self::maps($variables, 'refused'));
     }
 }

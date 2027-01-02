@@ -216,7 +216,7 @@ final class ReferralCodesTest extends TestCase
         self::assertSame('taken', $check->reason);
         self::assertSame(['K7M2QX9A', 'P4N8RT2W', 'H6J9VB3C'], $check->suggestions);
         self::assertSame('K7M2QX9A', $codes->suggest()->code);
-        self::assertSame(['/v1/referral-codes/cod_1/disable', '/v1/referral-codes/cod_1/enable', '/v1/referral-codes/check', '/v1/referral-codes/generate'], array_map(static fn($r): string => $r->getUri()->getPath(), $http->requests));
+        self::assertSame(['/v1/referral-codes/cod_1/disable', '/v1/referral-codes/cod_1/enable', '/v1/referral-codes/check', '/v1/referral-codes/generate'], \array_map(static fn($r): string => $r->getUri()->getPath(), $http->requests));
         foreach ($http->requests as $r) {
             self::assertSame('POST', $r->getMethod());
         }

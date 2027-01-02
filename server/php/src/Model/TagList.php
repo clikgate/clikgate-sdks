@@ -14,11 +14,11 @@ final class TagList extends Model
     public function __construct(array $wire)
     {
         parent::__construct($wire);
-        $this->data = array_map(static fn(array $m): TagCount => new TagCount($m), self::maps($wire, 'data'));
+        $this->data = \array_map(static fn(array $m): TagCount => new TagCount($m), self::maps($wire, 'data'));
     }
 
     protected function derived(): array
     {
-        return ['data' => array_map(static fn(Model $m): array => $m->toArray(), $this->data)];
+        return ['data' => \array_map(static fn(Model $m): array => $m->toArray(), $this->data)];
     }
 }

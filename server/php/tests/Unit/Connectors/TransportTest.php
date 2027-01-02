@@ -230,7 +230,7 @@ final class TransportTest extends TestCase
                 self::assertGreaterThan(200_000, (int) substr($got[\count($start) + 5], 8));
             }
         } finally {
-            array_map(unlink(...), glob("{$folder}/*") ?: []);
+            \array_map(unlink(...), glob("{$folder}/*") ?: []);
             rmdir($folder);
         }
     }
@@ -259,7 +259,7 @@ final class TransportTest extends TestCase
         $got = json_decode((string) stream_get_contents($socket), true);
         self::assertIsArray($got);
 
-        return [$said, array_values(array_map(Cases::text(...), $got))];
+        return [$said, array_values(\array_map(Cases::text(...), $got))];
     }
 
     public function testSesFindsItsCredentialsInTheEnvironment(): void

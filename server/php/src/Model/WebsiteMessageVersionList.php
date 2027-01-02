@@ -16,7 +16,7 @@ final class WebsiteMessageVersionList extends Model
     {
         parent::__construct($data);
         $this->object = self::string($data, 'object');
-        $this->data = array_map(static fn(array $x): WebsiteMessageVersion => new WebsiteMessageVersion($x), self::maps($data, 'data'));
+        $this->data = \array_map(static fn(array $x): WebsiteMessageVersion => new WebsiteMessageVersion($x), self::maps($data, 'data'));
     }
 
     protected function derived(): array
@@ -24,7 +24,7 @@ final class WebsiteMessageVersionList extends Model
         $wire = $this->wireData();
         $out = [];
         if (\array_key_exists('data', $wire)) {
-            $out['data'] = array_map(static fn(Model $x): array => $x->toArray(), $this->data);
+            $out['data'] = \array_map(static fn(Model $x): array => $x->toArray(), $this->data);
         }
 
         return $out;

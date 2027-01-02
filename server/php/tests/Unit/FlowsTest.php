@@ -55,7 +55,7 @@ final class FlowsTest extends TestCase
         $flows->removePeople('flw_1', [self::CUSTOMER_ID]);
         $flows->addSegment('flw_1', 'seg_1');
         $flows->removeEveryone('flw_1');
-        self::assertSame(['/v1/flows/flw_1/people', '/v1/flows/flw_1/people/remove', '/v1/flows/flw_1/people', '/v1/flows/flw_1/people/remove'], array_map(static fn($r): string => $r->getUri()->getPath(), $http->requests));
+        self::assertSame(['/v1/flows/flw_1/people', '/v1/flows/flw_1/people/remove', '/v1/flows/flw_1/people', '/v1/flows/flw_1/people/remove'], \array_map(static fn($r): string => $r->getUri()->getPath(), $http->requests));
         foreach ($http->requests as $r) {
             self::assertSame('POST', $r->getMethod());
             self::assertSame('', $r->getUri()->getQuery());
@@ -186,7 +186,7 @@ final class FlowsTest extends TestCase
             '/v1/flows/flw_1/ab-tests/stp_1/breakdown?category=platform',
             '/v1/flows/flw_1/ab-tests/stp_1/breakdown?category=platform&version_id=flv_1',
             '/v1/flows/flw_1/export?report=steps&version_id=flv_1',
-        ], array_map(static fn($r): string => $r->getUri()->getPath() . '?' . $r->getUri()->getQuery(), $http->requests));
+        ], \array_map(static fn($r): string => $r->getUri()->getPath() . '?' . $r->getUri()->getQuery(), $http->requests));
     }
 
     public function testExportGivesTheCsvTextAndNeverLogsIt(): void

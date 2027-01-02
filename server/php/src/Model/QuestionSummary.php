@@ -24,7 +24,7 @@ final class QuestionSummary extends Model
         $this->messageId = self::string($data, 'message_id');
         $this->people = self::int($data, 'people');
         $this->peopleText = self::string($data, 'people_text');
-        $this->questions = array_map(static fn(array $m): QuestionResult => new QuestionResult($m), self::maps($data, 'questions'));
+        $this->questions = \array_map(static fn(array $m): QuestionResult => new QuestionResult($m), self::maps($data, 'questions'));
         $this->anonymousReveals = self::int($data, 'anonymous_reveals');
         $this->livemode = self::bool($data, 'livemode') ?? false;
     }

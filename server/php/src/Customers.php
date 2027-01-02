@@ -204,7 +204,7 @@ final class Customers
             'filters' => \is_array($filters) ? ([] === $filters ? new \stdClass() : $filters) : null,
             'view_id' => $params['viewId'] ?? null,
             'columns' => isset($params['columns'])
-                ? array_map(static fn(ExportColumn|string $c): string => $c instanceof ExportColumn ? $c->value : $c, $params['columns'])
+                ? \array_map(static fn(ExportColumn|string $c): string => $c instanceof ExportColumn ? $c->value : $c, $params['columns'])
                 : null,
         ]);
         $req = (new ApiRequest('POST', '/v1/customers/export'))->withBody($body)->withOptions($requestOptions);

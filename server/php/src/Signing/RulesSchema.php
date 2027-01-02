@@ -463,7 +463,7 @@ final class RulesSchema
             customActions: $customActions,
             requests: Text::secretRequestRules($requestLanguages, $secretWords, $requestWords),
             words: Text::wordList($blockedList, $allowedPhrases),
-            contacts: Text::contactAllowances($contacts, array_map(static fn(array $pattern): string => ($pattern['subdomains'] ? '*.' : '') . $pattern['host'], $domains)),
+            contacts: Text::contactAllowances($contacts, \array_map(static fn(array $pattern): string => ($pattern['subdomains'] ? '*.' : '') . $pattern['host'], $domains)),
             placeholders: $placeholders,
             translationKeys: $translationKeys,
             languages: $languages,

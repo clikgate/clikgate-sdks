@@ -34,11 +34,11 @@ final class GoalKindsTest extends TestCase
 
     public function testEnumValues(): void
     {
-        self::assertSame(['standard', 'payment'], array_map(static fn(GoalKind $k): string => $k->value, GoalKind::cases()));
-        self::assertSame(['counted', 'waiting', 'refused', 'received'], array_map(static fn(GoalStatus $s): string => $s->value, GoalStatus::cases()));
+        self::assertSame(['standard', 'payment'], \array_map(static fn(GoalKind $k): string => $k->value, GoalKind::cases()));
+        self::assertSame(['counted', 'waiting', 'refused', 'received'], \array_map(static fn(GoalStatus $s): string => $s->value, GoalStatus::cases()));
         self::assertSame('mtn_momo', Provider::MtnMomo->value);
         self::assertSame(Provider::Paystack, Provider::from('paystack'));
-        self::assertNotContains('deferred', array_map(static fn(GoalStatus $s): string => $s->value, GoalStatus::cases()));
+        self::assertNotContains('deferred', \array_map(static fn(GoalStatus $s): string => $s->value, GoalStatus::cases()));
         self::assertSame('"counted"', json_encode(GoalStatus::Counted, \JSON_THROW_ON_ERROR));
     }
 
@@ -48,7 +48,7 @@ final class GoalKindsTest extends TestCase
         $c = $this->client($http);
         $c->goals->send('order_paid', ['reference' => 'T1', 'value' => '7500', 'provider' => Provider::Paystack]);
         $c->goals->send('order_paid', ['reference' => 'T2', 'value' => '10', 'provider' => 'acme_pay']);
-        self::assertSame(['paystack', 'acme_pay'], array_map(static fn(array $b): mixed => $b['provider'], $http->bodies()));
+        self::assertSame(['paystack', 'acme_pay'], \array_map(static fn(array $b): mixed => $b['provider'], $http->bodies()));
     }
 
     /** @return iterable<string, array{mixed}> */
@@ -108,7 +108,7 @@ final class GoalKindsTest extends TestCase
         $http = new RecordingClient(static fn(): ResponseInterface => new Response(201, [], '{"object":"goal_event","status":"deferred","goal_kind":"subscription","future":1}'));
         $event = $this->client($http)->goals->send('order_paid', ['reference' => 'T1']);
         self::assertSame('deferred', $event['status']);
-        self::assertNotContains($event['status'], array_map(static fn(GoalStatus $s): string => $s->value, GoalStatus::cases()));
+        self::assertNotContains($event['status'], \array_map(static fn(GoalStatus $s): string => $s->value, GoalStatus::cases()));
         self::assertSame(1, $event['future']);
     }
 

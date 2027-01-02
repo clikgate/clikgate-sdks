@@ -71,7 +71,7 @@ final class PushTest extends TestCase
         self::assertSame(self::APP, $status->appId);
         self::assertTrue($status->clikgateSends);
         self::assertFalse($status->uninstallChecks);
-        self::assertSame(['fcm', 'a_provider_added_later'], array_map(static fn($c): string => $c->provider, $status->credentials));
+        self::assertSame(['fcm', 'a_provider_added_later'], \array_map(static fn($c): string => $c->provider, $status->credentials));
         self::assertSame('valid', $status->credentials[0]->status);
         self::assertTrue($status->canTurnOn);
         self::assertSame(1204, $status->devicesWithToken);
@@ -92,7 +92,7 @@ final class PushTest extends TestCase
         $push->updateSending(self::APP, ['clikgateSends' => false], ['idempotencyKey' => 'my-key']);
         self::assertTrue($settings->clikgateSends);
         self::assertSame('x', $settings['stored_later']);
-        self::assertSame(['PATCH', 'PATCH'], array_map(static fn($r): string => $r->getMethod(), $http->requests));
+        self::assertSame(['PATCH', 'PATCH'], \array_map(static fn($r): string => $r->getMethod(), $http->requests));
         self::assertSame('/v1/apps/' . self::APP . '/sdk-settings', $http->requests[0]->getUri()->getPath());
         self::assertSame([['push_sending' => ['clikgate_sends' => true]], ['push_sending' => ['clikgate_sends' => false]]], $http->bodies());
         $keys = $http->headers('Idempotency-Key');
@@ -153,7 +153,7 @@ final class PushTest extends TestCase
         $list = $push->listCredentials(self::APP);
         $push->deleteCredentials(self::APP, PushProvider::Fcm);
         self::assertSame('list', $list->object);
-        self::assertSame(['apns', 'fcm'], array_map(static fn(PushCredential $c): string => $c->provider, $list->data));
+        self::assertSame(['apns', 'fcm'], \array_map(static fn(PushCredential $c): string => $c->provider, $list->data));
         self::assertSame('invalid', $list->data[1]->status);
         self::assertSame('GET', $http->requests[0]->getMethod());
         self::assertSame('/v1/apps/' . self::APP . '/push-credentials', $http->requests[0]->getUri()->getPath());
@@ -303,7 +303,7 @@ final class PushTest extends TestCase
                 }
             }
         }
-        $lines = array_map(static fn(array $l): string => $l[1], $logger->lines);
+        $lines = \array_map(static fn(array $l): string => $l[1], $logger->lines);
         foreach ([...$lines, ...$errors] as $line) {
             foreach (['PUSHSECRETP8KEYTEXT', self::ACCOUNT_SECRET, self::TOKEN] as $secret) {
                 self::assertStringNotContainsString($secret, (string) $line);

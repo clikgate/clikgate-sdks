@@ -42,7 +42,7 @@ final class UninstallCheckRequest extends Model
         $this->appId = self::string($data, 'app_id');
         $this->platform = self::string($data, 'platform');
         $this->respondBy = self::string($data, 'respond_by');
-        $this->installations = array_map(static fn(array $x): UninstallCheckInstallation => new UninstallCheckInstallation($x), self::maps($data, 'installations'));
+        $this->installations = \array_map(static fn(array $x): UninstallCheckInstallation => new UninstallCheckInstallation($x), self::maps($data, 'installations'));
         $this->status = self::str($data, 'status');
         $this->reason = self::str($data, 'reason');
         $this->sentAt = self::str($data, 'sent_at');
@@ -56,7 +56,7 @@ final class UninstallCheckRequest extends Model
         $wire = $this->wireData();
         $out = [];
         if (\array_key_exists('installations', $wire)) {
-            $out['installations'] = array_map(static fn(Model $x): array => $x->toArray(), $this->installations);
+            $out['installations'] = \array_map(static fn(Model $x): array => $x->toArray(), $this->installations);
         }
         foreach (self::ONLY_FROM_GET as $nullable) {
             if (!\array_key_exists($nullable, $wire)) {

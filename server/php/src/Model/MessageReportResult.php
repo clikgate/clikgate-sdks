@@ -16,6 +16,6 @@ final class MessageReportResult extends Model
     {
         parent::__construct($data);
         $this->accepted = self::int($data, 'accepted') ?? 0;
-        $this->rejected = array_map(static fn(array $x): array => ['index' => self::int($x, 'index') ?? 0, 'code' => self::string($x, 'code')], self::maps($data, 'rejected'));
+        $this->rejected = \array_map(static fn(array $x): array => ['index' => self::int($x, 'index') ?? 0, 'code' => self::string($x, 'code')], self::maps($data, 'rejected'));
     }
 }

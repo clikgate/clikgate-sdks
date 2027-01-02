@@ -18,7 +18,7 @@ final class PushResults extends Model
     {
         parent::__construct($data);
         $this->object = self::string($data, 'object');
-        $this->results = array_map(static fn(array $x): PushResultOutcome => new PushResultOutcome($x), self::maps($data, 'results'));
+        $this->results = \array_map(static fn(array $x): PushResultOutcome => new PushResultOutcome($x), self::maps($data, 'results'));
         $this->livemode = self::bool($data, 'livemode') ?? false;
     }
 
@@ -26,7 +26,7 @@ final class PushResults extends Model
     {
         $out = [];
         if (\array_key_exists('results', $this->wireData())) {
-            $out['results'] = array_map(static fn(Model $x): array => $x->toArray(), $this->results);
+            $out['results'] = \array_map(static fn(Model $x): array => $x->toArray(), $this->results);
         }
 
         return $out;

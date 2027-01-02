@@ -39,7 +39,7 @@ final class WorkerTest extends TestCase
     /** @return list<string> */
     private static function registered(): array
     {
-        return array_map(Fixtures::publicText(...), ['ed25519 live key 1', 'ed25519 backup key 1', 'p256 test key 1']);
+        return \array_map(Fixtures::publicText(...), ['ed25519 live key 1', 'ed25519 backup key 1', 'p256 test key 1']);
     }
 
     public function testThreeServersSignEachRequestExactlyOnce(): void
@@ -67,7 +67,7 @@ final class WorkerTest extends TestCase
             $kids = array_column($item['result']['signatures'][0], 'kid');
             self::assertSame('test' === $item['request']['mode'] ? ['vsdzfifgvomztp5m'] : ['njqwrd5z7c3fhqdz', 'j4ifijqjvixs2b3h'], $kids, $id);
         }
-        $servers = array_unique(array_merge(...array_map(static fn(array $item): array => $item['leased_to'], array_values($fake->state['requests']))));
+        $servers = array_unique(array_merge(...\array_map(static fn(array $item): array => $item['leased_to'], array_values($fake->state['requests']))));
         self::assertCount(3, $servers, 'the work is shared');
         self::assertCount(3, $fake->state['presence']);
     }

@@ -24,7 +24,7 @@ final class AbTestBreakdown extends Model
         $this->flowId = self::string($data, 'flow_id');
         $this->stepId = self::string($data, 'step_id');
         $this->category = self::string($data, 'category');
-        $this->rows = array_map(static fn(array $x): AbCategoryRow => new AbCategoryRow($x), self::maps($data, 'rows'));
+        $this->rows = \array_map(static fn(array $x): AbCategoryRow => new AbCategoryRow($x), self::maps($data, 'rows'));
         $this->note = self::str($data, 'note');
         $this->livemode = self::bool($data, 'livemode') ?? false;
     }
@@ -34,7 +34,7 @@ final class AbTestBreakdown extends Model
         $wire = $this->wireData();
         $out = [];
         if (\array_key_exists('rows', $wire)) {
-            $out['rows'] = array_map(static fn(Model $x): array => $x->toArray(), $this->rows);
+            $out['rows'] = \array_map(static fn(Model $x): array => $x->toArray(), $this->rows);
         }
 
         return $out;

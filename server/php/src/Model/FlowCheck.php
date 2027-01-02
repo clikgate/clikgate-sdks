@@ -23,7 +23,7 @@ final class FlowCheck extends Model
         $this->object = self::string($data, 'object');
         $this->ok = self::bool($data, 'ok') ?? false;
         $this->needsApproval = self::bool($data, 'needs_approval') ?? false;
-        $this->problems = array_map(static fn(array $x): FlowProblem => new FlowProblem($x), self::maps($data, 'problems'));
+        $this->problems = \array_map(static fn(array $x): FlowProblem => new FlowProblem($x), self::maps($data, 'problems'));
         $this->peopleAtRemovedSteps = self::int($data, 'people_at_removed_steps');
         $this->livemode = self::bool($data, 'livemode') ?? false;
     }
@@ -33,7 +33,7 @@ final class FlowCheck extends Model
         $wire = $this->wireData();
         $out = [];
         if (\array_key_exists('problems', $wire)) {
-            $out['problems'] = array_map(static fn(Model $x): array => $x->toArray(), $this->problems);
+            $out['problems'] = \array_map(static fn(Model $x): array => $x->toArray(), $this->problems);
         }
 
         return $out;

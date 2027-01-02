@@ -29,8 +29,8 @@ final class WebsiteMessageResults extends Model
         $this->dateTo = self::str($data, 'date_to');
         $m = self::map($data, 'totals');
         $this->totals = null === $m ? null : new WebsiteResultTotals($m);
-        $this->variants = array_map(static fn(array $x): WebsiteResultRow => new WebsiteResultRow($x), self::maps($data, 'variants'));
-        $this->pages = array_map(static fn(array $x): WebsiteResultRow => new WebsiteResultRow($x), self::maps($data, 'pages'));
+        $this->variants = \array_map(static fn(array $x): WebsiteResultRow => new WebsiteResultRow($x), self::maps($data, 'variants'));
+        $this->pages = \array_map(static fn(array $x): WebsiteResultRow => new WebsiteResultRow($x), self::maps($data, 'pages'));
         $this->verdict = self::str($data, 'verdict');
         $this->livemode = self::bool($data, 'livemode') ?? false;
     }
@@ -43,10 +43,10 @@ final class WebsiteMessageResults extends Model
             $out['totals'] = $this->totals->toArray();
         }
         if (\array_key_exists('variants', $wire)) {
-            $out['variants'] = array_map(static fn(Model $x): array => $x->toArray(), $this->variants);
+            $out['variants'] = \array_map(static fn(Model $x): array => $x->toArray(), $this->variants);
         }
         if (\array_key_exists('pages', $wire)) {
-            $out['pages'] = array_map(static fn(Model $x): array => $x->toArray(), $this->pages);
+            $out['pages'] = \array_map(static fn(Model $x): array => $x->toArray(), $this->pages);
         }
 
         return $out;

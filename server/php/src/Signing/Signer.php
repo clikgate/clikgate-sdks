@@ -418,7 +418,7 @@ final class Signer
         if (!\in_array($secret->role, self::SLOT_ROLES[$slot], true)) {
             throw new SigningConfigurationException(
                 'signing_key_wrong_slot',
-                'signing.' . self::SLOT_NAME[$slot] . " holds a {$secret->role} key (cgsk_{$secret->role}_). It takes " . implode(' or ', array_map(static fn(string $role): string => "cgsk_{$role}_", self::SLOT_ROLES[$slot])) . ' keys',
+                'signing.' . self::SLOT_NAME[$slot] . " holds a {$secret->role} key (cgsk_{$secret->role}_). It takes " . implode(' or ', \array_map(static fn(string $role): string => "cgsk_{$role}_", self::SLOT_ROLES[$slot])) . ' keys',
             );
         }
 
@@ -628,7 +628,7 @@ final class Signer
                 return "no {$role} key";
             }
 
-            return implode(', ', array_map(static fn(SigningKey $key): string => "{$role} key {$key->publicKey()->keyId} ({$key->source()})", $keys));
+            return implode(', ', \array_map(static fn(SigningKey $key): string => "{$role} key {$key->publicKey()->keyId} ({$key->source()})", $keys));
         };
         $line = "Clikgate signing is on: {$part('live')}, {$part('backup')}, {$part('test')}; keys from {$this->keysFrom}; rules {$this->rulesName}; mode {$this->rules->mode}";
 
@@ -1022,7 +1022,7 @@ final class Signer
         if ('withdraw' === $request->purpose) {
             // A notice is signed only for a message this signer signed, up to the version it signed: whoever sends
             // the requests can't take away a version that was never published, or the ones still to come. In every mode
-            if (null === $withdrawn || !Approval::withdrawsWhatWasSigned($request, $withdrawn, array_map(static fn(SigningKey $key): PublicKey => $key->publicKey(), $keys))) {
+            if (null === $withdrawn || !Approval::withdrawsWhatWasSigned($request, $withdrawn, \array_map(static fn(SigningKey $key): PublicKey => $key->publicKey(), $keys))) {
                 return $this->refused($request->id, [Reasons::withdrawalNotProven()]);
             }
             // And only so many an hour
@@ -1040,7 +1040,7 @@ final class Signer
         $renewal = 'approval' === $this->rules->mode
             && $waits
             && $this->rules->approvalRenewUnchanged
-            && Approval::renewsWhatWasSigned($request, array_map(static fn(SigningKey $key): PublicKey => $key->publicKey(), $keys), $now);
+            && Approval::renewsWhatWasSigned($request, \array_map(static fn(SigningKey $key): PublicKey => $key->publicKey(), $keys), $now);
         if ($renewal) {
             // The request's ID and nothing of its documents or of a key
             $this->logger->info("Clikgate signing: request {$request->id} is a renewal of unchanged content and was signed without a second approval", ['clikgate_code' => 'signing_renewed_unchanged', 'request_id' => $request->id]);
@@ -1097,7 +1097,7 @@ final class Signer
         // is written now, into the text that is signed, and the answer carries that text
         $preview = 'preview' === $request->purpose;
         $previewEnd = $this->nowSeconds() + Documents::PREVIEW_SECONDS;
-        $signedDocuments = $preview ? array_map(static fn(string $text): string => Documents::previewWithEnd($text, $previewEnd), $request->documents) : $request->documents;
+        $signedDocuments = $preview ? \array_map(static fn(string $text): string => Documents::previewWithEnd($text, $previewEnd), $request->documents) : $request->documents;
         try {
             foreach ($signedDocuments as $text) {
                 $forDocument = [];

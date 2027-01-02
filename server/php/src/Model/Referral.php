@@ -59,7 +59,7 @@ final class Referral extends Model
         $this->source = self::string($data, 'source');
         $this->matchType = self::str($data, 'match_type');
         $this->currentStep = self::int($data, 'current_step') ?? 0;
-        $this->stepsCompleted = array_map(static fn(array $s): ReferralStep => new ReferralStep($s), self::maps($data, 'steps_completed'));
+        $this->stepsCompleted = \array_map(static fn(array $s): ReferralStep => new ReferralStep($s), self::maps($data, 'steps_completed'));
         $this->stepDeadlineAt = self::str($data, 'step_deadline_at');
         $this->holdUntil = self::str($data, 'hold_until');
         $this->qualifiedAt = self::str($data, 'qualified_at');

@@ -30,7 +30,7 @@ final class FlowPage extends Model
     {
         parent::__construct($data);
         $this->object = self::string($data, 'object');
-        $this->data = array_map(static fn(array $x): FlowListItem => new FlowListItem($x), self::maps($data, 'data'));
+        $this->data = \array_map(static fn(array $x): FlowListItem => new FlowListItem($x), self::maps($data, 'data'));
         $this->hasMore = self::bool($data, 'has_more') ?? false;
         $this->nextCursor = self::str($data, 'next_cursor');
         $this->liveFlows = self::int($data, 'live_flows');
@@ -50,7 +50,7 @@ final class FlowPage extends Model
         $wire = $this->wireData();
         $out = [];
         if (\array_key_exists('data', $wire)) {
-            $out['data'] = array_map(static fn(Model $x): array => $x->toArray(), $this->data);
+            $out['data'] = \array_map(static fn(Model $x): array => $x->toArray(), $this->data);
         }
         if ([] === ($wire['hidden'] ?? null)) {
             $out['hidden'] = new \stdClass();

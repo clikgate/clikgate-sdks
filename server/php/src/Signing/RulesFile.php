@@ -363,7 +363,7 @@ final class RulesFile
             return $out;
         }
         if (\is_array($value)) {
-            return array_values(array_map(self::given(...), array_filter($value, static fn(mixed $item): bool => null !== $item)));
+            return array_values(\array_map(self::given(...), array_filter($value, static fn(mixed $item): bool => null !== $item)));
         }
 
         return self::wholeNumber($value) ?? $value;

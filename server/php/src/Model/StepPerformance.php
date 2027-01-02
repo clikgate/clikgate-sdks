@@ -38,7 +38,7 @@ final class StepPerformance extends Model
         $this->converted = self::int($data, 'converted');
         $this->waitingNow = self::int($data, 'waiting_now');
         $this->late = self::int($data, 'late');
-        $this->outcomes = array_map(static fn(array $x): StepOutcomeCount => new StepOutcomeCount($x), self::maps($data, 'outcomes'));
+        $this->outcomes = \array_map(static fn(array $x): StepOutcomeCount => new StepOutcomeCount($x), self::maps($data, 'outcomes'));
         $this->medianMinutesToNext = self::float($data, 'median_minutes_to_next');
         $this->shown = self::int($data, 'shown');
         $this->tapped = self::int($data, 'tapped');
@@ -51,7 +51,7 @@ final class StepPerformance extends Model
         $wire = $this->wireData();
         $out = [];
         if (\array_key_exists('outcomes', $wire)) {
-            $out['outcomes'] = array_map(static fn(Model $x): array => $x->toArray(), $this->outcomes);
+            $out['outcomes'] = \array_map(static fn(Model $x): array => $x->toArray(), $this->outcomes);
         }
         if ([] === ($wire['hidden'] ?? null)) {
             $out['hidden'] = new \stdClass();

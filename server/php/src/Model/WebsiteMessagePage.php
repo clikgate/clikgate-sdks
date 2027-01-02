@@ -21,7 +21,7 @@ final class WebsiteMessagePage extends Model
     {
         parent::__construct($data);
         $this->object = self::string($data, 'object');
-        $this->data = array_map(static fn(array $x): WebsiteMessage => new WebsiteMessage($x), self::maps($data, 'data'));
+        $this->data = \array_map(static fn(array $x): WebsiteMessage => new WebsiteMessage($x), self::maps($data, 'data'));
         $this->hasMore = self::bool($data, 'has_more') ?? false;
         $this->nextCursor = self::str($data, 'next_cursor');
         $this->liveMessages = self::int($data, 'live_messages');
@@ -33,7 +33,7 @@ final class WebsiteMessagePage extends Model
         $wire = $this->wireData();
         $out = [];
         if (\array_key_exists('data', $wire)) {
-            $out['data'] = array_map(static fn(Model $x): array => $x->toArray(), $this->data);
+            $out['data'] = \array_map(static fn(Model $x): array => $x->toArray(), $this->data);
         }
 
         return $out;

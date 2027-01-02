@@ -23,7 +23,7 @@ final class FlowAbTests extends Model
         $this->flowId = self::string($data, 'flow_id');
         $this->dateFrom = self::str($data, 'date_from');
         $this->dateTo = self::str($data, 'date_to');
-        $this->tests = array_map(static fn(array $x): AbTestResult => new AbTestResult($x), self::maps($data, 'tests'));
+        $this->tests = \array_map(static fn(array $x): AbTestResult => new AbTestResult($x), self::maps($data, 'tests'));
         $this->livemode = self::bool($data, 'livemode') ?? false;
     }
 
@@ -32,7 +32,7 @@ final class FlowAbTests extends Model
         $wire = $this->wireData();
         $out = [];
         if (\array_key_exists('tests', $wire)) {
-            $out['tests'] = array_map(static fn(Model $x): array => $x->toArray(), $this->tests);
+            $out['tests'] = \array_map(static fn(Model $x): array => $x->toArray(), $this->tests);
         }
 
         return $out;

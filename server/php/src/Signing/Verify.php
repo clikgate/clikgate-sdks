@@ -593,7 +593,7 @@ final class Verify
     /** @return list<list<string>> */
     private static function valueSecrets(): array
     {
-        return self::$valueSecrets ??= array_map(static fn(string $item): array => explode(' ', $item), Text::valueSecretWords());
+        return self::$valueSecrets ??= \array_map(static fn(string $item): array => explode(' ', $item), Text::valueSecretWords());
     }
 
     /**
@@ -603,7 +603,7 @@ final class Verify
      */
     private static function valuePhraseWords(): array
     {
-        return self::$valuePhraseWords ??= array_map(static fn(string $item): array => [$item], [...Text::valueRequestWords(), ...Text::valueContactWords()]);
+        return self::$valuePhraseWords ??= \array_map(static fn(string $item): array => [$item], [...Text::valueRequestWords(), ...Text::valueContactWords()]);
     }
 
     private static function sameOrPlural(string $unit, string $word): bool
@@ -690,7 +690,7 @@ final class Verify
         if ($count < 1 || $count > $shape['max_characters']) {
             return false;
         }
-        $points = array_map(Bytes::codePoint(...), $chars);
+        $points = \array_map(Bytes::codePoint(...), $chars);
         $script = null;
         $letters = 0;
         $words = 1;
@@ -855,7 +855,7 @@ final class Verify
             return false;
         }
         $chars = Bytes::chars($value);
-        $points = array_map(Bytes::codePoint(...), $chars);
+        $points = \array_map(Bytes::codePoint(...), $chars);
         $count = \count($points);
         if ($count < 1 || $count > 24) {
             return false;

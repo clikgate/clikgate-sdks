@@ -449,7 +449,7 @@ final class Request
         if ($trustedProxies <= 0) {
             return $remoteAddress;
         }
-        $entries = array_values(array_filter(array_map(Bytes::trimSpaces(...), explode(',', $forwardedFor ?? '')), static fn(string $item): bool => '' !== $item));
+        $entries = array_values(array_filter(\array_map(Bytes::trimSpaces(...), explode(',', $forwardedFor ?? '')), static fn(string $item): bool => '' !== $item));
 
         return $entries[\count($entries) - $trustedProxies] ?? null;
     }

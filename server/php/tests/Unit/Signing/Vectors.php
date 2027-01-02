@@ -59,7 +59,7 @@ final class Vectors
     public static function decode(mixed $value): mixed
     {
         if (\is_array($value)) {
-            return array_map(self::decode(...), $value);
+            return \array_map(self::decode(...), $value);
         }
         if ($value instanceof \stdClass) {
             $vars = get_object_vars($value);
@@ -89,7 +89,7 @@ final class Vectors
         }
         if (\is_array($value)) {
             if (array_is_list($value)) {
-                return array_map(self::plain(...), $value);
+                return \array_map(self::plain(...), $value);
             }
             $out = [];
             foreach ($value as $key => $item) {
@@ -114,7 +114,7 @@ final class Vectors
         return [
             'mode' => $rules->mode,
             'organization' => $rules->organization,
-            'web' => ['domains' => array_map($domain, $rules->domains), 'link_domains' => array_map($domain, $rules->linkDomains), 'parameters' => $rules->webParameters],
+            'web' => ['domains' => \array_map($domain, $rules->domains), 'link_domains' => \array_map($domain, $rules->linkDomains), 'parameters' => $rules->webParameters],
             'app' => ['schemes' => $rules->schemes, 'paths' => $rules->paths, 'other_paths' => $rules->otherPaths],
             'custom_actions' => $rules->customActions,
             'placeholders' => $rules->placeholders,
@@ -131,13 +131,13 @@ final class Vectors
                     'slack_webhook_env' => $rules->links['slackWebhookEnv'],
                     'notify_webhook' => $rules->links['notifyWebhook'],
                     'notify_secret_env' => $rules->links['notifySecretEnv'],
-                    'image_hosts' => array_map($domain, $rules->links['imageHosts']),
+                    'image_hosts' => \array_map($domain, $rules->links['imageHosts']),
                     'max_per_hour' => $rules->links['maxPerHour'],
                 ],
             ],
             'limits' => ['requests_per_hour' => $rules->requestsPerHour, 'max_days' => $rules->maxDays, 'max_start_days' => $rules->maxStartDays],
             'keys' => $rules->keys,
-            'public_keys' => array_map(static fn(PublicKey $key): string => $key->text, $rules->publicKeys),
+            'public_keys' => \array_map(static fn(PublicKey $key): string => $key->text, $rules->publicKeys),
         ];
     }
 }

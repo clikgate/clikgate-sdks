@@ -560,7 +560,7 @@ final class Text
         $points = self::codePoints($value);
         $total = \count($points);
         // For each character: 0, or 1 for the `{` of a placeholder and 2 for the rest of it
-        $chars = array_map(Bytes::fromCodePoint(...), $points);
+        $chars = \array_map(Bytes::fromCodePoint(...), $points);
         $spans = array_fill(0, $total, 0);
         for ($i = 0; $i < $total; ++$i) {
             $found = '{' === $chars[$i] ? self::placeholderAt($chars, $i) : null;
@@ -1170,8 +1170,8 @@ final class Text
         $orders = self::displayOrders($value);
 
         return [
-            'fromLeft' => array_map(static fn(string $item): string => self::fold($item, $apart), $orders['fromLeft']),
-            'fromRight' => array_map(static fn(string $item): string => self::fold($item, $apart), $orders['fromRight']),
+            'fromLeft' => \array_map(static fn(string $item): string => self::fold($item, $apart), $orders['fromLeft']),
+            'fromRight' => \array_map(static fn(string $item): string => self::fold($item, $apart), $orders['fromRight']),
         ];
     }
 
@@ -2742,7 +2742,7 @@ final class Text
     public static function contactAllowances(array $contactDetails, array $domains): array
     {
         return [
-            'entries' => array_map(static fn(string $item): string => Bytes::trimSpaces(self::withoutMarks(self::fold($item))), $contactDetails),
+            'entries' => \array_map(static fn(string $item): string => Bytes::trimSpaces(self::withoutMarks(self::fold($item))), $contactDetails),
             'domains' => $domains,
         ];
     }

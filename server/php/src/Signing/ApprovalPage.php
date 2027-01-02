@@ -101,7 +101,7 @@ final class ApprovalPage
             \is_int($value) => (string) $value,
             $value instanceof Decimal => $value->text,
             $value instanceof JsonObject => '[object Object]',
-            \is_array($value) => implode(',', array_map(static fn(mixed $item): string => null === $item ? '' : self::text($item), $value)),
+            \is_array($value) => implode(',', \array_map(static fn(mixed $item): string => null === $item ? '' : self::text($item), $value)),
             default => '',
         };
     }
@@ -195,7 +195,7 @@ final class ApprovalPage
         }
         $left = array_values(array_filter(Text::placeholdersIn($shown), static fn(string $name): bool => \in_array($name, $names, true)));
         if ([] !== $left) {
-            $html .= '<div class="n">' . implode(', ', array_map(static fn(string $name): string => self::code("{{$name}}"), $left)) . ': filled in on the phone with a value that Clikgate sends when the message is delivered. Nobody signs that value.</div>';
+            $html .= '<div class="n">' . implode(', ', \array_map(static fn(string $name): string => self::code("{{$name}}"), $left)) . ': filled in on the phone with a value that Clikgate sends when the message is delivered. Nobody signs that value.</div>';
         } elseif ($shown !== $value) {
             $html .= '<div class="n">Shown here with its fallback texts. On a phone each name in braces may instead be a value that Clikgate sends when the message is delivered. Nobody signs that value.</div>';
         }
@@ -356,7 +356,7 @@ final class ApprovalPage
             return $html . "<p class=\"warn\">These settings can't be read, or aren't " . self::escape($mode) . ' settings. They would not be signed.</p>';
         }
         $list = static function (mixed $items): string {
-            $codes = array_map(static fn(mixed $item): string => self::code(self::text($item)), \is_array($items) ? $items : []);
+            $codes = \array_map(static fn(mixed $item): string => self::code(self::text($item)), \is_array($items) ? $items : []);
 
             return [] === $codes ? 'none' : implode(', ', $codes);
         };
@@ -428,7 +428,7 @@ final class ApprovalPage
                 continue;
             }
             $apps = $d->get('apps');
-            $shows = 'all' === $apps ? 'every app of the organisation' : implode(', ', array_map(static fn(mixed $app): string => $app instanceof JsonObject ? self::text($app->get('identifier')) . ' (' . self::text($app->get('platform')) . ')' : '', \is_array($apps) ? $apps : []));
+            $shows = 'all' === $apps ? 'every app of the organisation' : implode(', ', \array_map(static fn(mixed $app): string => $app instanceof JsonObject ? self::text($app->get('identifier')) . ' (' . self::text($app->get('platform')) . ')' : '', \is_array($apps) ? $apps : []));
             $variant = $d->get('variant');
             $preview = $d->get('preview');
             $html .= '<h2>' . self::escape(null === $variant ? 'The message' : 'Variant ' . self::text($variant)) . '</h2><table>'

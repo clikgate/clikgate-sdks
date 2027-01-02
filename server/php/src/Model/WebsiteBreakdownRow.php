@@ -20,7 +20,7 @@ final class WebsiteBreakdownRow extends Model
         $this->value = self::str($data, 'value');
         $this->label = self::str($data, 'label');
         $this->verdict = self::str($data, 'verdict');
-        $this->paths = array_map(static fn(array $x): WebsiteBreakdownPath => new WebsiteBreakdownPath($x), self::maps($data, 'paths'));
+        $this->paths = \array_map(static fn(array $x): WebsiteBreakdownPath => new WebsiteBreakdownPath($x), self::maps($data, 'paths'));
     }
 
     protected function derived(): array
@@ -28,7 +28,7 @@ final class WebsiteBreakdownRow extends Model
         $wire = $this->wireData();
         $out = [];
         if (\array_key_exists('paths', $wire)) {
-            $out['paths'] = array_map(static fn(Model $x): array => $x->toArray(), $this->paths);
+            $out['paths'] = \array_map(static fn(Model $x): array => $x->toArray(), $this->paths);
         }
 
         return $out;

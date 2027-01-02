@@ -82,7 +82,7 @@ final class DeliveryTest extends TestCase
      */
     private static function codes(array $response): array
     {
-        return array_map(static fn(array $reason): string => $reason['code'], $response['reasons'] ?? []);
+        return \array_map(static fn(array $reason): string => $reason['code'], $response['reasons'] ?? []);
     }
 
     /** @return array{keys: list<\Clikgate\Signing\PublicKey>, mode: string, platform: string, identifier: string} */
@@ -278,7 +278,7 @@ final class DeliveryTest extends TestCase
         $notice = self::sign(Documents::writeWithdrawalNotice(Fixtures::ORG, 'live', $id, 4, self::NOW), 'withdrawal');
         // Through a manifest: the withdrawal is taken in before the messages beside it
         $results = Verify::verifyManifest(['withdrawals' => [$notice], 'messages' => [$entry(4), $entry(3)]], $app, $state, self::NOW);
-        self::assertSame(['older_version', 'older_version'], array_map(static fn(array $result): string => $result['ok'] ? 'ok' : $result['failure'], $results));
+        self::assertSame(['older_version', 'older_version'], \array_map(static fn(array $result): string => $result['ok'] ? 'ok' : $result['failure'], $results));
         // Withheld later, it still counts
         self::assertFalse(Verify::verifyMessage($entry(4), $app, $state, self::NOW)['ok']);
         self::assertTrue(Verify::verifyMessage($entry(5), $app, $state, self::NOW)['ok']);
