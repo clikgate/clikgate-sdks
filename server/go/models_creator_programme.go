@@ -262,7 +262,12 @@ type CreatorDecisionSettings struct {
 	// DecisionTimeoutAction is keep_waiting, approve or reject.
 	DecisionTimeoutAction string `json:"decision_timeout_action"`
 	DeliveryOverdueHours  int64  `json:"delivery_overdue_hours"`
-	Livemode              bool   `json:"livemode"`
+	// DecisionModeChangedAt is when the decision mode or timeout action last changed, or "" (a change applies only to
+	// earnings whose hold ends after it).
+	DecisionModeChangedAt string `json:"decision_mode_changed_at"`
+	// WaitingEarningsCount is the live commissions and rewards awaiting a decision now (a change doesn't apply to them).
+	WaitingEarningsCount int64 `json:"waiting_earnings_count"`
+	Livemode             bool  `json:"livemode"`
 }
 
 // CreatorMilestoneReward is a milestone's reward beyond cash.

@@ -2312,6 +2312,11 @@ class CreatorDecisionSettings(TypedDict, total=False):
     #: ``keep_waiting``, ``approve`` or ``reject``.
     decision_timeout_action: str
     delivery_overdue_hours: int
+    #: When the decision mode or timeout action last changed (``None``: never); a change applies only to earnings
+    #: whose hold ends after it.
+    decision_mode_changed_at: Optional[str]
+    #: Live commissions and rewards awaiting a decision now; a change doesn't apply to them.
+    waiting_earnings_count: int
     livemode: bool
 
 

@@ -3796,7 +3796,10 @@ for reports only), `gift_name`, `goal_key`, `goal_event_id`, `link_id`, `reason_
 **`CreatorStatementAdjustmentList`** (`object: "list"`): `data` (`CreatorStatementAdjustment`, with `created_by`).
 
 **`CreatorDecisionSettings`** (`object: "partner_decision_settings"`): `program_id`, `decision_mode`,
-`decision_timeout_days`, `decision_timeout_action`, `delivery_overdue_hours`, `livemode`.
+`decision_timeout_days`, `decision_timeout_action`, `delivery_overdue_hours`, `decision_mode_changed_at` (when the
+decision mode or timeout action last changed, or null; a change applies only to earnings whose hold ends after it),
+`waiting_earnings_count` (live commissions and rewards awaiting a decision now; a change doesn't apply to them),
+`livemode`.
 
 **`CreatorMilestoneSetting`** (`object: "partner_milestone"`, the milestones setting): `id` (`pml_…`), `program_id`,
 `trigger`, `goal_key`, `count`, `amount_minor` (money, else null), `reward` (`CreatorMilestoneReward`, else null),

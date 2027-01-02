@@ -3098,6 +3098,8 @@
             "decision_timeout_days": 30,
             "decision_timeout_action": "keep_waiting",
             "delivery_overdue_hours": 72,
+            "decision_mode_changed_at": null,
+            "waiting_earnings_count": 0,
             "livemode": true
           },
           "headers": {
@@ -3118,7 +3120,9 @@
               "decision_mode": "automatic",
               "decision_timeout_days": 30,
               "decision_timeout_action": "keep_waiting",
-              "delivery_overdue_hours": 72
+              "delivery_overdue_hours": 72,
+              "decision_mode_changed_at": null,
+              "waiting_earnings_count": 0
             }
           }
         }
@@ -3172,6 +3176,8 @@
             "decision_timeout_days": 14,
             "decision_timeout_action": "reject",
             "delivery_overdue_hours": 72,
+            "decision_mode_changed_at": "2027-01-02T09:00:00Z",
+            "waiting_earnings_count": 3,
             "livemode": true
           },
           "headers": {
@@ -3195,7 +3201,9 @@
               "decision_mode": "business",
               "decision_timeout_days": 14,
               "decision_timeout_action": "reject",
-              "delivery_overdue_hours": 72
+              "delivery_overdue_hours": 72,
+              "decision_mode_changed_at": "2027-01-02T09:00:00Z",
+              "waiting_earnings_count": 3
             }
           }
         }
@@ -3229,6 +3237,8 @@
             "decision_timeout_days": 30,
             "decision_timeout_action": "keep_waiting",
             "delivery_overdue_hours": 24,
+            "decision_mode_changed_at": null,
+            "waiting_earnings_count": 0,
             "livemode": true
           },
           "headers": {

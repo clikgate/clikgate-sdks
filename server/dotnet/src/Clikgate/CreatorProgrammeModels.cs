@@ -599,6 +599,12 @@ public sealed record CreatorDecisionSettings : WireRecord
     /// <summary>Hours before an unconfirmed in-app reward shows as overdue (1 to 720).</summary>
     public int? DeliveryOverdueHours => Int("delivery_overdue_hours");
 
+    /// <summary>When the decision mode or timeout action last changed (null: never); a change applies only to earnings whose hold ends after it.</summary>
+    public DateTimeOffset? DecisionModeChangedAt => Time("decision_mode_changed_at");
+
+    /// <summary>Live commissions and rewards awaiting a decision now; a change doesn't apply to them.</summary>
+    public int? WaitingEarningsCount => Int("waiting_earnings_count");
+
     /// <summary>The <c>livemode</c> field.</summary>
     public bool? Livemode => Bool("livemode");
 }

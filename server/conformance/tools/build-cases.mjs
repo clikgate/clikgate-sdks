@@ -6933,7 +6933,7 @@ const creatorWire = (extra = {}) => ({
   joined_at: '2026-12-01T10:00:00Z', created_at: '2026-12-01T09:00:00Z', livemode: true, ...extra,
 });
 const linkWire = (extra = {}) => ({ object: 'partner_user_link', partner_id: CPRT, program_id: CPG, linked: true, external_user_id: CUSER, person_id: PERSON, linked_at: '2027-01-02T09:00:00Z', livemode: true, ...extra });
-const decisionSettingsWire = (extra = {}) => ({ object: 'partner_decision_settings', program_id: CPG, decision_mode: 'automatic', decision_timeout_days: 30, decision_timeout_action: 'keep_waiting', delivery_overdue_hours: 72, livemode: true, ...extra });
+const decisionSettingsWire = (extra = {}) => ({ object: 'partner_decision_settings', program_id: CPG, decision_mode: 'automatic', decision_timeout_days: 30, decision_timeout_action: 'keep_waiting', delivery_overdue_hours: 72, decision_mode_changed_at: null, waiting_earnings_count: 0, livemode: true, ...extra });
 const milestoneSettingWire = (extra = {}) => ({ object: 'partner_milestone', id: 'pml_01JCK8Z9V7Q4M2N6P8R0S2T4ML', program_id: CPG, trigger: 'goal', goal_key: 'first_deposit', count: 50, amount_minor: null, reward: { type: 'gift', label: 'Branded hoodie', reward_key: null, quantity: null, value_minor: 1500000, delivery: 'manual' }, created_at: '2027-01-02T09:00:00Z', livemode: true, ...extra });
 const adjWire = { object: 'partner_statement_adjustment', id: 'psa_01JCK8Z9V7Q4M2N6P8R0S2T4SA', program_id: CPG, partner_id: CPRT, month: '2026-12', text: 'December sign-up bonus was counted twice; corrected here.', amount_minor: -500000, currency: 'NGN', created_at: '2027-01-02T09:00:00Z', livemode: true };
 
@@ -7168,13 +7168,13 @@ add('creator_programme', 'Creator programme: earnings and creators, decisions, r
   simple('creator_programme.list_statement_adjustments', 'GET', `${CBASE}/statements/2026-12/partners/${CPRT}/adjustments`, ok({ object: 'list', data: [{ ...adjWire, created_by: 'usr_01JCK8Z9V7Q4M2N6P8R0S2T4US' }] }), { program_id: CPG, partner_id: CPRT, month: '2026-12' }, { object: 'list', data: [{ object: 'partner_statement_adjustment', id: adjWire.id, month: '2026-12', amount_minor: -500000, created_by: 'usr_01JCK8Z9V7Q4M2N6P8R0S2T4US' }] }),
   noArg('creator_programme.list_statement_adjustments', { program_id: CPG, partner_id: CPRT, month: '' }, 'month'),
   noArg('creator_programme.list_statement_adjustments', { program_id: CPG, partner_id: '', month: '2026-12' }, 'partner_id'),
-  simple('creator_programme.get_decision_settings', 'GET', `${CBASE}/decision-settings`, ok(decisionSettingsWire()), { program_id: CPG }, { object: 'partner_decision_settings', program_id: CPG, decision_mode: 'automatic', decision_timeout_days: 30, decision_timeout_action: 'keep_waiting', delivery_overdue_hours: 72 }),
+  simple('creator_programme.get_decision_settings', 'GET', `${CBASE}/decision-settings`, ok(decisionSettingsWire()), { program_id: CPG }, { object: 'partner_decision_settings', program_id: CPG, decision_mode: 'automatic', decision_timeout_days: 30, decision_timeout_action: 'keep_waiting', delivery_overdue_hours: 72, decision_mode_changed_at: null, waiting_earnings_count: 0 }),
   noArg('creator_programme.get_decision_settings', { program_id: '' }, 'program_id'),
   {
     id: 'creator_programme.update_decision_settings',
     description: 'update_decision_settings sends only the fields given (PUT) and returns the settings',
-    responses: [ok(decisionSettingsWire({ decision_mode: 'business', decision_timeout_days: 14, decision_timeout_action: 'reject' }))],
-    steps: [{ call: 'creator_programme.update_decision_settings', args: { program_id: CPG, params: { decision_mode: 'business', decision_timeout_days: 14, decision_timeout_action: 'reject' } }, expect: { result: { decision_mode: 'business', decision_timeout_days: 14, decision_timeout_action: 'reject', delivery_overdue_hours: 72 } } }],
+    responses: [ok(decisionSettingsWire({ decision_mode: 'business', decision_timeout_days: 14, decision_timeout_action: 'reject', decision_mode_changed_at: '2027-01-02T09:00:00Z', waiting_earnings_count: 3 }))],
+    steps: [{ call: 'creator_programme.update_decision_settings', args: { program_id: CPG, params: { decision_mode: 'business', decision_timeout_days: 14, decision_timeout_action: 'reject' } }, expect: { result: { decision_mode: 'business', decision_timeout_days: 14, decision_timeout_action: 'reject', delivery_overdue_hours: 72, decision_mode_changed_at: '2027-01-02T09:00:00Z', waiting_earnings_count: 3 } } }],
     expect: { requests: [{ method: 'PUT', path: `${CBASE}/decision-settings`, query: {}, json: { decision_mode: 'business', decision_timeout_days: 14, decision_timeout_action: 'reject' } }] },
   },
   {

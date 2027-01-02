@@ -1,5 +1,6 @@
 package com.clikgate.model;
 
+import java.time.Instant;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
@@ -36,6 +37,19 @@ public final class CreatorDecisionSettings extends WireObject {
   /** Hours before an unconfirmed in-app reward shows as overdue (1 to 720). */
   public @Nullable Integer getDeliveryOverdueHours() {
     return intNumber("delivery_overdue_hours");
+  }
+
+  /**
+   * When the decision mode or timeout action last changed (null: never); a change applies only to earnings whose hold
+   * ends after it.
+   */
+  public @Nullable Instant getDecisionModeChangedAt() {
+    return instant("decision_mode_changed_at");
+  }
+
+  /** Live commissions and rewards awaiting a decision now; a change doesn't apply to them. */
+  public @Nullable Integer getWaitingEarningsCount() {
+    return intNumber("waiting_earnings_count");
   }
 
   public @Nullable Boolean getLivemode() {

@@ -1897,6 +1897,10 @@ export interface CreatorDecisionSettings {
   /** `keep_waiting`, `approve` or `reject`. */
   decision_timeout_action: string;
   delivery_overdue_hours: number;
+  /** When the decision mode or timeout action last changed (null: never); a change applies only to earnings whose hold ends after it. */
+  decision_mode_changed_at: string | null;
+  /** Live commissions and rewards awaiting a decision now; a change doesn't apply to them. */
+  waiting_earnings_count: number;
   livemode: boolean;
   [key: string]: unknown;
 }
