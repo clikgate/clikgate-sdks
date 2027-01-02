@@ -36,9 +36,9 @@ final class FlowResults extends Model
         $this->timezone = self::str($data, 'timezone');
         $m = self::map($data, 'totals');
         $this->totals = null === $m ? null : new FlowTotals($m);
-        $this->endedByReason = array_map(static fn(array $x): ReasonCount => new ReasonCount($x), self::maps($data, 'ended_by_reason'));
-        $this->notEnteredByReason = array_map(static fn(array $x): ReasonCount => new ReasonCount($x), self::maps($data, 'not_entered_by_reason'));
-        $this->trend = array_map(static fn(array $x): TrendPoint => new TrendPoint($x), self::maps($data, 'trend'));
+        $this->endedByReason = \array_map(static fn(array $x): ReasonCount => new ReasonCount($x), self::maps($data, 'ended_by_reason'));
+        $this->notEnteredByReason = \array_map(static fn(array $x): ReasonCount => new ReasonCount($x), self::maps($data, 'not_entered_by_reason'));
+        $this->trend = \array_map(static fn(array $x): TrendPoint => new TrendPoint($x), self::maps($data, 'trend'));
         $m = self::map($data, 'lift');
         $this->lift = null === $m ? null : new FlowLift($m);
         $this->creditNote = self::str($data, 'credit_note');
@@ -53,13 +53,13 @@ final class FlowResults extends Model
             $out['totals'] = $this->totals->toArray();
         }
         if (\array_key_exists('ended_by_reason', $wire)) {
-            $out['ended_by_reason'] = array_map(static fn(Model $x): array => $x->toArray(), $this->endedByReason);
+            $out['ended_by_reason'] = \array_map(static fn(Model $x): array => $x->toArray(), $this->endedByReason);
         }
         if (\array_key_exists('not_entered_by_reason', $wire)) {
-            $out['not_entered_by_reason'] = array_map(static fn(Model $x): array => $x->toArray(), $this->notEnteredByReason);
+            $out['not_entered_by_reason'] = \array_map(static fn(Model $x): array => $x->toArray(), $this->notEnteredByReason);
         }
         if (\array_key_exists('trend', $wire)) {
-            $out['trend'] = array_map(static fn(Model $x): array => $x->toArray(), $this->trend);
+            $out['trend'] = \array_map(static fn(Model $x): array => $x->toArray(), $this->trend);
         }
         if (null !== $this->lift) {
             $out['lift'] = $this->lift->toArray();

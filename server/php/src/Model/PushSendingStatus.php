@@ -32,7 +32,7 @@ final class PushSendingStatus extends Model
         $this->appId = self::string($data, 'app_id');
         $this->clikgateSends = self::bool($data, 'clikgate_sends') ?? false;
         $this->uninstallChecks = self::bool($data, 'uninstall_checks') ?? false;
-        $this->credentials = array_map(static fn(array $x): PushCredentialState => new PushCredentialState($x), self::maps($data, 'credentials'));
+        $this->credentials = \array_map(static fn(array $x): PushCredentialState => new PushCredentialState($x), self::maps($data, 'credentials'));
         $this->canTurnOn = self::bool($data, 'can_turn_on') ?? false;
         $this->devicesWithToken = self::int($data, 'devices_with_token') ?? 0;
         $this->tokensDeleteAt = self::str($data, 'tokens_delete_at');

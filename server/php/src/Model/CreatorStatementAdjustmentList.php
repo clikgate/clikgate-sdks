@@ -16,6 +16,6 @@ final class CreatorStatementAdjustmentList extends Model
     {
         parent::__construct($data);
         $this->object = self::string($data, 'object');
-        $this->data = array_map(static fn(array $x): CreatorStatementAdjustment => new CreatorStatementAdjustment($x), self::maps($data, 'data'));
+        $this->data = \array_map(static fn(array $x): CreatorStatementAdjustment => new CreatorStatementAdjustment($x), self::maps($data, 'data'));
     }
 }

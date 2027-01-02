@@ -69,7 +69,7 @@ final class DefaultProgramTest extends TestCase
         $c->referrals->resumeProgram('rpg_1');
         $c->referrals->makeDefaultProgram('rpg_1');
         $c->referrals->makeDefaultProgram('rpg_1', ['appId' => 'app_1']);
-        $seen = array_map(static fn($r): string => $r->getMethod() . ' ' . $r->getUri()->getPath() . ' ' . $r->getBody(), $http->requests);
+        $seen = \array_map(static fn($r): string => $r->getMethod() . ' ' . $r->getUri()->getPath() . ' ' . $r->getBody(), $http->requests);
         self::assertSame([
             'DELETE /v1/referral-programs/rpg_1 ',
             'POST /v1/referral-programs/rpg_1/restore ',

@@ -22,6 +22,6 @@ final class ReferralCodeStats extends Model
         $this->signUps = self::int($data, 'sign_ups') ?? 0;
         $this->goals = self::int($data, 'goals') ?? 0;
         $this->newPayingCustomers = self::int($data, 'new_paying_customers') ?? 0;
-        $this->confirmedRevenue = array_map(static fn(array $r): ReferralCodeRevenue => new ReferralCodeRevenue($r), self::maps($data, 'confirmed_revenue'));
+        $this->confirmedRevenue = \array_map(static fn(array $r): ReferralCodeRevenue => new ReferralCodeRevenue($r), self::maps($data, 'confirmed_revenue'));
     }
 }

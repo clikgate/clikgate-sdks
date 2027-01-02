@@ -51,7 +51,7 @@ final class MultiProcessTest extends TestCase
         for ($i = 0; $i < 12; ++$i) {
             $requests[] = Fixtures::request(\sprintf('sgr_%026d', $i), 'live', [Fixtures::document('live', 1, \sprintf('iam_%026d', $i), now: $now)], $now);
         }
-        $fake = new FakeClikgate(array_map(Fixtures::publicText(...), ['ed25519 live key 1', 'ed25519 backup key 1']), $requests);
+        $fake = new FakeClikgate(\array_map(Fixtures::publicText(...), ['ed25519 live key 1', 'ed25519 backup key 1']), $requests);
         $this->state = (string) tempnam(sys_get_temp_dir(), 'cgqueue');
         file_put_contents($this->state, serialize($fake->state));
         $port = self::freePort();

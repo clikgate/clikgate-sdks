@@ -52,7 +52,7 @@ final class JsonObject implements \IteratorAggregate, \ArrayAccess, \Countable
      */
     public function keys(): array
     {
-        $keys = array_map('strval', array_keys($this->items));
+        $keys = \array_map('strval', array_keys($this->items));
         sort($keys, \SORT_STRING);
 
         return $keys;
@@ -115,7 +115,7 @@ final class JsonObject implements \IteratorAggregate, \ArrayAccess, \Countable
             return $value->text;
         }
         if (\is_array($value)) {
-            return array_map(self::plain(...), $value);
+            return \array_map(self::plain(...), $value);
         }
 
         return $value;
@@ -136,7 +136,7 @@ final class JsonObject implements \IteratorAggregate, \ArrayAccess, \Countable
             return $out;
         }
         if (\is_array($value)) {
-            return array_values(array_map(self::fromDecoded(...), $value));
+            return array_values(\array_map(self::fromDecoded(...), $value));
         }
         // JSON has one kind of number: 1.0 and 1e2 are the whole numbers 1 and 100
         if (\is_float($value) && is_finite($value) && floor($value) === $value && abs($value) <= 9007199254740991.0) {
@@ -160,7 +160,7 @@ final class JsonObject implements \IteratorAggregate, \ArrayAccess, \Countable
         }
         if (\is_array($value)) {
             if (array_is_list($value)) {
-                return array_map(self::from(...), $value);
+                return \array_map(self::from(...), $value);
             }
             $out = new self();
             foreach ($value as $key => $item) {
@@ -200,7 +200,7 @@ final class JsonObject implements \IteratorAggregate, \ArrayAccess, \Countable
         }
         if (\is_array($value)) {
             if (array_is_list($value)) {
-                return array_map(self::forJson(...), $value);
+                return \array_map(self::forJson(...), $value);
             }
             $out = new \stdClass();
             foreach ($value as $key => $item) {

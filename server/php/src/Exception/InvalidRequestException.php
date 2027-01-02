@@ -35,7 +35,7 @@ class InvalidRequestException extends ClikgateException
             return null;
         }
 
-        return array_values(array_map(static fn(mixed $x): string => \is_scalar($x) ? (string) $x : '', $v));
+        return array_values(\array_map(static fn(mixed $x): string => \is_scalar($x) ? (string) $x : '', $v));
     }
 
     /** On `test_destination_not_allowed`: the docs page explaining test-link destinations. */

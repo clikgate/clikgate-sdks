@@ -42,7 +42,7 @@ final class Contact
             // A collection of a framework
             $value = iterator_to_array($value, false);
         }
-        if (!\is_array($value) || \count($value) > self::MAX_TOKENS || [] !== array_filter(array_keys($value), is_string(...))) {
+        if (!\is_array($value) || \count($value) > self::MAX_TOKENS || [] !== array_filter(array_keys($value), \is_string(...))) {
             return null;
         }
         $usable = [];

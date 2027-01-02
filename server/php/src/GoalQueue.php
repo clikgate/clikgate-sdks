@@ -122,7 +122,7 @@ final class GoalQueue
             return [];
         }
         try {
-            [, $data] = $this->core->requester->request((new ApiRequest('POST', '/v1/goals/events/batch'))->withBody(['events' => array_map(static fn(array $q): array => $q['wire'], $sendable)]));
+            [, $data] = $this->core->requester->request((new ApiRequest('POST', '/v1/goals/events/batch'))->withBody(['events' => \array_map(static fn(array $q): array => $q['wire'], $sendable)]));
         } catch (\Throwable $e) {
             $error = ErrorMapper::wrap($e);
 
@@ -139,7 +139,7 @@ final class GoalQueue
             $status = \is_int($item['status'] ?? null) ? $item['status'] : 0;
             $this->core->report(ErrorMapper::fromBatchItem($status, $item['error'] ?? null), new ErrorContext('goal', [$this->shown($sendable[$index]['wire'])], true));
         }
-        $this->core->noteRefusedItems(array_map(static fn(array $q): array => $q['wire'], $sendable), $data);
+        $this->core->noteRefusedItems(\array_map(static fn(array $q): array => $q['wire'], $sendable), $data);
 
         return [];
     }
@@ -155,7 +155,7 @@ final class GoalQueue
             foreach ($sendable as $q) {
                 $this->core->noteRefusedGoal($q['wire']['goal'] ?? null, $error->getErrorCode());
             }
-            $this->core->report($error, new ErrorContext('goals.batch', array_map(fn(array $q): array => $this->shown($q['wire']), $sendable), true));
+            $this->core->report($error, new ErrorContext('goals.batch', \array_map(fn(array $q): array => $this->shown($q['wire']), $sendable), true));
 
             return [];
         }
@@ -170,7 +170,7 @@ final class GoalQueue
             }
         }
         if ([] !== $drop) {
-            $this->core->report($error, new ErrorContext('goals.batch', array_map(fn(array $q): array => $this->shown($q['wire']), $drop), true));
+            $this->core->report($error, new ErrorContext('goals.batch', \array_map(fn(array $q): array => $this->shown($q['wire']), $drop), true));
         }
 
         return $keep;

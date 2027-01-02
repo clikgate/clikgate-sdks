@@ -17,13 +17,13 @@ final class SegmentList extends Model
     public function __construct(array $wire)
     {
         parent::__construct($wire);
-        $this->data = array_map(static fn(array $s): Segment => new Segment($s), self::maps($wire, 'data'));
+        $this->data = \array_map(static fn(array $s): Segment => new Segment($s), self::maps($wire, 'data'));
         $this->limit = self::int($wire, 'limit');
         $this->used = self::int($wire, 'used') ?? 0;
     }
 
     protected function derived(): array
     {
-        return ['data' => array_map(static fn(Model $m): array => $m->toArray(), $this->data)];
+        return ['data' => \array_map(static fn(Model $m): array => $m->toArray(), $this->data)];
     }
 }

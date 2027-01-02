@@ -77,7 +77,7 @@ final class InstallationsReportTest extends TestCase
         self::assertSame('duplicate', $installations->reportStillInstalled(self::INSTALLATION, ['appId' => self::APP, 'observedAt' => '2026-10-26T12:58:00+01:00', 'checkRequestId' => 'ucr_1'])->outcome);
         $installations->reportNoPushToken(self::INSTALLATION, ['appId' => self::APP, 'provider' => 'apns', 'checkRequestId' => 'ucr_1']);
 
-        self::assertSame(['/v1/installations/push-results', '/v1/installations/push-results', '/v1/installations/push-results'], array_map(static fn($r): string => $r->getUri()->getPath(), $http->requests));
+        self::assertSame(['/v1/installations/push-results', '/v1/installations/push-results', '/v1/installations/push-results'], \array_map(static fn($r): string => $r->getUri()->getPath(), $http->requests));
         self::assertSame([
             ['results' => [['app_id' => self::APP, 'installation_id' => self::INSTALLATION, 'result' => 'unregistered', 'observed_at' => '2026-10-26T11:58:00Z', 'provider' => 'apns']]],
             // strings pass through unchanged
@@ -102,7 +102,7 @@ final class InstallationsReportTest extends TestCase
             ['appId' => self::APP, 'installationId' => 'b2', 'result' => 'a_result_added_later', 'observedAt' => '2026-10-26T11:00:00Z'],
         ]);
         self::assertSame('push_results', $results->object);
-        self::assertSame(['applied', 'queued_for_review'], array_map(static fn($r): string => $r->outcome, $results->results));
+        self::assertSame(['applied', 'queued_for_review'], \array_map(static fn($r): string => $r->outcome, $results->results));
         self::assertTrue($results['extra']);
         self::assertSame([['results' => [
             ['app_id' => self::APP, 'installation_id' => self::INSTALLATION, 'result' => 'unregistered', 'observed_at' => '2026-10-26T12:00:00Z', 'provider' => 'fcm'],
@@ -308,7 +308,7 @@ final class InstallationsReportTest extends TestCase
         self::assertNotNull($request);
         self::assertSame('ucr_1', $request->id);
         self::assertSame('android', $request->platform);
-        self::assertSame([self::INSTALLATION, 'b2'], array_map(static fn($i): string => $i->installationId, $request->installations));
+        self::assertSame([self::INSTALLATION, 'b2'], \array_map(static fn($i): string => $i->installationId, $request->installations));
         self::assertNull($request->installations[0]->answered);
         self::assertNull($request->status);
         self::assertNull($request->installationsCount);

@@ -41,7 +41,7 @@ final class Cases
         $items = self::file()[$name] ?? null;
         Assert::assertIsArray($items);
 
-        return array_map(self::map(...), array_values($items));
+        return \array_map(self::map(...), array_values($items));
     }
 
     public static function now(): int
@@ -107,7 +107,7 @@ final class Cases
             return json_encode(self::prepared($value['json_text']), \JSON_THROW_ON_ERROR);
         }
 
-        return array_map(self::prepared(...), $value);
+        return \array_map(self::prepared(...), $value);
     }
 
     /** @return array<string, mixed> */
@@ -165,9 +165,9 @@ final class Cases
         if ('push' === $channel) {
             return new PushMessage(...[...$about, new PushContent(self::textOrNull($c['app_id']), self::text($c['title']), self::text($c['body']), self::textOrNull($c['image_url']), self::textOrNull($c['deep_link']), self::rich($c['rich'] ?? null))]);
         }
-        $data = null === $c['template_data'] ? null : array_map(self::text(...), self::map($c['template_data']));
+        $data = null === $c['template_data'] ? null : \array_map(self::text(...), self::map($c['template_data']));
 
-        return new EmailMessage(...[...$about, new EmailContent(self::text($c['subject']), self::textOrNull($c['from_name']), self::textOrNull($c['html']), self::textOrNull($c['text']), self::textOrNull($c['provider_template_id']), $data, array_map(self::text(...), self::map($c['headers'])))]);
+        return new EmailMessage(...[...$about, new EmailContent(self::text($c['subject']), self::textOrNull($c['from_name']), self::textOrNull($c['html']), self::textOrNull($c['text']), self::textOrNull($c['provider_template_id']), $data, \array_map(self::text(...), self::map($c['headers'])))]);
     }
 
     /**

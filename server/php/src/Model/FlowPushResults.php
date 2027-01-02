@@ -19,14 +19,14 @@ final class FlowPushResults extends Model
         parent::__construct($data);
         $this->object = self::string($data, 'object');
         $this->flowId = self::string($data, 'flow_id');
-        $this->data = array_map(static fn(array $x): FlowPushStepResult => new FlowPushStepResult($x), self::maps($data, 'data'));
+        $this->data = \array_map(static fn(array $x): FlowPushStepResult => new FlowPushStepResult($x), self::maps($data, 'data'));
     }
 
     protected function derived(): array
     {
         $out = [];
         if (\array_key_exists('data', $this->wireData())) {
-            $out['data'] = array_map(static fn(Model $x): array => $x->toArray(), $this->data);
+            $out['data'] = \array_map(static fn(Model $x): array => $x->toArray(), $this->data);
         }
 
         return $out;

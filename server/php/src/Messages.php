@@ -357,7 +357,7 @@ final class Messages
         [, $data] = $this->core->requester->request((new ApiRequest('POST', '/v1/send-requests/server'))->withBody($body)->withOptions($requestOptions));
         $server = new SendServer(Links::arr($data));
         if ([] !== $server->refused) {
-            $shown = array_map(static function (array $item): string {
+            $shown = \array_map(static function (array $item): string {
                 // A name that isn't one can be anything, an address included
                 return (Filler::isName($item['name']) ? $item['name'] : '(not a name)') . ': ' . self::shownCode($item['code']);
             }, \array_slice($server->refused, 0, 20));
@@ -374,7 +374,7 @@ final class Messages
      */
     private static function patterns(array $items): array
     {
-        return array_map(static fn(array $item): string => ($item['subdomains'] ? '*.' : '') . $item['host'], \array_slice($items, 0, self::MAX_DOMAINS));
+        return \array_map(static fn(array $item): string => ($item['subdomains'] ? '*.' : '') . $item['host'], \array_slice($items, 0, self::MAX_DOMAINS));
     }
 
     private static function shownCode(string $code): string

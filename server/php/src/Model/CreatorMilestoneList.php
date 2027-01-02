@@ -16,6 +16,6 @@ final class CreatorMilestoneList extends Model
     {
         parent::__construct($data);
         $this->object = self::string($data, 'object');
-        $this->data = array_map(static fn(array $x): CreatorMilestoneSetting => new CreatorMilestoneSetting($x), self::maps($data, 'data'));
+        $this->data = \array_map(static fn(array $x): CreatorMilestoneSetting => new CreatorMilestoneSetting($x), self::maps($data, 'data'));
     }
 }

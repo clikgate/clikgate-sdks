@@ -104,7 +104,7 @@ final class Api implements ClientInterface
         if ('lease' === $last) {
             $given = array_splice($this->queue, 0, $this->perLease);
 
-            return self::json(200, ['requests' => array_map(static fn(array $item): array => ['lease_id' => self::lease(\is_string($item['id']) ? $item['id'] : ''), 'lease_seconds' => 60, 'request' => $item], $given)]);
+            return self::json(200, ['requests' => \array_map(static fn(array $item): array => ['lease_id' => self::lease(\is_string($item['id']) ? $item['id'] : ''), 'lease_seconds' => 60, 'request' => $item], $given)]);
         }
         $id = explode('/', $path)[3] ?? '';
         if ('start' === $last) {
@@ -138,6 +138,6 @@ final class Api implements ClientInterface
     /** Everything that was logged, as one text. */
     public function logged(): string
     {
-        return implode("\n", array_map(static fn(array $line): string => implode(' ', $line), $this->logger->lines));
+        return implode("\n", \array_map(static fn(array $line): string => implode(' ', $line), $this->logger->lines));
     }
 }

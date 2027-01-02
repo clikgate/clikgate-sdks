@@ -68,7 +68,7 @@ final class MessagesRoute
     {
         foreach ($headers as $key => $value) {
             if (Bytes::asciiLower((string) $key) === $name) {
-                $texts = array_map(static fn(mixed $item): string => \is_scalar($item) ? (string) $item : '', \is_array($value) ? $value : [$value]);
+                $texts = \array_map(static fn(mixed $item): string => \is_scalar($item) ? (string) $item : '', \is_array($value) ? $value : [$value]);
 
                 return Bytes::trimSpaces(implode(', ', $texts));
             }

@@ -130,7 +130,7 @@ final class SendRequest
         if (1 !== preg_match(self::TIME, $time, $m)) {
             return null;
         }
-        [$year, $month, $day, $hour, $minute, $second] = array_map(intval(...), \array_slice($m, 1, 6));
+        [$year, $month, $day, $hour, $minute, $second] = \array_map(\intval(...), \array_slice($m, 1, 6));
         $offsetHours = (int) ($m[9] ?? 0);
         $offsetMinutes = (int) ($m[10] ?? 0);
         if (!checkdate($month, $day, $year) || $hour > 23 || $minute > 59 || $second > 59 || $offsetHours > 23 || $offsetMinutes > 59) {
@@ -171,7 +171,7 @@ final class SendRequest
      */
     public function needed(): array
     {
-        return array_values(array_map(static fn(Variable $item): string => $item->name, array_filter($this->variables, static fn(Variable $item): bool => 'server' === $item->source)));
+        return array_values(\array_map(static fn(Variable $item): string => $item->name, array_filter($this->variables, static fn(Variable $item): bool => 'server' === $item->source)));
     }
 
     /** The channel's content with its variables filled; the filler notes what is missing. */

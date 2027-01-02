@@ -35,6 +35,6 @@ final class OptionResult extends Model
      */
     public static function listOf(array $data, string $key): array
     {
-        return array_map(static fn(array $m): self => new self($m), self::maps($data, $key));
+        return \array_map(static fn(array $m): self => new self($m), self::maps($data, $key));
     }
 }

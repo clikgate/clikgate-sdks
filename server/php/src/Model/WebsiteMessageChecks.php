@@ -22,7 +22,7 @@ final class WebsiteMessageChecks extends Model
         $this->object = self::string($data, 'object');
         $this->ready = self::bool($data, 'ready') ?? false;
         $this->approvalRequired = self::bool($data, 'approval_required') ?? false;
-        $this->problems = array_map(static fn(array $x): WebsiteMessageProblem => new WebsiteMessageProblem($x), self::maps($data, 'problems'));
+        $this->problems = \array_map(static fn(array $x): WebsiteMessageProblem => new WebsiteMessageProblem($x), self::maps($data, 'problems'));
         $this->languageSummary = self::str($data, 'language_summary');
         $this->livemode = self::bool($data, 'livemode') ?? false;
     }
@@ -32,7 +32,7 @@ final class WebsiteMessageChecks extends Model
         $wire = $this->wireData();
         $out = [];
         if (\array_key_exists('problems', $wire)) {
-            $out['problems'] = array_map(static fn(Model $x): array => $x->toArray(), $this->problems);
+            $out['problems'] = \array_map(static fn(Model $x): array => $x->toArray(), $this->problems);
         }
 
         return $out;

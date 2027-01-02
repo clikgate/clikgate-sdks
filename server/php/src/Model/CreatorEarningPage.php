@@ -18,7 +18,7 @@ final class CreatorEarningPage extends Model
     {
         parent::__construct($data);
         $this->object = self::string($data, 'object');
-        $this->data = array_map(static fn(array $x): CreatorEarning => new CreatorEarning($x), self::maps($data, 'data'));
+        $this->data = \array_map(static fn(array $x): CreatorEarning => new CreatorEarning($x), self::maps($data, 'data'));
         $this->hasMore = self::bool($data, 'has_more') ?? false;
         $this->nextCursor = self::str($data, 'next_cursor');
     }

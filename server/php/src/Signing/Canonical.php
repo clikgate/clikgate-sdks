@@ -200,7 +200,7 @@ final class Canonical
         } else {
             throw new CanonicalException('unsupported_value');
         }
-        $keys = array_map('strval', array_keys($entries));
+        $keys = \array_map('strval', array_keys($entries));
         // Keys hold no character above U+D7FF, so byte order is code unit order
         usort($keys, static fn(string $a, string $b): int => strcmp($a, $b));
         $parts = [];

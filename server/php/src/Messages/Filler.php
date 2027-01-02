@@ -264,7 +264,7 @@ final class Filler
      */
     public function missing(): array
     {
-        return array_map(strval(...), array_keys($this->missing));
+        return \array_map(\strval(...), array_keys($this->missing));
     }
 
     private function put(string $name, string $format, bool $refused): string

@@ -187,7 +187,7 @@ final class Core
     public function report(ClikgateException $error, ErrorContext $context): void
     {
         try {
-            $who = implode(', ', array_map(static fn(array $e): string => "{$e['goal']}:{$e['reference']}", $context->events));
+            $who = implode(', ', \array_map(static fn(array $e): string => "{$e['goal']}:{$e['reference']}", $context->events));
             $rid = null !== $error->getRequestId() ? ", request {$error->getRequestId()}" : '';
             $this->logger->error(\sprintf('Clikgate %s failed (%s %s%s) for %s%s.', $context->operation, self::canonical($error), $error->getErrorCode(), $rid, '' !== $who ? $who : 'no events', $context->dropped ? '; dropped' : ''), ['clikgate_code' => $error->getErrorCode()]);
         } catch (\Throwable) {

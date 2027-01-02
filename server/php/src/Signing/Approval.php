@@ -432,7 +432,7 @@ final class Approval
         if (null === $request->signerState) {
             return false;
         }
-        $token = self::readToken($request->signerState, array_map(static fn(SigningKey $key): PublicKey => $key->publicKey(), $keys));
+        $token = self::readToken($request->signerState, \array_map(static fn(SigningKey $key): PublicKey => $key->publicKey(), $keys));
 
         return null !== $token
             && 'approval_state' === $token->get('type')
@@ -448,7 +448,7 @@ final class Approval
      */
     public static function step(ApprovalContext $context): array
     {
-        $publicKeys = array_map(static fn(SigningKey $key): PublicKey => $key->publicKey(), $context->keys);
+        $publicKeys = \array_map(static fn(SigningKey $key): PublicKey => $key->publicKey(), $context->keys);
         $request = $context->request;
         // A token counts only for this request, this mode and these exact documents
         $mine = static fn(?JsonObject $token, string $type): bool => null !== $token

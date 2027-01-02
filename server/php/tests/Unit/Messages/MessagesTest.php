@@ -72,7 +72,7 @@ final class MessagesTest extends TestCase
     public function testMessagesAreSentOneAfterAnotherAndEachIsAnswered(): void
     {
         $api = new Api();
-        $api->queue = array_map(static fn(int $i): array => Api::sms("srq_{$i}"), range(1, 7));
+        $api->queue = \array_map(static fn(int $i): array => Api::sms("srq_{$i}"), range(1, 7));
         $seen = [];
         $messages = $api->client()->messages->onSend('sms', static function (SmsMessage $message) use (&$seen): void {
             $seen[] = $message->id . ' ' . $message->sms->text;

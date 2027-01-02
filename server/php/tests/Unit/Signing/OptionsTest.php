@@ -105,7 +105,7 @@ final class OptionsTest extends TestCase
         $status = self::client(['key' => Fixtures::secret('p256 live key 1'), 'env' => $env])->signing->status();
         self::assertNotNull($status);
         self::assertSame('code', $status['keys_from']);
-        self::assertSame([['7lonzgln7ohtzive', 'live', 'p256']], array_map(static fn(array $key): array => [$key['key_id'], $key['role'], $key['algorithm']], $status['keys']));
+        self::assertSame([['7lonzgln7ohtzive', 'live', 'p256']], \array_map(static fn(array $key): array => [$key['key_id'], $key['role'], $key['algorithm']], $status['keys']));
     }
 
     public function testConfigurationErrorsNeverShowAKey(): void
@@ -212,7 +212,7 @@ final class OptionsTest extends TestCase
         self::assertTrue(Signatures::verifyDocument(Vectors::key('ed25519 backup key 1')['publicKey'], 'revocation', $notice['signed'], $notice['signatures'][0]));
         self::assertSame(['njqwrd5z7c3fhqdz' => true], $fake->state['revoked']);
         $keys = $clikgate->signing->signer()?->signingKeys('live') ?? [];
-        self::assertSame(['j4ifijqjvixs2b3h'], array_map(static fn($key): string => $key->publicKey()->keyId, $keys));
+        self::assertSame(['j4ifijqjvixs2b3h'], \array_map(static fn($key): string => $key->publicKey()->keyId, $keys));
         self::assertSame('signing_no_keys', self::codeOf(static fn() => self::client(['key' => Fixtures::secret('ed25519 live key 1'), 'rules' => ['organization' => Fixtures::ORG], 'env' => []])->signing->revoke('live')));
     }
 

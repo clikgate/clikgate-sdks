@@ -172,7 +172,7 @@ final class HashForAdsTest extends TestCase
         }]);
         $c->goal('account_opened', ['reference' => 'APP-1', 'hashedEmail' => self::H_EMAIL, 'hashedPhoneE164' => strtoupper(self::H_E164)]);
         $c->goal('account_opened', ['reference' => 'APP-2', 'hashedEmail' => self::H_EMAIL, 'hashedPhoneDigits' => self::H_DIGITS]);
-        self::assertSame(['invalid_hashed_identifier'], array_map(static fn(array $s): mixed => $s[0], $seen));
+        self::assertSame(['invalid_hashed_identifier'], \array_map(static fn(array $s): mixed => $s[0], $seen));
         self::assertSame(self::H_DIGITS, $http->bodies()[0]['hashed_phone_digits'] ?? null);
         $shown = $logger->text . json_encode($seen);
         foreach ([self::H_EMAIL, self::H_E164, strtoupper(self::H_E164), self::H_DIGITS] as $h) {

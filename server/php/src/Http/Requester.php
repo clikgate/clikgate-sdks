@@ -287,7 +287,7 @@ final class Requester
             return self::formatDate($v);
         }
         if (\is_array($v)) {
-            return array_map(self::normalise(...), $v);
+            return \array_map(self::normalise(...), $v);
         }
 
         return $v;
